@@ -82,6 +82,7 @@ test("admin: role assign+revert, product create+patch, order status+refund", asy
     await page.getByRole("button", { name: "Создать заказ" }).click();
   }
   await expect(page.getByTestId("checkout-pay")).toBeVisible();
+  await page.getByRole("button", { name: "Оплатить (stub)" }).click();
   await page.getByRole("button", { name: "Я оплатил" }).click();
   await expect(page).toHaveURL(/\/orders\/[^/]+$/, { timeout: 15_000 });
   const orderId = page.url().split("/").pop() ?? "";

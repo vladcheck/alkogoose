@@ -60,6 +60,7 @@ test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel s
     await page.getByRole("button", { name: "Создать заказ" }).click();
   }
   await expect(page.getByTestId("checkout-pay")).toBeVisible();
+  await page.getByRole("button", { name: "Оплатить (stub)" }).click();
   await page.getByRole("button", { name: "Я оплатил" }).click();
   await expect(page).toHaveURL(/\/orders\/[^/]+$/, { timeout: 15_000 });
 
