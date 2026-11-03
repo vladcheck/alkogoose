@@ -1,11 +1,24 @@
 import { Route, Routes } from "react-router";
 import type { ReactNode } from "react";
+import { RequireAdmin } from "./auth/guards";
+import { AdminOrdersPage } from "./routes/admin/AdminOrdersPage";
+import { AdminProductsPage } from "./routes/admin/AdminProductsPage";
+import { AdminUsersPage } from "./routes/admin/AdminUsersPage";
 import { AdminLayout, SiteLayout } from "./ui/layout";
 
 function stub(testid: string): () => ReactNode {
   return () => <div data-testid={testid} />;
 }
 
+function admin(Page: () => ReactNode): () => ReactNode {
+  return function AdminPage(): ReactNode {
+    return (
+      <RequireAdmin>
+        <Page />
+      </RequireAdmin>
+    );
+  };
+}
 export const routes = [
   { path: "/", element: stub("page-catalog") },
   { path: "/product/:id", element: stub("page-product") },
@@ -17,9 +30,9 @@ export const routes = [
   { path: "/orders", element: stub("page-orders") },
   { path: "/orders/:id", element: stub("page-order") },
   { path: "/me", element: stub("page-profile") },
-  { path: "/admin/users", element: stub("page-admin-users") },
-  { path: "/admin/products", element: stub("page-admin-products") },
-  { path: "/admin/orders", element: stub("page-admin-orders") },
+  { path: "/admin/users", element: admin(AdminUsersPage) },
+  { path: "/admin/products", element: admin(AdminProductsPage) },
+  { path: "/admin/orders", element: admin(AdminOrdersPage) },
   { path: "*", element: stub("page-not-found") },
 ];
 
