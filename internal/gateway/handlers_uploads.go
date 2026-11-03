@@ -21,6 +21,17 @@ func (s *Server) handleUploadCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "filename, content_type and size_bytes >= 1 required")
 		return
 	}
+	const maxUploadBytes = 5 << 20 // 5 MiB
+	if body.SizeBytes > maxUploadBytes {
+		writeErr(w, http.StatusRequestEntityTooLarge, "payload_too_large", "size_bytes exceeds 5 MiB limit")
+		return
+	}
+	switch body.ContentType {
+	case "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif":
+	default:
+		writeErr(w, http.StatusBadRequest, "bad_request", "content_type must be an image (jpeg/png/webp/gif/avif)")
+		return
+	}
 	up := s.Store.CreateUpload(store.Upload{
 		OwnerUserID: u.ID, ObjectKey: body.Filename,
 		ContentType: body.ContentType, SizeBytes: body.SizeBytes,

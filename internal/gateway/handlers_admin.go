@@ -211,6 +211,25 @@ func (s *Server) handleAdminRefund(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "only succeeded payments can be refunded")
 		return
 	}
+	var body struct {
+		AmountMinor *int64 `json:"amount_minor"`
+	}
+	if r.ContentLength != 0 {
+		if err := decodeJSON(r, &body); err != nil {
+			writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+			return
+		}
+	}
+	if body.AmountMinor != nil {
+		if *body.AmountMinor < 0 {
+			writeErr(w, http.StatusBadRequest, "bad_request", "amount_minor must be >= 0")
+			return
+		}
+		if *body.AmountMinor > pay.AmountMinor {
+			writeErr(w, http.StatusBadRequest, "bad_request", "amount_minor exceeds payment amount")
+			return
+		}
+	}
 	if err := s.Store.MarkPaymentRefunded(pay.ID); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
 		return

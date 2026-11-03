@@ -382,3 +382,86 @@ func TestZeroNegativePagination(t *testing.T) {
 		}
 	}
 }
+
+// Validation3: refund amount bounds — negative → 400, oversize → 400, exact total → 200.
+func TestRefundAmountValidation(t *testing.T) {
+	newPaidOrder := func(t *testing.T) (*Server, string, string) {
+		s := newTestServer()
+		adminTok := mustAdminToken(t, s)
+		tok, _ := registerToken(t, s, "refamt@x.t")
+		pid := firstCatalogID(t, s)
+		putCart(t, s, tok, pid)
+		oid := createOrder(t, s, tok)
+		if code := doReq(t, s, "POST", "/v1/orders/"+oid+"/pay", tok, map[string]string{"provider": "stub"}).Code; code != http.StatusOK {
+			t.Fatalf("pay code=%d", code)
+		}
+		return s, adminTok, oid
+	}
+	paymentTotal := func(t *testing.T, s *Server, oid string) int64 {
+		pay, err := s.Store.PaymentByOrder(oid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pay.AmountMinor
+	}
+	t.Run("negative 400", func(t *testing.T) {
+		s, adminTok, oid := newPaidOrder(t)
+		rec := doReq(t, s, "POST", "/v1/admin/orders/"+oid+"/refund", adminTok, map[string]any{"amount_minor": -100})
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+	})
+	t.Run("oversize 400", func(t *testing.T) {
+		s, adminTok, oid := newPaidOrder(t)
+		total := paymentTotal(t, s, oid)
+		rec := doReq(t, s, "POST", "/v1/admin/orders/"+oid+"/refund", adminTok, map[string]any{"amount_minor": total + 1})
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+	})
+	t.Run("exact total 200", func(t *testing.T) {
+		s, adminTok, oid := newPaidOrder(t)
+		total := paymentTotal(t, s, oid)
+		rec := doReq(t, s, "POST", "/v1/admin/orders/"+oid+"/refund", adminTok, map[string]any{"amount_minor": total})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+	})
+	t.Run("absent 200", func(t *testing.T) {
+		s, adminTok, oid := newPaidOrder(t)
+		rec := doReq(t, s, "POST", "/v1/admin/orders/"+oid+"/refund", adminTok, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+// Validation3: upload size bound (5 MiB → 413) + image allowlist (text/plain → 400, 1-byte png → 201).
+func TestUploadValidation(t *testing.T) {
+	newServer := func(t *testing.T) (*Server, string) {
+		s := newTestServer()
+		tok, _ := registerToken(t, s, "upval@x.t")
+		return s, tok
+	}
+	t.Run("oversize 413", func(t *testing.T) {
+		s, tok := newServer(t)
+		rec := doReq(t, s, "POST", "/v1/uploads", tok, map[string]any{"filename": "big.jpg", "content_type": "image/jpeg", "size_bytes": 11 << 20})
+		if rec.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+	})
+	t.Run("text plain 400", func(t *testing.T) {
+		s, tok := newServer(t)
+		rec := doReq(t, s, "POST", "/v1/uploads", tok, map[string]any{"filename": "a.txt", "content_type": "text/plain", "size_bytes": 10})
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+	})
+	t.Run("tiny png 201", func(t *testing.T) {
+		s, tok := newServer(t)
+		rec := doReq(t, s, "POST", "/v1/uploads", tok, map[string]any{"filename": "a.png", "content_type": "image/png", "size_bytes": 1})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+	})
+}
