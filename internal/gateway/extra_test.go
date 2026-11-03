@@ -48,7 +48,7 @@ func TestWebhookSuccessMarksPaid(t *testing.T) {
 	_ = doReq(t, s, "PUT", "/v1/cart", tok2, map[string]any{
 		"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 	})
-	ordRec2 := doReq(t, s, "POST", "/v1/orders", tok2, map[string]string{"address_line": "A", "slot": "S"})
+	ordRec2 := doReq(t, s, "POST", "/v1/orders", tok2, map[string]string{"address_line": "A", "slot": "12:00–14:00"})
 	var o2 struct {
 		ID string `json:"id"`
 	}
@@ -229,7 +229,7 @@ func TestPaginationParity(t *testing.T) {
 		_ = doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
 			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 		})
-		_ = doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": "S"})
+		_ = doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": ""})
 	}
 	p1 := doReq(t, s, "GET", "/v1/orders?page=1&page_size=2", tok, nil)
 	var o1 struct {

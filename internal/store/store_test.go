@@ -65,8 +65,12 @@ func TestMemoryOrdersPayments(t *testing.T) {
 	if o.TotalMinor != 600 {
 		t.Fatalf("TotalMinor = %d", o.TotalMinor)
 	}
+	if len(s.CartOf("u1")) != 1 {
+		t.Fatal("cart must survive order creation (cleared on payment)")
+	}
+	s.NotePaymentSucceeded(o.ID)
 	if len(s.CartOf("u1")) != 0 {
-		t.Fatal("cart must be cleared after order")
+		t.Fatal("cart must be cleared after payment")
 	}
 	if _, err := s.CreateOrderFromCart("u1", "l", "s"); err == nil {
 		t.Fatal("expected empty-cart error")

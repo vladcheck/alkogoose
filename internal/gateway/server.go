@@ -90,6 +90,7 @@ func (s *Server) routes() {
 	authn := s.Auth.RequireAuth
 	m.Handle("GET /v1/me", authn(http.HandlerFunc(s.handleMe)))
 	m.Handle("PATCH /v1/me", authn(http.HandlerFunc(s.handleMePatch)))
+	m.Handle("DELETE /v1/me", authn(http.HandlerFunc(s.handleMeDelete)))
 	m.Handle("POST /v1/me/addresses", authn(http.HandlerFunc(s.handleAddrAdd)))
 	m.Handle("DELETE /v1/me/addresses/{id}", authn(http.HandlerFunc(s.handleAddrDel)))
 	m.Handle("GET /v1/users/{id}", authn(http.HandlerFunc(s.handleUserPublic)))

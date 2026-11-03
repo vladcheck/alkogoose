@@ -284,12 +284,63 @@ func (m *Memory) ClearCart(userID string) {
 	delete(m.carts, userID)
 }
 
+// Slots is the delivery-slot vocabulary (EN DASH U+2013), in order.
+var Slots = []string{"10:00–12:00", "12:00–14:00", "14:00–16:00", "16:00–18:00", "18:00–20:00"}
+
+// SuggestSlot returns the next slot after busy, wrapping around.
+func (m *Memory) SuggestSlot(busy string) string {
+	for i, s := range Slots {
+		if s == busy {
+			return Slots[(i+1)%len(Slots)]
+		}
+	}
+	return Slots[0]
+}
+
+// NotePaymentSucceeded clears the buyer's cart after first successful payment.
+func (m *Memory) NotePaymentSucceeded(orderID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	o, ok := m.orders[orderID]
+	if !ok {
+		return
+	}
+	delete(m.carts, o.UserID)
+}
+
+// DeleteUser hard-deletes account rows; orders/payments/feedback survive.
+func (m *Memory) DeleteUser(userID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.users[userID]; !ok {
+		return ErrNotFound
+	}
+	for email, id := range m.byEmail {
+		if id == userID {
+			delete(m.byEmail, email)
+			break
+		}
+	}
+	delete(m.users, userID)
+	delete(m.profiles, userID)
+	delete(m.addresses, userID)
+	delete(m.carts, userID)
+	return nil
+}
+
 func (m *Memory) CreateOrderFromCart(userID, addrLine, slot string) (Order, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	lines := m.carts[userID]
 	if len(lines) == 0 {
 		return Order{}, ErrEmptyCart
+	}
+	if slot != "" {
+		for _, o := range m.orders {
+			if o.Slot == slot && o.Status != "cancelled" && o.Status != "delivered" {
+				return Order{}, ErrSlotBusy
+			}
+		}
 	}
 	o := Order{
 		ID: uuid.NewString(), UserID: userID, Status: "created",
@@ -309,7 +360,6 @@ func (m *Memory) CreateOrderFromCart(userID, addrLine, slot string) (Order, erro
 	cp := o
 	m.orders[cp.ID] = &cp
 	m.order = append(m.order, cp.ID)
-	delete(m.carts, userID)
 	return cp, nil
 }
 

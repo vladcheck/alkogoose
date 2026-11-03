@@ -1,0 +1,101 @@
+package store_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/vladcheck/alkogoose/internal/store"
+)
+
+func seedProd(t *testing.T, s *store.Memory) store.Product {
+	t.Helper()
+	return s.SeedProduct(store.Product{SKU: "T-" + t.Name(), Name: "T", Kind: "wine", PriceMinor: 100, Currency: "RUB", InStock: true})
+}
+
+func TestSlotBusyAndSuggest(t *testing.T) {
+	s := store.NewMemory()
+	p := seedProd(t, s)
+	slot := "10:00–12:00"
+	_ = s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	o, err := s.CreateOrderFromCart("u1", "a", slot)
+	if err != nil {
+		t.Fatalf("first create: %v", err)
+	}
+	_ = s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if _, err := s.CreateOrderFromCart("u1", "a", slot); !errors.Is(err, store.ErrSlotBusy) {
+		t.Fatalf("second create must be ErrSlotBusy, got %v", err)
+	}
+	if got := s.SuggestSlot(slot); got != "12:00–14:00" {
+		t.Fatalf("SuggestSlot = %q", got)
+	}
+	if got := s.SuggestSlot("18:00–20:00"); got != "10:00–12:00" {
+		t.Fatalf("wrap SuggestSlot = %q", got)
+	}
+	if got := s.SuggestSlot("nope"); got != "10:00–12:00" {
+		t.Fatalf("unknown SuggestSlot = %q", got)
+	}
+	if _, err := s.CancelOrder("u1", o.ID); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	_ = s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if _, err := s.CreateOrderFromCart("u1", "a", slot); err != nil {
+		t.Fatalf("create after cancel: %v", err)
+	}
+	_ = s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if _, err := s.CreateOrderFromCart("u1", "a", ""); err != nil {
+		t.Fatalf("empty slot must always succeed: %v", err)
+	}
+}
+
+func TestNotePaymentSucceededClearsCart(t *testing.T) {
+	s := store.NewMemory()
+	p := seedProd(t, s)
+	_ = s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 2}})
+	o, err := s.CreateOrderFromCart("u1", "a", "")
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if c := s.CartOf("u1"); len(c) != 1 || c[0].Qty != 2 {
+		t.Fatalf("cart must survive order creation: %+v", c)
+	}
+	pay, _ := s.CreatePayment(o.ID, 200, "RUB", "stub")
+	if err := s.MarkPaymentSucceeded(pay.ID, "ext"); err != nil {
+		t.Fatal(err)
+	}
+	s.NotePaymentSucceeded(o.ID)
+	if len(s.CartOf("u1")) != 0 {
+		t.Fatal("cart must be cleared after payment")
+	}
+	s.NotePaymentSucceeded(o.ID) // idempotent no-op
+}
+
+func TestDeleteUser(t *testing.T) {
+	s := store.NewMemory()
+	u, _ := s.CreateUser("del@x.t", "h", "buyer")
+	s.UpdateProfile(u.ID, func(pp *store.Profile) { pp.FullName = "Gone" })
+	s.AddAddress(store.Address{UserID: u.ID, Label: "home", Line: "A"})
+	p := seedProd(t, s)
+	_ = s.ReplaceCart(u.ID, []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	o, err := s.CreateOrderFromCart(u.ID, "A", "")
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if err := s.DeleteUser(u.ID); err != nil {
+		t.Fatalf("DeleteUser: %v", err)
+	}
+	if _, err := s.UserByID(u.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("UserByID must 404, got %v", err)
+	}
+	if len(s.CartOf(u.ID)) != 0 {
+		t.Fatal("cart must be gone")
+	}
+	if _, err := s.OrderByID(o.ID); err != nil {
+		t.Fatalf("order history must survive: %v", err)
+	}
+	if len(s.OrdersOf(u.ID)) != 1 {
+		t.Fatal("OrdersOf must still list the order")
+	}
+	if err := s.DeleteUser(u.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("second delete must 404, got %v", err)
+	}
+}

@@ -109,6 +109,20 @@ func (s *Server) handleAddrDel(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *Server) handleMeDelete(w http.ResponseWriter, r *http.Request) {
+	u, ok := currentUser(s, r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+		return
+	}
+	if err := s.Store.DeleteUser(u.ID); err != nil {
+		writeErr(w, http.StatusNotFound, "not_found", "user not found")
+		return
+	}
+	s.Auth.RevokeUser(u.ID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleUserPublic(w http.ResponseWriter, r *http.Request) {
 	target, err := s.Store.UserByID(r.PathValue("id"))
 	if err != nil {

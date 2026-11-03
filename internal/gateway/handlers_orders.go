@@ -27,6 +27,10 @@ func (s *Server) handleOrderCreate(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 422, "unprocessable", "cart is empty")
 			return
 		}
+		if errors.Is(err, store.ErrSlotBusy) {
+			writeJSON(w, http.StatusConflict, map[string]any{"code": "slot_busy", "message": "slot is busy", "suggested_slot": s.Store.SuggestSlot(body.Slot)})
+			return
+		}
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
@@ -122,6 +126,7 @@ func (s *Server) handleOrderPay(w http.ResponseWriter, r *http.Request) {
 	}
 	// Stub provider: immediate success.
 	_ = s.Store.MarkPaymentSucceeded(pay.ID, "stub-"+pay.ID)
+	s.Store.NotePaymentSucceeded(o.ID)
 	pay, _ = s.Store.PaymentByID(pay.ID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"payment": map[string]any{
