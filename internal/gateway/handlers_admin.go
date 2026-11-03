@@ -7,15 +7,19 @@ import (
 )
 
 func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
-	pageN := queryInt(r, "page", 1)
-	users, total := s.Store.ListUsers(pageN, 20)
+	pageN, size, errMsg := parsePage(r)
+	if errMsg != "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", errMsg)
+		return
+	}
+	users, total := s.Store.ListUsers(pageN, size)
 	out := make([]any, 0, len(users))
 	for _, u := range users {
 		out = append(out, toUserView(u))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"users": out,
-		"page":  map[string]any{"page": pageN, "page_size": 20, "total": total},
+		"page":  map[string]any{"page": pageN, "page_size": size, "total": total},
 	})
 }
 
@@ -52,17 +56,21 @@ func (s *Server) handleAdminRole(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminProducts(w http.ResponseWriter, r *http.Request) {
-	pageN := queryInt(r, "page", 1)
+	pageN, size, errMsg := parsePage(r)
+	if errMsg != "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", errMsg)
+		return
+	}
 	items, total := s.Store.ListProducts(store.ProductFilter{
 		Kind: r.URL.Query().Get("kind"), Brand: r.URL.Query().Get("brand"),
-	}, pageN, 20)
+	}, pageN, size)
 	out := make([]any, 0, len(items))
 	for _, p := range items {
 		out = append(out, toProduct(p))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"products": out,
-		"page":     map[string]any{"page": pageN, "page_size": 20, "total": total},
+		"page":     map[string]any{"page": pageN, "page_size": size, "total": total},
 	})
 }
 

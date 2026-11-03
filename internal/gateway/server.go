@@ -25,8 +25,53 @@ func New(st store.Store, am *auth.Manager, webhookSecret string) *Server {
 	return s
 }
 
-// Handler returns the HTTP handler.
-func (s *Server) Handler() http.Handler { return s.mux }
+// Handler returns the HTTP handler, converting 405s to JSON.
+func (s *Server) Handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec := &statusRecorder{header: make(http.Header)}
+		s.mux.ServeHTTP(rec, r)
+		if rec.code == http.StatusMethodNotAllowed && !rec.wroteJSON {
+			writeErr(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+			return
+		}
+		for k, vv := range rec.header {
+			for _, v := range vv {
+				w.Header().Add(k, v)
+			}
+		}
+		if rec.code != 0 {
+			w.WriteHeader(rec.code)
+		}
+		_, _ = w.Write(rec.body)
+	})
+}
+
+// statusRecorder buffers the mux response so a 405 can be replaced with JSON.
+type statusRecorder struct {
+	header    http.Header
+	body      []byte
+	code      int
+	wroteJSON bool
+}
+
+func (r *statusRecorder) Header() http.Header { return r.header }
+
+func (r *statusRecorder) WriteHeader(code int) {
+	if r.code == 0 {
+		r.code = code
+	}
+}
+
+func (r *statusRecorder) Write(b []byte) (int, error) {
+	if r.code == 0 {
+		r.code = http.StatusOK
+	}
+	if len(b) > 0 && r.header.Get("Content-Type") == "application/json" {
+		r.wroteJSON = true
+	}
+	r.body = append(r.body, b...)
+	return len(b), nil
+}
 
 func (s *Server) routes() {
 	m := s.mux
@@ -72,6 +117,9 @@ func (s *Server) routes() {
 	m.Handle("PATCH /v1/admin/products/{id}", admin(s.handleAdminProductPatch))
 	m.Handle("PATCH /v1/admin/orders/{id}/status", admin(s.handleAdminOrderStatus))
 	m.Handle("POST /v1/admin/orders/{id}/refund", admin(s.handleAdminRefund))
+	m.HandleFunc("GET /{rest...}", func(w http.ResponseWriter, r *http.Request) {
+		writeErr(w, http.StatusNotFound, "not_found", "route not found")
+	})
 }
 
 // JSON helpers.
@@ -103,6 +151,22 @@ func queryInt(r *http.Request, name string, def int) int {
 		return def
 	}
 	return n
+}
+
+// parsePage validates page/page_size exactly like the catalog list.
+func parsePage(r *http.Request) (page, size int, errMsg string) {
+	page = queryInt(r, "page", 1)
+	size = queryInt(r, "page_size", 20)
+	if size > 100 {
+		size = 100
+	}
+	if page < 1 {
+		return 0, 0, "page must be >= 1"
+	}
+	if size < 1 {
+		return 0, 0, "page_size must be >= 1"
+	}
+	return page, size, ""
 }
 
 func queryInt64(r *http.Request, name string, def int64, ok *bool) int64 {

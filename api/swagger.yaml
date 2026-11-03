@@ -436,6 +436,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
     put:
       summary: Replace cart contents
+      description: Replace cart contents. An empty items array clears the cart (200).
       operationId: replaceCart
       tags:
         - cart
