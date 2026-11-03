@@ -1,0 +1,45 @@
+package gateway
+
+import (
+	"net/http"
+
+	"github.com/vladcheck/alkogoose/internal/store"
+)
+
+func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
+	var f store.ProductFilter
+	f.Kind = r.URL.Query().Get("kind")
+	f.Brand = r.URL.Query().Get("brand")
+	f.Query = r.URL.Query().Get("q")
+	f.MinPrice = queryInt64(r, "min_price", 0, &f.HasMin)
+	f.MaxPrice = queryInt64(r, "max_price", 0, &f.HasMax)
+	f.MinAbv = queryInt(r, "min_abv", 0)
+	f.MaxAbv = queryInt(r, "max_abv", 0)
+	pageN := queryInt(r, "page", 1)
+	size := queryInt(r, "page_size", 20)
+	if size > 100 {
+		size = 100
+	}
+	if pageN < 1 {
+		writeErr(w, http.StatusBadRequest, "bad_request", "page must be >= 1")
+		return
+	}
+	items, total := s.Store.ListProducts(f, pageN, size)
+	cards := make([]any, 0, len(items))
+	for _, p := range items {
+		cards = append(cards, toCard(p))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items": cards,
+		"page":  map[string]any{"page": pageN, "page_size": size, "total": total},
+	})
+}
+
+func (s *Server) handleCatalogGet(w http.ResponseWriter, r *http.Request) {
+	p, err := s.Store.ProductByID(r.PathValue("id"))
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "not_found", "product not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, toDetail(p))
+}

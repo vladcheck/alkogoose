@@ -1,0 +1,20 @@
+# AlkoGoose BFF gateway.
+#
+# Env:
+#   PORT            listen port (default 8080)
+#   JWT_SECRET      HS256 signing secret (required; ALLOW_INSECURE_DEV=1 permits dev default)
+#   WEBHOOK_SECRET  HMAC secret for POST /v1/webhooks/payment
+#   DATABASE_URL    reserved for future Postgres wiring (MVP uses in-memory store)
+#   SEED_ADMIN      1 seeds admin@alkogoose.local / admin123 (default 1)
+
+FROM golang:1.25-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -o /gateway ./cmd/gateway
+
+FROM alpine:3.21
+COPY --from=build /gateway /gateway
+EXPOSE 8080
+CMD ["/gateway"]

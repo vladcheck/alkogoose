@@ -1,0 +1,183 @@
+// Package store defines repository interfaces plus an in-memory
+// implementation. Postgres wiring is out of scope; interfaces mirror
+// the migration tables.
+package store
+
+import (
+	"errors"
+	"time"
+)
+
+// Domain errors.
+var (
+	ErrNotFound  = errors.New("not found")
+	ErrConflict  = errors.New("conflict")
+	ErrEmptyCart = errors.New("cart is empty")
+)
+
+// User is an account row.
+type User struct {
+	ID           string    `json:"id"`
+	Email        string    `json:"email"`
+	PasswordHash string    `json:"-"`
+	Role         string    `json:"role"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+// Profile is the buyer profile row.
+type Profile struct {
+	UserID      string `json:"id"`
+	FullName    string `json:"full_name"`
+	Birthdate   string `json:"birthdate,omitempty"`
+	AvatarURL   string `json:"avatar_url,omitempty"`
+	AvatarMedia string `json:"-"`
+	AgeVerified bool   `json:"age_verified"`
+}
+
+// Address is a delivery address row.
+type Address struct {
+	ID        string `json:"id"`
+	UserID    string `json:"-"`
+	Label     string `json:"label"`
+	Line      string `json:"line"`
+	City      string `json:"city,omitempty"`
+	Postal    string `json:"postal_code,omitempty"`
+	IsDefault bool   `json:"is_default"`
+}
+
+// Product is a catalog row.
+type Product struct {
+	ID          string    `json:"id"`
+	SKU         string    `json:"sku"`
+	Name        string    `json:"name"`
+	Description string    `json:"description,omitempty"`
+	Kind        string    `json:"kind"`
+	Brand       string    `json:"brand,omitempty"`
+	AbvBp       int       `json:"abv_bp,omitempty"`
+	VolumeMl    int       `json:"volume_ml,omitempty"`
+	VintageYear int       `json:"vintage_year,omitempty"`
+	PriceMinor  int64     `json:"price_minor"`
+	Currency    string    `json:"currency"`
+	Tags        []string  `json:"tags,omitempty"`
+	PhotoURLs   []string  `json:"photo_urls,omitempty"`
+	InStock     bool      `json:"in_stock"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+// ProductFilter mirrors catalog query params.
+type ProductFilter struct {
+	Kind     string
+	Brand    string
+	MinPrice int64
+	MaxPrice int64
+	MinAbv   int
+	MaxAbv   int
+	Query    string
+	HasMin   bool
+	HasMax   bool
+}
+
+// CartLine is one cart row.
+type CartLine struct {
+	ProductID string `json:"product_id"`
+	Qty       int    `json:"qty"`
+}
+
+// OrderItem is a snapshot line in an order.
+type OrderItem struct {
+	ProductID  string `json:"product_id"`
+	Name       string `json:"name"`
+	Qty        int    `json:"qty"`
+	PriceMinor int64  `json:"price_minor"`
+}
+
+// Order is an order row.
+type Order struct {
+	ID          string      `json:"id"`
+	UserID      string      `json:"user_id"`
+	Status      string      `json:"status"`
+	Items       []OrderItem `json:"items"`
+	TotalMinor  int64       `json:"total_minor"`
+	Currency    string      `json:"currency"`
+	AddressLine string      `json:"address_line"`
+	Slot        string      `json:"slot"`
+	CreatedAt   time.Time   `json:"created_at"`
+}
+
+// Payment is a payment row.
+type Payment struct {
+	ID              string    `json:"id"`
+	OrderID         string    `json:"order_id"`
+	Provider        string    `json:"provider"`
+	Status          string    `json:"status"`
+	AmountMinor     int64     `json:"amount_minor"`
+	Currency        string    `json:"currency"`
+	ProviderPayment string    `json:"provider_payment_id,omitempty"`
+	IdempotencyKey  string    `json:"idempotency_key"`
+	CreatedAt       time.Time `json:"created_at"`
+}
+
+// Upload is an upload/media row.
+type Upload struct {
+	ID          string    `json:"id"`
+	OwnerUserID string    `json:"owner_user_id"`
+	ObjectKey   string    `json:"object_key"`
+	ContentType string    `json:"content_type"`
+	SizeBytes   int64     `json:"size_bytes"`
+	Status      string    `json:"status"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+// Occasion is a static vibe occasion.
+type Occasion struct {
+	Slug  string `json:"slug"`
+	Title string `json:"title"`
+}
+
+// Feedback is a vibe recommendation feedback row.
+type Feedback struct {
+	RequestID string `json:"request_id"`
+	ProductID string `json:"product_id"`
+	Rating    int    `json:"rating"`
+	UserID    string `json:"user_id"`
+}
+
+// Store is the repository interface used by the gateway.
+type Store interface {
+	CreateUser(email, hash, role string) (User, error)
+	UserByID(id string) (User, error)
+	UserByEmail(email string) (User, error)
+	SetUserRole(id, role string) (User, error)
+	ListUsers(page, pageSize int) ([]User, int)
+	ProfileOf(userID string) Profile
+	UpdateProfile(userID string, fn func(*Profile)) Profile
+	AddAddress(a Address) Address
+	DeleteAddress(userID, id string) bool
+	AddressesOf(userID string) []Address
+	SeedProduct(p Product) Product
+	CreateProduct(p Product) (Product, error)
+	ProductByID(id string) (Product, error)
+	ListProducts(f ProductFilter, page, pageSize int) ([]Product, int)
+	UpdateProduct(id string, fn func(*Product)) (Product, error)
+	ReplaceCart(userID string, lines []CartLine) error
+	CartOf(userID string) []CartLine
+	ClearCart(userID string)
+	CreateOrderFromCart(userID, addrLine, slot string) (Order, error)
+	OrdersOf(userID string) []Order
+	OrderByID(id string) (Order, error)
+	SetOrderStatus(id, status string) (Order, error)
+	CancelOrder(userID, id string) (Order, error)
+	CreatePayment(orderID string, amount int64, currency, provider string) (Payment, error)
+	PaymentByID(id string) (Payment, error)
+	PaymentByOrder(orderID string) (Payment, error)
+	MarkPaymentSucceeded(paymentID, providerPayment string) error
+	MarkPaymentRefunded(paymentID string) error
+	CreateUpload(u Upload) Upload
+	UploadByID(id string) (Upload, error)
+	ConfirmUpload(id string) (Upload, error)
+	DeleteUpload(id string) bool
+	MarkUserAgeVerified(userID string)
+	SeedAdmin(email, hash string) User
+	ListOccasions() []Occasion
+	RecordFeedback(f Feedback)
+}
