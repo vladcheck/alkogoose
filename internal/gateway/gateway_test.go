@@ -283,7 +283,7 @@ func TestOrders(t *testing.T) {
 		_ = doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
 			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 		})
-		rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": "S"})
+		rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": ""})
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("create code=%d body=%s", rec.Code, rec.Body.String())
 		}
@@ -333,7 +333,7 @@ func TestOrders(t *testing.T) {
 		_ = doReq(t, s, "PUT", "/v1/cart", tok2, map[string]any{
 			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 		})
-		rec := doReq(t, s, "POST", "/v1/orders", tok2, map[string]string{"address_line": "A", "slot": "S"})
+		rec := doReq(t, s, "POST", "/v1/orders", tok2, map[string]string{"address_line": "A", "slot": ""})
 		var o struct {
 			ID string `json:"id"`
 		}
@@ -485,7 +485,7 @@ func TestAdmin(t *testing.T) {
 		_ = doReq(t, s, "PUT", "/v1/cart", btok, map[string]any{
 			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 		})
-		rec := doReq(t, s, "POST", "/v1/orders", btok, map[string]string{"address_line": "A", "slot": "S"})
+		rec := doReq(t, s, "POST", "/v1/orders", btok, map[string]string{"address_line": "A", "slot": ""})
 		var o struct {
 			ID string `json:"id"`
 		}

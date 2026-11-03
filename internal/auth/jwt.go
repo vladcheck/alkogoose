@@ -181,6 +181,17 @@ func (m *Manager) RevokeRefresh(tok string) {
 	delete(m.refresh, tok)
 }
 
+// RevokeUser drops all refresh tokens of a user (account deletion).
+func (m *Manager) RevokeUser(userID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for tok, en := range m.refresh {
+		if en.userID == userID {
+			delete(m.refresh, tok)
+		}
+	}
+}
+
 // RevokeFamily revokes all tokens of a family (reuse detected).
 func (m *Manager) RevokeFamily(family string) {
 	m.mu.Lock()

@@ -62,7 +62,7 @@ func putCart(t *testing.T, s *Server, tok, pid string) {
 
 func createOrder(t *testing.T, s *Server, tok string) string {
 	t.Helper()
-	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": "S"})
+	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": ""})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("order create code=%d body=%s", rec.Code, rec.Body.String())
 	}

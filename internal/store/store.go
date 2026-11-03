@@ -13,6 +13,7 @@ var (
 	ErrNotFound  = errors.New("not found")
 	ErrConflict  = errors.New("conflict")
 	ErrEmptyCart = errors.New("cart is empty")
+	ErrSlotBusy  = errors.New("slot is busy")
 )
 
 // User is an account row.
@@ -164,6 +165,8 @@ type Store interface {
 	ReplaceCart(userID string, lines []CartLine) error
 	CartOf(userID string) []CartLine
 	ClearCart(userID string)
+	SuggestSlot(busy string) string
+	NotePaymentSucceeded(orderID string)
 	CreateOrderFromCart(userID, addrLine, slot string) (Order, error)
 	OrdersOf(userID string) []Order
 	OrderByID(id string) (Order, error)
@@ -179,6 +182,7 @@ type Store interface {
 	ConfirmUpload(id string) (Upload, error)
 	DeleteUpload(id string) bool
 	MarkUserAgeVerified(userID string)
+	DeleteUser(userID string) error
 	SeedAdmin(email, hash string) User
 	ListOccasions() []Occasion
 	RecordFeedback(f Feedback)
