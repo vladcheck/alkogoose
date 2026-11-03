@@ -1,0 +1,98 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  buf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bufbuild/buf-setup-action@v1
+        with:
+          version: "1.75.0"
+      - run: buf lint
+      - run: buf build
+
+  proto-gen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bufbuild/buf-setup-action@v1
+        with:
+          version: "1.75.0"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: true
+      - run: go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.8 google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1
+      - run: buf generate
+      - run: git diff --exit-code gen/
+
+  openapi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install openapi-spec-validator pyyaml
+      - run: python3 -c "from openapi_spec_validator import validate; import yaml; validate(yaml.safe_load(open('api/swagger.yaml'))); print('spec OK')"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npx -y @redocly/cli lint api/swagger.yaml --config .redocly.yaml
+
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: true
+      - run: go build ./...
+      - run: go vet ./...
+      - uses: golangci/golangci-lint-action@v6
+      - run: go test -race -coverprofile=coverage.out ./...
+
+  migrate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: alkogoose
+          POSTGRES_PASSWORD: test-${{ github.run_id }}-${{ github.run_attempt }}
+          POSTGRES_DB: alkogoose
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U alkogoose"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql "$DATABASE_URL" -f db/migrations/0001_init.up.sql
+        env:
+          DATABASE_URL: postgresql://alkogoose:test-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/alkogoose?sslmode=disable
+      - run: test "$(psql "$DATABASE_URL" -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")" = "14"
+        env:
+          DATABASE_URL: postgresql://alkogoose:test-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/alkogoose?sslmode=disable
+      - run: psql "$DATABASE_URL" -f db/migrations/0001_init.down.sql
+        env:
+          DATABASE_URL: postgresql://alkogoose:test-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/alkogoose?sslmode=disable
+      - run: test "$(psql "$DATABASE_URL" -tAc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'")" = "0"
+        env:
+          DATABASE_URL: postgresql://alkogoose:test-${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/alkogoose?sslmode=disable
