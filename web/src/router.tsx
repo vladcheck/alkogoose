@@ -4,6 +4,12 @@ import { RequireAdmin } from "./auth/guards";
 import { AdminOrdersPage } from "./routes/admin/AdminOrdersPage";
 import { AdminProductsPage } from "./routes/admin/AdminProductsPage";
 import { AdminUsersPage } from "./routes/admin/AdminUsersPage";
+import { CatalogPage } from "./routes/public/CatalogPage";
+import { LoginPage } from "./routes/public/LoginPage";
+import { NotFoundPage } from "./routes/public/NotFoundPage";
+import { ProductPage } from "./routes/public/ProductPage";
+import { RegisterPage } from "./routes/public/RegisterPage";
+import { VibePage } from "./routes/public/VibePage";
 import { AdminLayout, SiteLayout } from "./ui/layout";
 
 function stub(testid: string): () => ReactNode {
@@ -20,11 +26,11 @@ function admin(Page: () => ReactNode): () => ReactNode {
   };
 }
 export const routes = [
-  { path: "/", element: stub("page-catalog") },
-  { path: "/product/:id", element: stub("page-product") },
-  { path: "/vibe", element: stub("page-vibe") },
-  { path: "/login", element: stub("page-login") },
-  { path: "/register", element: stub("page-register") },
+  { path: "/", element: CatalogPage },
+  { path: "/product/:id", element: ProductPage },
+  { path: "/vibe", element: VibePage },
+  { path: "/login", element: LoginPage },
+  { path: "/register", element: RegisterPage },
   { path: "/cart", element: stub("page-cart") },
   { path: "/checkout", element: stub("page-checkout") },
   { path: "/orders", element: stub("page-orders") },
@@ -33,7 +39,7 @@ export const routes = [
   { path: "/admin/users", element: admin(AdminUsersPage) },
   { path: "/admin/products", element: admin(AdminProductsPage) },
   { path: "/admin/orders", element: admin(AdminOrdersPage) },
-  { path: "*", element: stub("page-not-found") },
+  { path: "*", element: NotFoundPage },
 ];
 
 export function AppRouter(): ReactNode {
