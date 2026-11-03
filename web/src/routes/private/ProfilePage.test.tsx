@@ -85,8 +85,8 @@ describe("ProfilePage", () => {
     await user.clear(await screen.findByLabelText("Полное имя"));
     await user.type(screen.getByLabelText("Полное имя"), "Новое Имя");
     await user.click(screen.getByText("Сохранить"));
+    expect(await screen.findByRole("status")).toHaveTextContent("Профиль сохранён");
   });
-
   it("uploads avatar via create+confirm+patch", async () => {
     const user = userEvent.setup();
     authed();
@@ -129,6 +129,28 @@ describe("ProfilePage", () => {
     await screen.findByTestId("profile-form");
     await user.click(screen.getByText("Выйти"));
     expect(await screen.findByTestId("login-page")).toBeInTheDocument();
+  });
+
+  it("deletes account and redirects home as guest", async () => {
+    const user = userEvent.setup();
+    authed();
+    let seen = 0;
+    server.use(
+      http.delete("/v1/me", () => {
+        seen += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post("/v1/auth/logout", () =>
+        HttpResponse.json({ code: "gone", message: "gone" }, { status: 410 }),
+      ),
+    );
+    renderProfile();
+    await screen.findByTestId("profile-form");
+    await user.click(screen.getByTestId("delete-account"));
+    await user.click(screen.getByTestId("delete-account-confirm"));
+    expect(await screen.findByTestId("home-page")).toBeInTheDocument();
+    expect(seen).toBe(1);
+    expect(localStorage.getItem("alkogoose.session.v1")).toBeNull();
   });
 
   it("redirects guests to login", async () => {

@@ -8,6 +8,7 @@ import {
   getOrder,
   payOrder,
 } from "../../api/endpoints";
+import { ApiError } from "../../api/client";
 import type { Address, Cart } from "../../api/types";
 import { Banner, Button, PriceTag, Select, Skeleton } from "../../ui/components";
 import { usePrivateClient, errorMessage } from "./client";
@@ -48,6 +49,7 @@ export function CheckoutPage(): ReactNode {
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [suggestedSlot, setSuggestedSlot] = useState<string | null>(null);
 
   useEffect(() => {
     getCart(client)
@@ -102,6 +104,7 @@ export function CheckoutPage(): ReactNode {
     }
     setBusy(true);
     setError(null);
+    setSuggestedSlot(null);
     try {
       const order = await createOrder(client, {
         address_line: addressLine,
@@ -109,10 +112,18 @@ export function CheckoutPage(): ReactNode {
       });
       setOrderId(order.id);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && e.code === "slot_busy") {
+        setSuggestedSlot(extractSuggestedSlot(e) ?? null);
+      }
       setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
+  }
+
+  function extractSuggestedSlot(e: ApiError): string | undefined {
+    const detail = e.detail as { suggested_slot?: unknown } | undefined;
+    return typeof detail?.suggested_slot === "string" ? detail.suggested_slot : undefined;
   }
 
   async function pay(): Promise<void> {
@@ -153,6 +164,23 @@ export function CheckoutPage(): ReactNode {
     <div>
       <h1>Оформление заказа</h1>
       {error ? <Banner tone="error" message={error} /> : null}
+      {suggestedSlot ? (
+        <div data-testid="slot-busy-banner" role="alert">
+          <p>Слот занят. Предлагаем: {suggestedSlot}</p>
+          <Button
+            type="button"
+            variant="secondary"
+            data-testid="use-suggested-slot"
+            onClick={() => {
+              setSlot(suggestedSlot);
+              setSuggestedSlot(null);
+              setError(null);
+            }}
+          >
+            Использовать предложенный
+          </Button>
+        </div>
+      ) : null}
       <form
         data-testid="checkout-form"
         onSubmit={(e) => {

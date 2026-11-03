@@ -69,12 +69,19 @@ test("admin: role assign+revert, product create+patch, order status+refund", asy
   await page.getByTestId("add-to-cart").click();
   await expect(page.getByRole("status")).toContainText("Добавлено");
   await page.goto("/checkout");
+  await expect(page.getByTestId("checkout-form")).toBeVisible();
   await page.getByRole("button", { name: "Новый адрес" }).click();
   await page.getByLabel("Название").fill("Дом");
   await page.getByLabel("Адрес").first().fill("ул. Админская, 1");
   await page.getByRole("button", { name: "Создать заказ" }).click();
+  // The default slot may be occupied by an earlier suite run (slots are
+  // global); if the busy banner appears, take the suggested slot and retry.
+  await expect(page.getByTestId("slot-busy-banner").or(page.getByTestId("checkout-pay")).first()).toBeVisible({ timeout: 15_000 });
+  if (await page.getByTestId("slot-busy-banner").isVisible().catch(() => false)) {
+    await page.getByTestId("use-suggested-slot").click();
+    await page.getByRole("button", { name: "Создать заказ" }).click();
+  }
   await expect(page.getByTestId("checkout-pay")).toBeVisible();
-  await page.getByRole("button", { name: "Оплатить (stub)" }).click();
   await page.getByRole("button", { name: "Я оплатил" }).click();
   await expect(page).toHaveURL(/\/orders\/[^/]+$/, { timeout: 15_000 });
   const orderId = page.url().split("/").pop() ?? "";

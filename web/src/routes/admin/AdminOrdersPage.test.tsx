@@ -99,6 +99,28 @@ describe("AdminOrdersPage", () => {
     expect(await screen.findByText("boom-status")).toBeInTheDocument();
   });
 
+  it("смена заказа сбрасывает сумму возврата к полному", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(await screen.findByTestId("order-id-input"), "o-1");
+    await user.type(screen.getByTestId("refund-amount"), "-100");
+    expect(screen.getByTestId("refund-amount")).toHaveValue("-100");
+    await user.clear(screen.getByTestId("order-id-input"));
+    await user.type(screen.getByTestId("order-id-input"), "o-2");
+    expect(screen.getByTestId("refund-amount")).toHaveValue("");
+    await user.click(screen.getByTestId("refund-submit"));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("полный возврат");
+  });
+  it("успешный возврат сбрасывает сумму к полному", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(await screen.findByTestId("order-id-input"), "o-1");
+    await user.type(screen.getByTestId("refund-amount"), "10000");
+    await user.click(screen.getByTestId("refund-submit"));
+    await user.click(await screen.findByTestId("refund-confirm"));
+    expect(await screen.findByTestId("refund-result")).toBeInTheDocument();
+    expect(screen.getByTestId("refund-amount")).toHaveValue("");
+  });
   it("редиректит покупателя на главную", async () => {
     renderPage(makeMe(makeBuyer()));
     expect(await screen.findByTestId("home-page")).toBeInTheDocument();

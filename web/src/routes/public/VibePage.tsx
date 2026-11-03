@@ -190,6 +190,9 @@ export function VibePage(): ReactNode {
           value={vibeText}
           onChange={(e) => setVibeText(e.target.value)}
         />
+        <p data-testid="vibe-lang-hint" style={{ fontSize: "small", color: "var(--muted)" }}>
+          Подбор понимает русские и английские слова — например: «вечер с друзьями» или «dry red wine».
+        </p>
         {formError ? (
           <p data-testid="vibe-error" role="alert">
             {formError}

@@ -18,12 +18,14 @@ export interface ClientOptions {
 export class ApiError extends Error implements ApiErrorType {
   status: number;
   code: string;
+  detail: unknown;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, detail?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -48,14 +50,16 @@ function buildUrl(
 async function parseError(res: Response): Promise<ApiError> {
   let code = "unknown";
   let message = `HTTP ${res.status}`;
+  let detail: unknown;
   try {
     const data = (await res.json()) as { code?: string; message?: string };
+    detail = data;
     if (typeof data.code === "string") code = data.code;
     if (typeof data.message === "string") message = data.message;
   } catch {
     // keep fallback
   }
-  return new ApiError(res.status, code, message);
+  return new ApiError(res.status, code, message, detail);
 }
 
 export interface ApiClient {

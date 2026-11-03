@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { http, HttpResponse } from "msw";
 import { createClient } from "./client";
 import {
   addAddress,
@@ -17,6 +18,7 @@ import {
   createOrder,
   createUpload,
   deleteAddress,
+  deleteMe,
   deleteUpload,
   getCart,
   getMe,
@@ -36,7 +38,7 @@ import {
   register,
   sendFeedback,
 } from "./endpoints";
-
+import { server } from "../test/handlers";
 function client() {
   return createClient({
     baseUrl: "/v1",
@@ -102,5 +104,32 @@ describe("endpoints", () => {
     expect((await adminSetOrderStatus(c, "o-1", { status: "paid" })).status).toBe("paid");
     expect((await adminRefund(c, "o-1")).status).toBe("refunded");
     expect((await adminRefund(c, "o-1", { amount_minor: 100 })).status).toBe("refunded");
+  });
+
+  it("deletes own account (204, no content)", async () => {
+    const c = client();
+    let seen = 0;
+    server.use(
+      http.delete("/v1/me", () => {
+        seen += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await deleteMe(c);
+    expect(seen).toBe(1);
+  });
+
+  it("passes vintage filters through to the query string", async () => {
+    const c = client();
+    let url = "";
+    server.use(
+      http.get("/v1/catalog", ({ request }) => {
+        url = request.url;
+        return HttpResponse.json({ items: [], page: { page: 1, page_size: 20, total: 0 } });
+      }),
+    );
+    await listCatalog(c, { min_vintage: 2020, max_vintage: 2022 });
+    expect(url).toContain("min_vintage=2020");
+    expect(url).toContain("max_vintage=2022");
   });
 });
