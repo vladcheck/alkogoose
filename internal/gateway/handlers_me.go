@@ -118,7 +118,11 @@ func (s *Server) handleUserPublic(w http.ResponseWriter, r *http.Request) {
 	p := s.Store.ProfileOf(target.ID)
 	name := p.FullName
 	if name == "" {
-		name = target.Email
+		if len(target.ID) >= 8 {
+			name = "user_" + target.ID[:8]
+		} else {
+			name = "user_" + target.ID
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id": target.ID, "name": name, "age_verified": p.AgeVerified,

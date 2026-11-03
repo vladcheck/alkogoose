@@ -123,3 +123,136 @@ func TestCatalogQueryBranches(t *testing.T) {
 		t.Fatalf("page=0: code=%d", rec.Code)
 	}
 }
+
+func TestNotFoundMethodNotAllowedJSON(t *testing.T) {
+	s := newTestServer()
+	rec := doReq(t, s, "GET", "/v1/nope", "", nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("content-type=%q body=%s", ct, rec.Body.String())
+	}
+	var nf map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &nf); err != nil {
+		t.Fatal(err)
+	}
+	if nf["code"] != "not_found" {
+		t.Fatalf("code=%q body=%s", nf["code"], rec.Body.String())
+	}
+	rec2 := doReq(t, s, "POST", "/v1/cart", "", nil)
+	if rec2.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("code=%d body=%s", rec2.Code, rec2.Body.String())
+	}
+	if ct := rec2.Header().Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("content-type=%q body=%s", ct, rec2.Body.String())
+	}
+	var mna map[string]string
+	if err := json.Unmarshal(rec2.Body.Bytes(), &mna); err != nil {
+		t.Fatal(err)
+	}
+	if mna["code"] != "method_not_allowed" {
+		t.Fatalf("code=%q body=%s", mna["code"], rec2.Body.String())
+	}
+}
+
+func TestPublicUserPrivacyName(t *testing.T) {
+	s := newTestServer()
+	tok, _ := registerToken(t, s, "priv@x.t")
+	me := doReq(t, s, "GET", "/v1/me", tok, nil)
+	var agg struct {
+		User struct {
+			ID string `json:"id"`
+		} `json:"user"`
+	}
+	if err := json.Unmarshal(me.Body.Bytes(), &agg); err != nil {
+		t.Fatal(err)
+	}
+	rec := doReq(t, s, "GET", "/v1/users/"+agg.User.ID, tok, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var out map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	name, _ := out["name"].(string)
+	if len(name) < 5 || name[:5] != "user_" {
+		t.Fatalf("name=%q body=%s", name, rec.Body.String())
+	}
+	if _, ok := out["email"]; ok {
+		t.Fatalf("email leaked: %s", rec.Body.String())
+	}
+	if bytes.Contains(rec.Body.Bytes(), []byte("@")) {
+		t.Fatalf("body contains @: %s", rec.Body.String())
+	}
+}
+
+func TestPaginationParity(t *testing.T) {
+	s := newTestServer()
+	_, _ = registerToken(t, s, "adm1@x.t")
+	au0, _ := s.Store.UserByEmail("adm1@x.t")
+	au0, _ = s.Store.SetUserRole(au0.ID, "admin")
+	adminTok, err := s.Auth.SignAccess(au0.ID, []string{"admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"/v1/admin/users?page=0", "/v1/admin/products?page=0"} {
+		if rec := doReq(t, s, "GET", q, adminTok, nil); rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s: code=%d body=%s", q, rec.Code, rec.Body.String())
+		}
+	}
+	rec := doReq(t, s, "GET", "/v1/admin/users?page_size=100000", adminTok, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var au struct {
+		Page struct {
+			PageSize int `json:"page_size"`
+		} `json:"page"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &au); err != nil {
+		t.Fatal(err)
+	}
+	if au.Page.PageSize != 100 {
+		t.Fatalf("page_size=%d", au.Page.PageSize)
+	}
+	tok, _ := registerToken(t, s, "ord@x.t")
+	list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+	var cat struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	_ = json.Unmarshal(list.Body.Bytes(), &cat)
+	for i := 0; i < 3; i++ {
+		_ = doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
+			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
+		})
+		_ = doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": "S"})
+	}
+	p1 := doReq(t, s, "GET", "/v1/orders?page=1&page_size=2", tok, nil)
+	var o1 struct {
+		Orders []any `json:"orders"`
+		Page   struct {
+			Total int `json:"total"`
+		} `json:"page"`
+	}
+	if err := json.Unmarshal(p1.Body.Bytes(), &o1); err != nil {
+		t.Fatal(err)
+	}
+	if len(o1.Orders) != 2 || o1.Page.Total != 3 {
+		t.Fatalf("p1: n=%d total=%d body=%s", len(o1.Orders), o1.Page.Total, p1.Body.String())
+	}
+	p2 := doReq(t, s, "GET", "/v1/orders?page=2&page_size=2", tok, nil)
+	var o2 struct {
+		Orders []any `json:"orders"`
+	}
+	_ = json.Unmarshal(p2.Body.Bytes(), &o2)
+	if len(o2.Orders) != 1 {
+		t.Fatalf("p2: n=%d body=%s", len(o2.Orders), p2.Body.String())
+	}
+	if rec := doReq(t, s, "GET", "/v1/orders?page=0", tok, nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("orders page=0: code=%d", rec.Code)
+	}
+}

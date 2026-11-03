@@ -39,15 +39,29 @@ func (s *Server) handleOrderList(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
 		return
 	}
-	pageN := queryInt(r, "page", 1)
+	pageN, size, errMsg := parsePage(r)
+	if errMsg != "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", errMsg)
+		return
+	}
 	orders := s.Store.OrdersOf(u.ID)
+	total := len(orders)
+	start := (pageN - 1) * size
+	if start > total {
+		start = total
+	}
+	end := start + size
+	if end > total {
+		end = total
+	}
+	orders = orders[start:end]
 	out := make([]any, 0, len(orders))
 	for _, o := range orders {
 		out = append(out, s.orderWithPayment(o))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"orders": out,
-		"page":   map[string]any{"page": pageN, "page_size": 20, "total": len(out)},
+		"page":   map[string]any{"page": pageN, "page_size": size, "total": total},
 	})
 }
 
