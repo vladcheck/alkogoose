@@ -15,9 +15,9 @@ import {
   Empty,
   Pagination,
   PriceTag,
+  ProductPhoto,
   Skeleton,
 } from "../../ui/components";
-
 const PAGE_SIZE = 20;
 
 const KIND_OPTIONS = [
@@ -227,13 +227,7 @@ export function CatalogPage(): ReactNode {
               <div data-testid="catalog-grid">
                 {items.map((p) => (
                   <Card key={p.id} data-testid="product-card">
-                    {p.photo_url ? (
-                      <img
-                        src={p.photo_url}
-                        alt={p.name}
-                        style={{ aspectRatio: "4 / 5", width: "100%" }}
-                      />
-                    ) : null}
+                    <ProductPhoto kind={p.kind} name={p.name} url={p.photo_url} />
                     <h3>{p.name}</h3>
                     <p>
                       {p.kind}

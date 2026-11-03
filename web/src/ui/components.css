@@ -1,0 +1,352 @@
+/* Cellar Shelf UI kit — styles for web/src/ui/components.tsx hooks + layout.
+   Tokens come from tokens.css. Transitions: transform/opacity only, ≤250ms. */
+
+@keyframes ui-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ui-skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+@keyframes ui-modal-in {
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* ---- Buttons ---- */
+button[data-variant="primary"],
+button[data-variant="secondary"],
+button[data-variant="danger"],
+button[data-variant="ghost"] {
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: var(--step-body);
+  padding: 12px 20px;
+  border-radius: var(--r-sharp);
+  cursor: pointer;
+  transition: opacity var(--dur-normal) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+button[data-variant="primary"] {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: none;
+}
+button[data-variant="primary"]:hover:not(:disabled) { filter: brightness(1.08); }
+button[data-variant="primary"]:active:not(:disabled) { transform: translateY(1px); }
+button[data-variant="primary"]:disabled { opacity: 0.4; cursor: not-allowed; }
+
+button[data-variant="secondary"] {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--fg);
+}
+button[data-variant="secondary"]:hover:not(:disabled) { border-color: var(--accent); }
+button[data-variant="secondary"]:active:not(:disabled) { transform: translateY(1px); }
+button[data-variant="secondary"]:disabled { opacity: 0.4; cursor: not-allowed; }
+
+button[data-variant="danger"] {
+  background: transparent;
+  border: 1px solid var(--error);
+  color: var(--error);
+}
+button[data-variant="danger"]:hover:not(:disabled) { background: color-mix(in oklch, var(--error) 15%, transparent); }
+button[data-variant="danger"]:active:not(:disabled) { transform: translateY(1px); }
+button[data-variant="danger"]:disabled { opacity: 0.4; cursor: not-allowed; }
+
+button[data-variant="ghost"] {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  text-underline-offset: 3px;
+}
+button[data-variant="ghost"]:hover:not(:disabled) { color: var(--fg); }
+button[data-variant="ghost"]:active:not(:disabled) { transform: translateY(1px); }
+button[data-variant="ghost"]:disabled { opacity: 0.4; cursor: not-allowed; }
+
+button[data-size="lg"] {
+  padding: 16px 28px;
+}
+
+button [data-testid="button-spinner"] {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  vertical-align: -2px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: ui-spin var(--dur-slow) linear infinite;
+}
+
+/* ---- Inputs ---- */
+div > label {
+  display: block;
+  font-size: var(--step-tiny);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+input, textarea, select {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sharp);
+  color: var(--fg);
+  padding: 10px 12px;
+  font-family: var(--font-body);
+  font-size: var(--step-body);
+  width: 100%;
+}
+input:focus, textarea:focus, select:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="true"] {
+  border-color: var(--error);
+}
+p[role="alert"] {
+  color: var(--error);
+  font-size: var(--step-small);
+  margin: 4px 0 0;
+}
+
+/* ---- Tables ---- */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--step-body);
+}
+table thead {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+}
+table th {
+  text-align: left;
+  font-size: var(--step-tiny);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+table tbody tr:hover { background: var(--surface-2); }
+table td[data-numeric], table th[data-numeric] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Badges ---- */
+span[data-tone] {
+  display: inline-block;
+  border-radius: var(--r-sharp);
+  font-size: var(--step-tiny);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border: 1px solid;
+}
+span[data-tone="success"] {
+  color: var(--success);
+  border-color: var(--success);
+  background: color-mix(in oklch, var(--success) 20%, transparent);
+}
+span[data-tone="warning"] {
+  color: var(--warning);
+  border-color: var(--warning);
+  background: color-mix(in oklch, var(--warning) 20%, transparent);
+}
+span[data-tone="error"] {
+  color: var(--error);
+  border-color: var(--error);
+  background: color-mix(in oklch, var(--error) 20%, transparent);
+}
+span[data-tone="info"] {
+  color: var(--muted);
+  border-color: var(--border);
+  background: color-mix(in oklch, var(--muted) 20%, transparent);
+}
+
+/* ---- Price tag: brass shelf label ---- */
+span[data-testid="price-tag"] {
+  display: inline-block;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 6px 12px;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+}
+
+/* ---- Skeleton ---- */
+div[data-testid="skeleton"], div[data-testid="skeleton-loading"] {
+  background: var(--surface-2);
+  border-radius: var(--r-sharp);
+  min-height: 24px;
+  animation: ui-skeleton-pulse var(--dur-slow) var(--ease-out) infinite;
+}
+
+/* ---- Banner ---- */
+div[data-testid^="banner-"] {
+  border: 1px solid var(--border);
+  border-radius: var(--r-sharp);
+  padding: 12px 16px;
+  background: color-mix(in oklch, var(--muted) 10%, transparent);
+}
+div[data-testid="banner-error"] {
+  border-color: var(--error);
+  background: color-mix(in oklch, var(--error) 10%, transparent);
+}
+div[data-testid="banner-info"] {
+  border-color: var(--border);
+}
+div[data-testid^="banner-"] button[data-testid="banner-retry"] {
+  font-size: var(--step-small);
+  padding: 8px 12px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sharp);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+/* ---- Modal ---- */
+div[data-testid="modal-overlay"] {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+div[data-testid="modal-overlay"] > div[role="dialog"] {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  padding: 24px;
+  max-width: 480px;
+  width: calc(100% - 48px);
+  animation: ui-modal-in var(--dur-normal) var(--ease-out);
+}
+
+/* ---- Empty ---- */
+div[data-testid="empty"], div[data-testid="catalog-empty"] {
+  text-align: center;
+  color: var(--muted);
+  padding: 48px 24px;
+}
+div[data-testid="empty"] button, div[data-testid="catalog-empty"] button {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: none;
+  border-radius: var(--r-sharp);
+  font-weight: 600;
+  font-size: var(--step-small);
+  padding: 10px 16px;
+  cursor: pointer;
+}
+
+/* ---- Pagination ---- */
+nav[data-testid="pagination"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+nav[data-testid="pagination"] span[data-testid="pagination-info"] {
+  color: var(--muted);
+  font-size: var(--step-small);
+}
+nav[data-testid="pagination"] button {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sharp);
+  color: var(--fg);
+  font-size: var(--step-small);
+  padding: 8px 12px;
+  cursor: pointer;
+}
+nav[data-testid="pagination"] button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ---- Card ---- */
+div[data-testid="card"], div[data-testid="product-card"] {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  padding: 16px 24px;
+}
+div[data-testid="product-card"] img {
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  width: 100%;
+  border-radius: var(--r-card);
+}
+div[data-testid="product-card"] h3 {
+  font-size: var(--step-h3);
+  line-height: 1.35;
+  margin: 12px 0 4px;
+}
+
+/* ---- Product photo fallback: drink monogram on wine band ---- */
+div[data-testid="product-photo-fallback"] {
+  aspect-ratio: 4 / 5;
+  width: 100%;
+  background: var(--wine);
+  border-radius: var(--r-card);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--step-h1);
+  color: var(--fg);
+}
+
+/* ---- Header / nav (site layout) ---- */
+div[data-testid="site-layout"] > header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 12px 24px;
+}
+div[data-testid="site-layout"] nav a {
+  color: var(--muted);
+  text-decoration: none;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+div[data-testid="site-layout"] nav a:hover { color: var(--fg); }
+
+/* ---- Links ---- */
+a { color: var(--accent); }
+a:hover { text-decoration: underline; }
+
+/* ---- Typography scale ---- */
+h1 { font-family: var(--font-display); font-size: var(--step-h1); line-height: 1.15; letter-spacing: -0.01em; }
+h2 { font-size: var(--step-h2); line-height: 1.25; }
+h3 { font-size: var(--step-h3); line-height: 1.35; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0ms !important;
+    transition-duration: 0ms !important;
+  }
+}

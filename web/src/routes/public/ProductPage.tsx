@@ -8,7 +8,7 @@ import type { ProductDetail } from "../../api/types";
 import { __getClient, useSession } from "../../auth/session";
 import { loadTokens } from "../../auth/storage";
 import { abv } from "../../ui/format";
-import { Badge, Banner, Button, PriceTag, Skeleton } from "../../ui/components";
+import { Badge, Banner, Button, PriceTag, ProductPhoto, Skeleton } from "../../ui/components";
 import { NotFoundPage } from "./NotFoundPage";
 
 function useApi(): ApiClient {
@@ -95,9 +95,7 @@ export function ProductPage(): ReactNode {
   return (
     <div data-testid="product-detail">
       <Link to="/">← Назад в каталог</Link>
-      {product.photo_urls?.[0] ? (
-        <img src={product.photo_urls[0]} alt={product.name} style={{ maxWidth: 400 }} />
-      ) : null}
+      <ProductPhoto kind={product.kind} name={product.name} url={product.photo_urls?.[0]} />
       <h1>{product.name}</h1>
       <p>
         {[product.kind, product.brand,

@@ -216,6 +216,7 @@ export function Table<T extends { id: string }>({
           {columns.map((c) => (
             <th
               key={c.key}
+              data-numeric={c.numeric || undefined}
               style={c.numeric ? { textAlign: "right", fontVariantNumeric: "tabular-nums" } : undefined}
             >
               {c.header}
@@ -229,6 +230,7 @@ export function Table<T extends { id: string }>({
             {columns.map((c) => (
               <td
                 key={c.key}
+                data-numeric={c.numeric || undefined}
                 style={c.numeric ? { textAlign: "right", fontVariantNumeric: "tabular-nums" } : undefined}
               >
                 {c.render(row)}
@@ -428,4 +430,29 @@ export function useToast(): { toasts: string[]; push: (t: string) => void } {
     toasts,
     push: (t: string): void => setToasts((prev) => [...prev, t]),
   };
+}
+
+const KIND_MONOGRAM: Record<string, string> = {
+  wine: "В",
+  beer: "П",
+  spirits: "К",
+  liqueur: "Л",
+  champagne: "Ш",
+  cider: "С",
+};
+
+export function ProductPhoto({
+  kind,
+  name,
+  url,
+}: { kind: string; name: string; url?: string } & TestId): ReactNode {
+  if (url) {
+    return <img src={url} alt={name} data-testid="product-photo" />;
+  }
+  const monogram = KIND_MONOGRAM[kind.toLowerCase()] ?? "А";
+  return (
+    <div data-testid="product-photo-fallback" role="img" aria-label={name}>
+      {monogram}
+    </div>
+  );
 }
