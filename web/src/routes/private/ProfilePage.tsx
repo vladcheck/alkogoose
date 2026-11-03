@@ -1,0 +1,283 @@
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { useNavigate } from "react-router";
+import {
+  addAddress,
+  confirmUpload,
+  createUpload,
+  deleteAddress,
+  getMe,
+  patchMe,
+} from "../../api/endpoints";
+import type { Address } from "../../api/types";
+import { Banner, Button, Skeleton, TextInput } from "../../ui/components";
+import { useSession } from "../../auth/session";
+import { usePrivateClient, errorMessage } from "./client";
+
+/**
+ * NOTE: BFF has no GET /me/addresses — the address list starts empty and
+ * grows via POST in-session. NEEDS_CONTEXT: list-addresses op.
+ */
+export function ProfilePage(): ReactNode {
+  const client = usePrivateClient();
+  const session = useSession();
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [fullName, setFullName] = useState("");
+  const [birthdate, setBirthdate] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState<string | undefined>(undefined);
+  const [addresses, setAddresses] = useState<Address[]>([]);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [label, setLabel] = useState("");
+  const [line, setLine] = useState("");
+  const [city, setCity] = useState("");
+  const [postal, setPostal] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [touched, setTouched] = useState(false);
+
+  async function load(): Promise<void> {
+    try {
+      const me = await getMe(client);
+      setFullName(me.profile.full_name);
+      setBirthdate(me.profile.birthdate ?? "");
+      setAvatarUrl(me.profile.avatar_url);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function saveProfile(e: React.FormEvent): Promise<void> {
+    e.preventDefault();
+    setTouched(true);
+    if (!fullName.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await patchMe(client, {
+        full_name: fullName.trim(),
+        birthdate: birthdate || undefined,
+      });
+      setFullName(updated.full_name);
+      setBirthdate(updated.birthdate ?? "");
+      setAvatarUrl(updated.avatar_url);
+      await session.refreshMe().catch(() => {});
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function uploadAvatar(file: File): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      const up = await createUpload(client, {
+        filename: file.name,
+        content_type: file.type || "application/octet-stream",
+        size_bytes: file.size,
+      });
+      const confirmed = await confirmUpload(client, up.upload_id);
+      const updated = await patchMe(client, { avatar_media_id: confirmed.media_id });
+      setAvatarUrl(updated.avatar_url ?? confirmed.url);
+      await session.refreshMe().catch(() => {});
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addNewAddress(e: React.FormEvent): Promise<void> {
+    e.preventDefault();
+    if (!label.trim() || !line.trim()) {
+      setError("Заполните название и адрес");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await addAddress(client, {
+        label: label.trim(),
+        line: line.trim(),
+        city: city.trim() || undefined,
+        postal_code: postal.trim() || undefined,
+      });
+      setAddresses((prev) => [...prev, created]);
+      setLabel("");
+      setLine("");
+      setCity("");
+      setPostal("");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeAddress(id: string): Promise<void> {
+    setBusy(true);
+    try {
+      await deleteAddress(client, id);
+      setAddresses((prev) => prev.filter((a) => a.id !== id));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+      setConfirmDeleteId(null);
+    }
+  }
+
+  async function logout(): Promise<void> {
+    await session.logout();
+    navigate("/");
+  }
+
+  if (loading) return <Skeleton />;
+  if (error && !fullName)
+    return <Banner tone="error" message={error} onRetry={() => void load()} />;
+
+  const { user } = session;
+
+  return (
+    <div>
+      <h1>Профиль</h1>
+      {error ? <Banner tone="error" message={error} /> : null}
+      {user ? (
+        <dl>
+          <dt>Email</dt>
+          <dd>{user.email}</dd>
+          <dt>Роли</dt>
+          <dd>{user.roles.join(", ")}</dd>
+          <dt>Создан</dt>
+          <dd>{user.created_at}</dd>
+        </dl>
+      ) : null}
+      <form
+        data-testid="profile-form"
+        onSubmit={(e) => void saveProfile(e)}
+      >
+        <TextInput
+          label="Полное имя"
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+          error={touched && !fullName.trim() ? "Укажите имя" : undefined}
+          touched={touched}
+        />
+        <label>
+          Дата рождения
+          <input
+            type="date"
+            aria-label="Дата рождения"
+            value={birthdate}
+            onChange={(e) => setBirthdate(e.target.value)}
+          />
+        </label>
+        <Button type="submit" loading={busy}>
+          Сохранить
+        </Button>
+      </form>
+      <div data-testid="avatar-upload">
+        {avatarUrl ? <img src={avatarUrl} alt="Аватар" width={96} /> : null}
+        <label>
+          Аватар
+          <input
+            type="file"
+            aria-label="Аватар"
+            accept="image/*"
+            disabled={busy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void uploadAvatar(file);
+            }}
+          />
+        </label>
+      </div>
+      <div data-testid="address-list">
+        <h2>Адреса</h2>
+        {addresses.length === 0 ? <p>Адресов пока нет.</p> : null}
+        <ul>
+          {addresses.map((a) => (
+            <li key={a.id} data-testid={`address-${a.id}`}>
+              <span>
+                {a.label}: {a.line}
+                {a.city ? `, ${a.city}` : ""}
+                {a.is_default ? " (по умолчанию)" : ""}
+              </span>
+              {confirmDeleteId === a.id ? (
+                <>
+                  <Button
+                    variant="danger"
+                    loading={busy}
+                    onClick={() => void removeAddress(a.id)}
+                  >
+                    Подтвердить удаление
+                  </Button>
+                  <Button variant="ghost" onClick={() => setConfirmDeleteId(null)}>
+                    Отмена
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  variant="danger"
+                  disabled={busy}
+                  onClick={() => setConfirmDeleteId(a.id)}
+                >
+                  Удалить
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        <form onSubmit={(e) => void addNewAddress(e)}>
+          <label>
+            Название
+            <input
+              aria-label="Название адреса"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+            />
+          </label>
+          <label>
+            Адрес
+            <input
+              aria-label="Адрес доставки"
+              value={line}
+              onChange={(e) => setLine(e.target.value)}
+            />
+          </label>
+          <label>
+            Город
+            <input
+              aria-label="Город"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+            />
+          </label>
+          <label>
+            Индекс
+            <input
+              aria-label="Индекс"
+              value={postal}
+              onChange={(e) => setPostal(e.target.value)}
+            />
+          </label>
+          <Button type="submit" loading={busy}>
+            Добавить адрес
+          </Button>
+        </form>
+      </div>
+      <Button variant="secondary" onClick={() => void logout()}>
+        Выйти
+      </Button>
+    </div>
+  );
+}
