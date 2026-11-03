@@ -1,0 +1,90 @@
+syntax = "proto3";
+
+package alkogoose.cart.v1;
+
+import "proto/catalog/v1/catalog.proto";
+import "proto/common/v1/common.proto";
+
+option go_package = "github.com/vladcheck/alkogoose/gen/go/cart/v1";
+
+message CartItem {
+  string product_id = 1;
+  int32 qty = 2;
+  alkogoose.common.v1.Money unit_price = 3;
+  alkogoose.catalog.v1.ProductCard card = 4;
+}
+
+message Cart {
+  string user_id = 1;
+  repeated CartItem items = 2;
+  alkogoose.common.v1.Money total = 3;
+}
+
+message GetCartRequest {
+  string user_id = 1;
+}
+
+message GetCartResponse {
+  Cart cart = 1;
+}
+
+message AddItemRequest {
+  string user_id = 1;
+  string product_id = 2;
+  int32 qty = 3;
+}
+
+message AddItemResponse {
+  Cart cart = 1;
+}
+
+message UpdateItemQtyRequest {
+  string user_id = 1;
+  string product_id = 2;
+  int32 qty = 3;
+}
+
+message UpdateItemQtyResponse {
+  Cart cart = 1;
+}
+
+message RemoveItemRequest {
+  string user_id = 1;
+  string product_id = 2;
+}
+
+message RemoveItemResponse {
+  Cart cart = 1;
+}
+
+message ClearCartRequest {
+  string user_id = 1;
+}
+
+message ClearCartResponse {
+  Cart cart = 1;
+}
+
+message CheckoutRequest {
+  string user_id = 1;
+}
+
+message CheckoutResponse {
+  Cart cart = 1;
+  string checkout_token = 2;
+}
+
+service CartService {
+  // Flow: GET /v1/me, GET /v1/cart
+  rpc GetCart(GetCartRequest) returns (GetCartResponse);
+  // Flow: PUT /v1/cart
+  rpc AddItem(AddItemRequest) returns (AddItemResponse);
+  // Flow: PUT /v1/cart
+  rpc UpdateItemQty(UpdateItemQtyRequest) returns (UpdateItemQtyResponse);
+  // Flow: PUT /v1/cart
+  rpc RemoveItem(RemoveItemRequest) returns (RemoveItemResponse);
+  // Flow: DELETE /v1/cart
+  rpc ClearCart(ClearCartRequest) returns (ClearCartResponse);
+  // internal-only: order creation step, no REST
+  rpc Checkout(CheckoutRequest) returns (CheckoutResponse);
+}

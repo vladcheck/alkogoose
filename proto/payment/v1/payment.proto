@@ -1,0 +1,75 @@
+syntax = "proto3";
+
+package alkogoose.payment.v1;
+
+import "proto/common/v1/common.proto";
+
+option go_package = "github.com/vladcheck/alkogoose/gen/go/payment/v1";
+
+enum PaymentStatus {
+  PAYMENT_STATUS_UNSPECIFIED = 0;
+  PAYMENT_STATUS_PENDING = 1;
+  PAYMENT_STATUS_SUCCEEDED = 2;
+  PAYMENT_STATUS_FAILED = 3;
+  PAYMENT_STATUS_REFUNDED = 4;
+  PAYMENT_STATUS_PARTIALLY_REFUNDED = 5;
+}
+
+message Payment {
+  string id = 1;
+  string order_id = 2;
+  alkogoose.common.v1.Money amount = 3;
+  PaymentStatus status = 4;
+  string provider = 5;
+  string provider_payment_id = 6;
+}
+
+message CreatePaymentRequest {
+  string order_id = 1;
+  string user_id = 2;
+  string provider = 3;
+}
+
+message CreatePaymentResponse {
+  Payment payment = 1;
+  string payment_url = 2;
+}
+
+message GetPaymentRequest {
+  string payment_id = 1;
+}
+
+message GetPaymentResponse {
+  Payment payment = 1;
+}
+
+message RefundRequest {
+  string payment_id = 1;
+  int64 amount_minor = 2;
+}
+
+message RefundResponse {
+  Payment payment = 1;
+}
+
+message HandleWebhookRequest {
+  string provider = 1;
+  bytes payload = 2;
+  string signature = 3;
+}
+
+message HandleWebhookResponse {
+  string payment_id = 1;
+  bool processed = 2;
+}
+
+service PaymentService {
+  // Flow: POST /v1/orders/{id}/pay
+  rpc CreatePayment(CreatePaymentRequest) returns (CreatePaymentResponse);
+  // Flow: GET /v1/orders/{id}, GET /v1/orders
+  rpc GetPayment(GetPaymentRequest) returns (GetPaymentResponse);
+  // amount_minor 0 = full refund. Flow: POST /v1/admin/orders/{id}/refund
+  rpc Refund(RefundRequest) returns (RefundResponse);
+  // Flow: POST /v1/webhooks/payment
+  rpc HandleWebhook(HandleWebhookRequest) returns (HandleWebhookResponse);
+}

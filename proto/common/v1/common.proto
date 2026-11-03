@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package alkogoose.common.v1;
+
+option go_package = "github.com/vladcheck/alkogoose/gen/go/common/v1";
+
+// Money in minor currency units. currency is ISO 4217, e.g. RUB.
+message Money {
+  int64 amount_minor = 1;
+  string currency = 2;
+}
+
+message PageRequest {
+  int32 page = 1;
+  int32 page_size = 2;
+}
+
+message PageResponse {
+  int32 page = 1;
+  int32 page_size = 2;
+  int64 total = 3;
+}

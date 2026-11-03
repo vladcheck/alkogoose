@@ -1,0 +1,120 @@
+syntax = "proto3";
+
+package alkogoose.product.v1;
+
+import "proto/common/v1/common.proto";
+
+option go_package = "github.com/vladcheck/alkogoose/gen/go/product/v1";
+
+enum ProductKind {
+  PRODUCT_KIND_UNSPECIFIED = 0;
+  PRODUCT_KIND_WINE = 1;
+  PRODUCT_KIND_BEER = 2;
+  PRODUCT_KIND_SPIRITS = 3;
+  PRODUCT_KIND_LIQUEUR = 4;
+  PRODUCT_KIND_CHAMPAGNE = 5;
+  PRODUCT_KIND_CIDER = 6;
+}
+
+// abv_bp = alcohol % x 100.
+message Product {
+  string id = 1;
+  string sku = 2;
+  string name = 3;
+  string description = 4;
+  ProductKind kind = 5;
+  string brand = 6;
+  int32 abv_bp = 7;
+  int32 volume_ml = 8;
+  int32 vintage_year = 9;
+  alkogoose.common.v1.Money price = 10;
+  repeated string tags = 11;
+  repeated string photo_urls = 12;
+  bool in_stock = 13;
+}
+
+message CreateProductRequest {
+  string sku = 1;
+  string name = 2;
+  string description = 3;
+  ProductKind kind = 4;
+  string brand = 5;
+  int32 abv_bp = 6;
+  int32 volume_ml = 7;
+  int32 vintage_year = 8;
+  alkogoose.common.v1.Money price = 9;
+  repeated string tags = 10;
+  repeated string photo_media_ids = 11;
+}
+
+message CreateProductResponse {
+  Product product = 1;
+}
+
+message UpdateProductRequest {
+  string product_id = 1;
+  optional string name = 2;
+  optional string description = 3;
+  optional string brand = 4;
+  optional int32 abv_bp = 5;
+  optional int32 volume_ml = 6;
+  optional int32 vintage_year = 7;
+  repeated string photo_media_ids = 8;
+  optional bool in_stock = 9;
+}
+
+message UpdateProductResponse {
+  Product product = 1;
+}
+
+message UpdatePriceRequest {
+  string product_id = 1;
+  alkogoose.common.v1.Money price = 2;
+}
+
+message UpdatePriceResponse {
+  Product product = 1;
+}
+
+message SetTagsRequest {
+  string product_id = 1;
+  repeated string tags = 2;
+}
+
+message SetTagsResponse {
+  Product product = 1;
+}
+
+message GetProductRequest {
+  string product_id = 1;
+}
+
+message GetProductResponse {
+  Product product = 1;
+}
+
+message ListProductsRequest {
+  alkogoose.common.v1.PageRequest page = 1;
+  optional ProductKind kind = 2;
+  optional string brand = 3;
+}
+
+message ListProductsResponse {
+  repeated Product products = 1;
+  alkogoose.common.v1.PageResponse page = 2;
+}
+
+service ProductService {
+  // Flow: POST /v1/admin/products
+  rpc CreateProduct(CreateProductRequest) returns (CreateProductResponse);
+  // Flow: PATCH /v1/admin/products/{id}
+  rpc UpdateProduct(UpdateProductRequest) returns (UpdateProductResponse);
+  // Flow: PATCH /v1/admin/products/{id}
+  rpc UpdatePrice(UpdatePriceRequest) returns (UpdatePriceResponse);
+  // Flow: PATCH /v1/admin/products/{id}
+  rpc SetTags(SetTagsRequest) returns (SetTagsResponse);
+  // Flow: GET /v1/admin/products/{id}
+  rpc GetProduct(GetProductRequest) returns (GetProductResponse);
+  // Flow: GET /v1/admin/products
+  rpc ListProducts(ListProductsRequest) returns (ListProductsResponse);
+}

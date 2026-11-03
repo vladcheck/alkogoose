@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+package alkogoose.vibe.v1;
+
+import "proto/catalog/v1/catalog.proto";
+import "proto/common/v1/common.proto";
+import "proto/product/v1/product.proto";
+
+option go_package = "github.com/vladcheck/alkogoose/gen/go/vibe/v1";
+
+enum BudgetTier {
+  BUDGET_TIER_UNSPECIFIED = 0;
+  BUDGET_TIER_LOW = 1;
+  BUDGET_TIER_MID = 2;
+  BUDGET_TIER_HIGH = 3;
+}
+
+message RecommendRequest {
+  optional string user_id = 1;
+  string vibe_text = 2;
+  repeated string occasion_tags = 3;
+  repeated alkogoose.product.v1.ProductKind preferred_kinds = 4;
+  optional alkogoose.common.v1.Money max_price = 5;
+  BudgetTier budget = 6;
+  int32 limit = 7;
+}
+
+message Recommendation {
+  alkogoose.catalog.v1.ProductCard card = 1;
+  double score = 2;
+  string reason = 3;
+}
+
+message RecommendResponse {
+  repeated Recommendation items = 1;
+  string request_id = 2;
+}
+
+message RateRecommendationRequest {
+  string request_id = 1;
+  string product_id = 2;
+  int32 rating = 3;
+  optional string user_id = 4;
+}
+
+message RateRecommendationResponse {}
+
+message Occasion {
+  string slug = 1;
+  string title = 2;
+}
+
+message ListOccasionsRequest {}
+
+message ListOccasionsResponse {
+  repeated Occasion occasions = 1;
+}
+
+message ReindexProductRequest {
+  string product_id = 1;
+}
+
+message ReindexProductResponse {}
+
+service VibeService {
+  // Flow: POST /v1/vibe/recommendations
+  rpc Recommend(RecommendRequest) returns (RecommendResponse);
+  // Flow: POST /v1/vibe/recommendations/{id}/feedback
+  rpc RateRecommendation(RateRecommendationRequest) returns (RateRecommendationResponse);
+  // Flow: GET /v1/vibe/occasions
+  rpc ListOccasions(ListOccasionsRequest) returns (ListOccasionsResponse);
+  // internal-only: product service calls after product writes, no REST
+  rpc ReindexProduct(ReindexProductRequest) returns (ReindexProductResponse);
+}

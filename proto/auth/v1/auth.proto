@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+package alkogoose.auth.v1;
+
+import "proto/common/v1/common.proto";
+
+option go_package = "github.com/vladcheck/alkogoose/gen/go/auth/v1";
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_BUYER = 1;
+  ROLE_ADMIN = 2;
+}
+
+message User {
+  string id = 1;
+  string email = 2;
+  Role role = 3;
+  string created_at = 4;
+}
+
+message RegisterRequest {
+  string email = 1;
+  string password = 2;
+}
+
+message RegisterResponse {
+  User user = 1;
+  string access_token = 2;
+  string refresh_token = 3;
+}
+
+message LoginRequest {
+  string email = 1;
+  string password = 2;
+}
+
+message LoginResponse {
+  User user = 1;
+  string access_token = 2;
+  string refresh_token = 3;
+}
+
+message RefreshTokenRequest {
+  string refresh_token = 1;
+}
+
+message RefreshTokenResponse {
+  string access_token = 1;
+  string refresh_token = 2;
+}
+
+message LogoutRequest {
+  string refresh_token = 1;
+}
+
+message LogoutResponse {}
+
+message GetUserRequest {
+  string id = 1;
+}
+
+message GetUserResponse {
+  User user = 1;
+}
+
+message ListUsersRequest {
+  alkogoose.common.v1.PageRequest page = 1;
+}
+
+message ListUsersResponse {
+  repeated User users = 1;
+  alkogoose.common.v1.PageResponse page = 2;
+}
+
+message AssignRoleRequest {
+  string user_id = 1;
+  Role role = 2;
+}
+
+message AssignRoleResponse {
+  User user = 1;
+}
+
+message ValidateTokenRequest {
+  string access_token = 1;
+}
+
+message ValidateTokenResponse {
+  string user_id = 1;
+  Role role = 2;
+  string expires_at = 3;
+}
+
+service AuthService {
+  // Flow: POST /v1/auth/register
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+  // Flow: POST /v1/auth/login
+  rpc Login(LoginRequest) returns (LoginResponse);
+  // Flow: POST /v1/auth/refresh
+  rpc RefreshToken(RefreshTokenRequest) returns (RefreshTokenResponse);
+  // Flow: POST /v1/auth/logout
+  rpc Logout(LogoutRequest) returns (LogoutResponse);
+  // Flow: GET /v1/me, GET /v1/users/{id}, GET /v1/admin/users/{id}
+  rpc GetUser(GetUserRequest) returns (GetUserResponse);
+  // Flow: GET /v1/admin/users
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
+  // Flow: POST /v1/admin/users/{id}/roles
+  rpc AssignRole(AssignRoleRequest) returns (AssignRoleResponse);
+  // internal-only: gateway middleware validates JWT, no REST
+  rpc ValidateToken(ValidateTokenRequest) returns (ValidateTokenResponse);
+}

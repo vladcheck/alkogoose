@@ -1,0 +1,8 @@
+version: v1
+plugins:
+  - name: go
+    out: .
+    opt: module=github.com/vladcheck/alkogoose
+  - name: go-grpc
+    out: .
+    opt: module=github.com/vladcheck/alkogoose
