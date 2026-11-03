@@ -1,0 +1,1699 @@
+openapi: 3.0.3
+info:
+  title: Alkogoose BFF
+  version: 1.0.0
+  description: BFF facade for the Alkogoose alcohol retail chain (KR2 contracts + MVP).
+  license:
+    name: Proprietary
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: auth
+    description: Registration, login, token refresh and logout
+  - name: me
+    description: Current buyer profile and addresses
+  - name: users
+    description: Public user slices
+  - name: uploads
+    description: File upload initiation and confirmation
+  - name: catalog
+    description: Public product catalog
+  - name: cart
+    description: Buyer cart management
+  - name: vibe
+    description: Vibe-based recommendations
+  - name: orders
+    description: Buyer orders and payments
+  - name: webhooks
+    description: Payment provider webhooks
+  - name: admin-users
+    description: User administration (ROLE_ADMIN)
+  - name: admin-catalog
+    description: Catalog administration (ROLE_ADMIN)
+  - name: admin-orders
+    description: Order administration (ROLE_ADMIN)
+security:
+  - bearerAuth: []
+paths:
+  /v1/auth/register:
+    post:
+      summary: Register a new buyer account
+      operationId: registerUser
+      tags:
+        - auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+      responses:
+        '201':
+          description: Registered
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - user
+                  - access_token
+                  - refresh_token
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  access_token:
+                    type: string
+                  refresh_token:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /v1/auth/login:
+    post:
+      summary: Log in with email and password
+      operationId: loginUser
+      tags:
+        - auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - user
+                  - access_token
+                  - refresh_token
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  access_token:
+                    type: string
+                  refresh_token:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/auth/refresh:
+    post:
+      summary: Refresh access token
+      operationId: refreshToken
+      tags:
+        - auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - refresh_token
+              properties:
+                refresh_token:
+                  type: string
+      responses:
+        '200':
+          description: Tokens refreshed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - access_token
+                  - refresh_token
+                properties:
+                  access_token:
+                    type: string
+                  refresh_token:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/auth/logout:
+    post:
+      summary: Log out (revoke refresh token)
+      operationId: logoutUser
+      tags:
+        - auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - refresh_token
+              properties:
+                refresh_token:
+                  type: string
+      responses:
+        '204':
+          description: Logged out
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/me:
+    get:
+      summary: Get my aggregate profile
+      operationId: getMyAggregate
+      tags:
+        - me
+      responses:
+        '200':
+          description: My aggregate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeAggregate'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      summary: Update my profile
+      operationId: updateMyProfile
+      tags:
+        - me
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                full_name:
+                  type: string
+                birthdate:
+                  type: string
+                  format: date
+                avatar_media_id:
+                  type: string
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/me/addresses:
+    post:
+      summary: Add a delivery address
+      operationId: addMyAddress
+      tags:
+        - me
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - label
+                - line
+              properties:
+                label:
+                  type: string
+                line:
+                  type: string
+                city:
+                  type: string
+                postal_code:
+                  type: string
+                is_default:
+                  type: boolean
+      responses:
+        '201':
+          description: Address created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Address'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/me/addresses/{id}:
+    delete:
+      summary: Delete a delivery address
+      operationId: deleteMyAddress
+      tags:
+        - me
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '204':
+          description: Address deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/users/{id}:
+    get:
+      summary: Get public user slice
+      operationId: getUserPublic
+      tags:
+        - users
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Public user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPublic'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/uploads:
+    post:
+      summary: Initiate a file upload
+      operationId: createUpload
+      tags:
+        - uploads
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - filename
+                - content_type
+                - size_bytes
+              properties:
+                filename:
+                  type: string
+                content_type:
+                  type: string
+                size_bytes:
+                  type: integer
+                  format: int64
+                  minimum: 1
+      responses:
+        '201':
+          description: Upload initiated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Upload'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/uploads/{id}:
+    delete:
+      summary: Abort a pending upload
+      operationId: deleteUpload
+      tags:
+        - uploads
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '204':
+          description: Upload deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/uploads/{id}/confirm:
+    post:
+      summary: Confirm a completed upload
+      operationId: confirmUpload
+      tags:
+        - uploads
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Upload confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaConfirm'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/catalog:
+    get:
+      summary: List catalog products
+      operationId: listCatalog
+      tags:
+        - catalog
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/KindQuery'
+        - $ref: '#/components/parameters/BrandQuery'
+        - $ref: '#/components/parameters/MinPriceQuery'
+        - $ref: '#/components/parameters/MaxPriceQuery'
+        - $ref: '#/components/parameters/MinAbvQuery'
+        - $ref: '#/components/parameters/MaxAbvQuery'
+        - $ref: '#/components/parameters/SearchQuery'
+        - $ref: '#/components/parameters/PageQuery'
+        - $ref: '#/components/parameters/PageSizeQuery'
+      responses:
+        '200':
+          description: Catalog page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - page
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProductCard'
+                  page:
+                    $ref: '#/components/schemas/Page'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /v1/catalog/{id}:
+    get:
+      summary: Get product detail
+      operationId: getProductDetail
+      tags:
+        - catalog
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Product detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/cart:
+    get:
+      summary: Get my cart
+      operationId: getCart
+      tags:
+        - cart
+      responses:
+        '200':
+          description: Cart
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      summary: Replace cart contents
+      operationId: replaceCart
+      tags:
+        - cart
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CartPut'
+      responses:
+        '200':
+          description: Updated cart
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    delete:
+      summary: Empty the cart
+      operationId: clearCart
+      tags:
+        - cart
+      responses:
+        '200':
+          description: Emptied cart
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/vibe/recommendations:
+    post:
+      summary: Get vibe-based recommendations
+      operationId: getVibeRecommendations
+      tags:
+        - vibe
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecommendRequest'
+      responses:
+        '200':
+          description: Recommendations
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - request_id
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Recommendation'
+                  request_id:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /v1/vibe/recommendations/{id}/feedback:
+    post:
+      summary: Send recommendation feedback
+      operationId: sendRecommendationFeedback
+      tags:
+        - vibe
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - product_id
+                - rating
+              properties:
+                product_id:
+                  type: string
+                rating:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+      responses:
+        '202':
+          description: Feedback accepted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/vibe/occasions:
+    get:
+      summary: List vibe occasions
+      operationId: listOccasions
+      tags:
+        - vibe
+      security: []
+      responses:
+        '200':
+          description: Occasions
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - occasions
+                properties:
+                  occasions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Occasion'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /v1/orders:
+    post:
+      summary: Create an order from cart
+      operationId: createOrder
+      tags:
+        - orders
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - address_line
+                - slot
+              properties:
+                address_line:
+                  type: string
+                slot:
+                  type: string
+      responses:
+        '201':
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    get:
+      summary: List my orders
+      operationId: listOrders
+      tags:
+        - orders
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+      responses:
+        '200':
+          description: Orders page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - orders
+                  - page
+                properties:
+                  orders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OrderWithPayment'
+                  page:
+                    $ref: '#/components/schemas/Page'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/orders/{id}:
+    get:
+      summary: Get order with payment state
+      operationId: getOrder
+      tags:
+        - orders
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Order with payment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderWithPayment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/orders/{id}/cancel:
+    post:
+      summary: Cancel an order
+      operationId: cancelOrder
+      tags:
+        - orders
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Cancelled order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/orders/{id}/pay:
+    post:
+      summary: Start payment for an order
+      operationId: payOrder
+      tags:
+        - orders
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - provider
+              properties:
+                provider:
+                  type: string
+      responses:
+        '200':
+          description: Payment started
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - payment
+                  - payment_url
+                properties:
+                  payment:
+                    $ref: '#/components/schemas/Payment'
+                  payment_url:
+                    type: string
+                    format: uri
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/webhooks/payment:
+    post:
+      summary: Receive payment provider webhook
+      operationId: handlePaymentWebhook
+      tags:
+        - webhooks
+      security: []
+      parameters:
+        - in: header
+          name: X-Signature
+          required: true
+          schema:
+            type: string
+          description: HMAC signature of the webhook payload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookRequest'
+      responses:
+        '200':
+          description: Webhook processed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookAck'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/admin/users:
+    get:
+      summary: List users (admin)
+      operationId: listAdminUsers
+      description: Requires ROLE_ADMIN
+      tags:
+        - admin-users
+      parameters:
+        - $ref: '#/components/parameters/PageQuery'
+      responses:
+        '200':
+          description: Users page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - users
+                  - page
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+                  page:
+                    $ref: '#/components/schemas/Page'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/users/{id}:
+    get:
+      summary: Get user with profile (admin)
+      operationId: getAdminUser
+      description: Requires ROLE_ADMIN
+      tags:
+        - admin-users
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: User with profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - user
+                  - profile
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  profile:
+                    $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/admin/users/{id}/roles:
+    post:
+      summary: Assign user role (admin)
+      operationId: assignUserRole
+      description: Requires ROLE_ADMIN
+      tags:
+        - admin-users
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleAssign'
+      responses:
+        '200':
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/admin/products:
+    post:
+      summary: Create product (admin)
+      operationId: createAdminProduct
+      description: Requires ROLE_ADMIN
+      tags:
+        - admin-catalog
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - sku
+                - name
+                - kind
+                - price
+              properties:
+                sku:
+                  type: string
+                name:
+                  type: string
+                description:
+                  type: string
+                kind:
+                  type: string
+                brand:
+                  type: string
+                abv_bp:
+                  type: integer
+                  description: ABV in basis points
+                volume_ml:
+                  type: integer
+                vintage_year:
+                  type: integer
+                price:
+                  $ref: '#/components/schemas/Money'
+                tags:
+                  type: array
+                  items:
+                    type: string
+                photo_media_ids:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '201':
+          description: Product created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    get:
+      summary: List products (admin)
+      operationId: listAdminProducts
+      description: Requires ROLE_ADMIN
+      tags:
+        - admin-catalog
+      parameters:
+        - $ref: '#/components/parameters/KindQuery'
+        - $ref: '#/components/parameters/BrandQuery'
+        - $ref: '#/components/parameters/PageQuery'
+      responses:
+        '200':
+          description: Products page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - products
+                  - page
+                properties:
+                  products:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Product'
+                  page:
+                    $ref: '#/components/schemas/Page'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/products/{id}:
+    get:
+      summary: Get product (admin)
+      operationId: getAdminProduct
+      description: Requires ROLE_ADMIN
+      tags:
+        - admin-catalog
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      summary: Update product (admin)
+      operationId: updateAdminProduct
+      description: Requires ROLE_ADMIN
+      tags:
+        - admin-catalog
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                brand:
+                  type: string
+                abv_bp:
+                  type: integer
+                volume_ml:
+                  type: integer
+                vintage_year:
+                  type: integer
+                price:
+                  $ref: '#/components/schemas/Money'
+                tags:
+                  type: array
+                  items:
+                    type: string
+                photo_media_ids:
+                  type: array
+                  items:
+                    type: string
+                in_stock:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/admin/orders/{id}/status:
+    patch:
+      summary: Update order status (admin)
+      operationId: updateAdminOrderStatus
+      description: Requires ROLE_ADMIN
+      tags:
+        - admin-orders
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - created
+                    - payment_pending
+                    - paid
+                    - delivering
+                    - delivered
+                    - cancelled
+      responses:
+        '200':
+          description: Updated order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/admin/orders/{id}/refund:
+    post:
+      summary: Refund order payment (admin)
+      operationId: refundAdminOrder
+      description: Requires ROLE_ADMIN
+      tags:
+        - admin-orders
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundRequest'
+      responses:
+        '200':
+          description: Refunded payment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdPathParam:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+    KindQuery:
+      in: query
+      name: kind
+      required: false
+      schema:
+        type: string
+    BrandQuery:
+      in: query
+      name: brand
+      required: false
+      schema:
+        type: string
+    MinPriceQuery:
+      in: query
+      name: min_price
+      required: false
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+    MaxPriceQuery:
+      in: query
+      name: max_price
+      required: false
+      schema:
+        type: integer
+        format: int64
+        minimum: 0
+    MinAbvQuery:
+      in: query
+      name: min_abv
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+    MaxAbvQuery:
+      in: query
+      name: max_abv
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+    SearchQuery:
+      in: query
+      name: q
+      required: false
+      schema:
+        type: string
+    PageQuery:
+      in: query
+      name: page
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSizeQuery:
+      in: query
+      name: page_size
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Unauthorized
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    Money:
+      type: object
+      required:
+        - amount_minor
+        - currency
+      properties:
+        amount_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          example: RUB
+    Page:
+      type: object
+      required:
+        - page
+        - page_size
+        - total
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+    User:
+      type: object
+      required:
+        - id
+        - email
+        - roles
+        - created_at
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+          format: email
+        roles:
+          type: array
+          items:
+            type: string
+            enum:
+              - buyer
+              - admin
+        created_at:
+          type: string
+          format: date-time
+    UserPublic:
+      type: object
+      required:
+        - id
+        - name
+        - age_verified
+        - created_at
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        age_verified:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    Profile:
+      type: object
+      required:
+        - id
+        - full_name
+        - age_verified
+      properties:
+        id:
+          type: string
+        full_name:
+          type: string
+        birthdate:
+          type: string
+          format: date
+        avatar_url:
+          type: string
+          format: uri
+        age_verified:
+          type: boolean
+    Address:
+      type: object
+      required:
+        - id
+        - label
+        - line
+        - is_default
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        line:
+          type: string
+        city:
+          type: string
+        postal_code:
+          type: string
+        is_default:
+          type: boolean
+    MeAggregate:
+      type: object
+      required:
+        - user
+        - profile
+        - cart
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        profile:
+          $ref: '#/components/schemas/Profile'
+        cart:
+          $ref: '#/components/schemas/Cart'
+    Upload:
+      type: object
+      required:
+        - upload_id
+        - upload_url
+        - expires_at
+      properties:
+        upload_id:
+          type: string
+        upload_url:
+          type: string
+          format: uri
+        expires_at:
+          type: string
+          format: date-time
+    MediaConfirm:
+      type: object
+      required:
+        - media_id
+        - url
+      properties:
+        media_id:
+          type: string
+        url:
+          type: string
+          format: uri
+    ProductCard:
+      type: object
+      required:
+        - id
+        - name
+        - kind
+        - price
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+        brand:
+          type: string
+        price:
+          $ref: '#/components/schemas/Money'
+        photo_url:
+          type: string
+          format: uri
+    ProductDetail:
+      type: object
+      required:
+        - id
+        - name
+        - kind
+        - price
+        - in_stock
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        kind:
+          type: string
+        brand:
+          type: string
+        abv_bp:
+          type: integer
+        volume_ml:
+          type: integer
+        vintage_year:
+          type: integer
+        price:
+          $ref: '#/components/schemas/Money'
+        tags:
+          type: array
+          items:
+            type: string
+        photo_urls:
+          type: array
+          items:
+            type: string
+            format: uri
+        in_stock:
+          type: boolean
+    Product:
+      type: object
+      required:
+        - id
+        - sku
+        - name
+        - kind
+        - price
+        - in_stock
+        - created_at
+      properties:
+        id:
+          type: string
+        sku:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        kind:
+          type: string
+        brand:
+          type: string
+        abv_bp:
+          type: integer
+        volume_ml:
+          type: integer
+        vintage_year:
+          type: integer
+        price:
+          $ref: '#/components/schemas/Money'
+        tags:
+          type: array
+          items:
+            type: string
+        photo_urls:
+          type: array
+          items:
+            type: string
+            format: uri
+        in_stock:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    CartItem:
+      type: object
+      required:
+        - product_id
+        - qty
+      properties:
+        product_id:
+          type: string
+        qty:
+          type: integer
+          minimum: 1
+        card:
+          $ref: '#/components/schemas/ProductCard'
+    Cart:
+      type: object
+      required:
+        - items
+        - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CartItem'
+        total:
+          $ref: '#/components/schemas/Money'
+    CartPut:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required:
+              - product_id
+              - qty
+            properties:
+              product_id:
+                type: string
+              qty:
+                type: integer
+                minimum: 1
+    Recommendation:
+      type: object
+      required:
+        - card
+        - score
+        - reason
+      properties:
+        card:
+          $ref: '#/components/schemas/ProductCard'
+        score:
+          type: number
+          minimum: 0
+          maximum: 1
+        reason:
+          type: string
+    RecommendRequest:
+      type: object
+      required:
+        - vibe_text
+      properties:
+        vibe_text:
+          type: string
+        occasion_tags:
+          type: array
+          items:
+            type: string
+        preferred_kinds:
+          type: array
+          items:
+            type: string
+        max_price:
+          type: integer
+          format: int64
+          minimum: 0
+        budget:
+          type: integer
+          format: int64
+          minimum: 0
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 10
+    Occasion:
+      type: object
+      required:
+        - slug
+        - title
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+    OrderItem:
+      type: object
+      required:
+        - product_id
+        - name
+        - qty
+        - price
+      properties:
+        product_id:
+          type: string
+        name:
+          type: string
+        qty:
+          type: integer
+          minimum: 1
+        price:
+          $ref: '#/components/schemas/Money'
+    Order:
+      type: object
+      required:
+        - id
+        - status
+        - items
+        - total
+        - address_line
+        - slot
+        - created_at
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum:
+            - created
+            - payment_pending
+            - paid
+            - delivering
+            - delivered
+            - cancelled
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItem'
+        total:
+          $ref: '#/components/schemas/Money'
+        address_line:
+          type: string
+        slot:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    PaymentSummary:
+      type: object
+      required:
+        - id
+        - status
+        - provider
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum:
+            - pending
+            - succeeded
+            - failed
+            - refunded
+        provider:
+          type: string
+    OrderWithPayment:
+      type: object
+      required:
+        - id
+        - status
+        - items
+        - total
+        - address_line
+        - slot
+        - created_at
+        - payment
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum:
+            - created
+            - payment_pending
+            - paid
+            - delivering
+            - delivered
+            - cancelled
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItem'
+        total:
+          $ref: '#/components/schemas/Money'
+        address_line:
+          type: string
+        slot:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        payment:
+          $ref: '#/components/schemas/PaymentSummary'
+    Payment:
+      type: object
+      required:
+        - id
+        - order_id
+        - provider
+        - status
+        - amount
+        - created_at
+      properties:
+        id:
+          type: string
+        order_id:
+          type: string
+        provider:
+          type: string
+        status:
+          type: string
+          enum:
+            - pending
+            - succeeded
+            - failed
+            - refunded
+        amount:
+          $ref: '#/components/schemas/Money'
+        created_at:
+          type: string
+          format: date-time
+    RefundRequest:
+      type: object
+      properties:
+        amount_minor:
+          type: integer
+          format: int64
+          minimum: 0
+    WebhookRequest:
+      type: object
+      required:
+        - provider
+        - payload
+        - signature
+      properties:
+        provider:
+          type: string
+        payload:
+          type: object
+        signature:
+          type: string
+    WebhookAck:
+      type: object
+      required:
+        - payment_id
+        - processed
+      properties:
+        payment_id:
+          type: string
+        processed:
+          type: boolean
+    RoleAssign:
+      type: object
+      required:
+        - role
+      properties:
+        role:
+          type: string
+          enum:
+            - buyer
+            - admin
