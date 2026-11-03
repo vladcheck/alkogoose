@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package alkogoose.media.v1;
+
+option go_package = "github.com/vladcheck/alkogoose/gen/go/media/v1";
+
+enum UploadStatus {
+  UPLOAD_STATUS_UNSPECIFIED = 0;
+  UPLOAD_STATUS_PENDING = 1;
+  UPLOAD_STATUS_CONFIRMED = 2;
+}
+
+message Media {
+  string id = 1;
+  string owner_user_id = 2;
+  string object_key = 3;
+  string content_type = 4;
+  int64 size_bytes = 5;
+  UploadStatus status = 6;
+  string url = 7;
+}
+
+message CreateUploadURLRequest {
+  string owner_user_id = 1;
+  string filename = 2;
+  string content_type = 3;
+  int64 size_bytes = 4;
+}
+
+message CreateUploadURLResponse {
+  string upload_id = 1;
+  string upload_url = 2;
+  string expires_at = 3;
+}
+
+message ConfirmUploadRequest {
+  string upload_id = 1;
+}
+
+message ConfirmUploadResponse {
+  Media media = 1;
+}
+
+message GetMediaRequest {
+  string media_id = 1;
+}
+
+message GetMediaResponse {
+  Media media = 1;
+}
+
+message DeleteMediaRequest {
+  string owner_user_id = 1;
+  string media_id = 2;
+}
+
+message DeleteMediaResponse {}
+
+service MediaService {
+  // Flow: POST /v1/uploads
+  rpc CreateUploadURL(CreateUploadURLRequest) returns (CreateUploadURLResponse);
+  // Flow: POST /v1/uploads/{id}/confirm
+  rpc ConfirmUpload(ConfirmUploadRequest) returns (ConfirmUploadResponse);
+  // internal-only: gateway reads media for upload confirm, no REST
+  rpc GetMedia(GetMediaRequest) returns (GetMediaResponse);
+  // Flow: DELETE /v1/uploads/{id}
+  rpc DeleteMedia(DeleteMediaRequest) returns (DeleteMediaResponse);
+}

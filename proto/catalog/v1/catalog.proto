@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package alkogoose.catalog.v1;
+
+import "proto/common/v1/common.proto";
+import "proto/product/v1/product.proto";
+
+option go_package = "github.com/vladcheck/alkogoose/gen/go/catalog/v1";
+
+message ProductCard {
+  string id = 1;
+  string sku = 2;
+  string name = 3;
+  alkogoose.product.v1.ProductKind kind = 4;
+  string brand = 5;
+  alkogoose.common.v1.Money price = 6;
+  string photo_url = 7;
+  bool in_stock = 8;
+}
+
+message ProductDetail {
+  ProductCard card = 1;
+  string description = 2;
+  repeated string tags = 3;
+  repeated string photo_urls = 4;
+  int32 volume_ml = 5;
+  int32 vintage_year = 6;
+  int32 abv_bp = 7;
+}
+
+message GetListingRequest {
+  optional alkogoose.product.v1.ProductKind kind = 1;
+  optional string brand = 2;
+  optional alkogoose.common.v1.Money min_price = 3;
+  optional alkogoose.common.v1.Money max_price = 4;
+  optional int32 min_abv_bp = 5;
+  optional int32 max_abv_bp = 6;
+  optional string query = 7;
+  alkogoose.common.v1.PageRequest page = 8;
+}
+
+message GetListingResponse {
+  repeated ProductCard items = 1;
+  alkogoose.common.v1.PageResponse page = 2;
+}
+
+message GetProductCardRequest {
+  string product_id = 1;
+}
+
+message GetProductCardResponse {
+  ProductDetail detail = 1;
+}
+
+service CatalogService {
+  // Flow: GET /v1/catalog
+  rpc GetListing(GetListingRequest) returns (GetListingResponse);
+  // Flow: GET /v1/catalog/{id}
+  rpc GetProductCard(GetProductCardRequest) returns (GetProductCardResponse);
+}
