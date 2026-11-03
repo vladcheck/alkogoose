@@ -4,6 +4,7 @@ import { ApiError, createClient } from "../../api/client";
 import { adminRefund, adminSetOrderStatus } from "../../api/endpoints";
 import type { Order, OrderStatus, Payment } from "../../api/types";
 import { __getClient } from "../../auth/session";
+import { loadTokens } from "../../auth/storage";
 import { useToast } from "../../ui/components";
 import { Banner } from "../../ui/components";
 import { Button } from "../../ui/components";
@@ -16,7 +17,8 @@ function client() {
     __getClient() ??
     createClient({
       baseUrl: import.meta.env["VITE_API_BASE"] ?? "/v1",
-      getAccess: () => null,
+      getAccess: () => loadTokens()?.access_token ?? null,
+      getRefresh: () => loadTokens()?.refresh_token ?? null,
     })
   );
 }

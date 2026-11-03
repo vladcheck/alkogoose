@@ -8,6 +8,7 @@ import {
 } from "../../api/endpoints";
 import type { Page, Profile, Role, User } from "../../api/types";
 import { __getClient } from "../../auth/session";
+import { loadTokens } from "../../auth/storage";
 import { useToast } from "../../ui/components";
 import { Badge } from "../../ui/components";
 import { Banner } from "../../ui/components";
@@ -25,7 +26,8 @@ function client() {
     __getClient() ??
     createClient({
       baseUrl: import.meta.env["VITE_API_BASE"] ?? "/v1",
-      getAccess: () => null,
+      getAccess: () => loadTokens()?.access_token ?? null,
+      getRefresh: () => loadTokens()?.refresh_token ?? null,
     })
   );
 }

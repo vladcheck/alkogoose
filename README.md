@@ -1,1 +1,22 @@
 # alkogoose
+
+## Web frontend
+
+React 19 + Vite SPA in `web/`, served by the gateway from `web/dist`
+(see `internal/gateway/static*.go`).
+
+```bash
+# dev: gateway on :8080, vite dev with /v1 proxy
+go run ./cmd/gateway
+cd web && npm ci && npm run dev
+
+# prod: embedweb build (Docker does this automatically)
+cd web && npm run build
+go build -tags embedweb ./...
+
+# or: ALKO_GOOSE_WEB_DIR=web/dist go run ./cmd/gateway
+```
+
+Tests: `npm run coverage` (vitest, 108 tests), `npm run lint`,
+`npm run typecheck`, `npx playwright test` (5 e2e specs vs live gateway,
+seed admin `admin@alkogoose.local` / `admin123`).

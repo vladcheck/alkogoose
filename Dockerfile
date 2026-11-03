@@ -7,13 +7,20 @@
 #   DATABASE_URL    reserved for future Postgres wiring (MVP uses in-memory store)
 #   SEED_ADMIN      1 seeds admin@alkogoose.local / admin123 (default 1)
 
+FROM node:22-alpine AS webbuild
+WORKDIR /web
+COPY web/package*.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
 FROM golang:1.25-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -o /gateway ./cmd/gateway
-
+COPY --from=webbuild /web/dist ./internal/gateway/dist
+RUN CGO_ENABLED=0 go build -tags embedweb -o /gateway ./cmd/gateway
 FROM alpine:3.21
 COPY --from=build /gateway /gateway
 EXPOSE 8080

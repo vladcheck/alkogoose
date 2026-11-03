@@ -36,9 +36,11 @@ func run() error {
 	seedStore(st)
 
 	srv := gateway.New(st, auth.NewManager(jwtSecret), webhookSecret)
+	mux := http.NewServeMux()
+	gateway.MountStatic(mux, gateway.StaticFS(), srv.Handler())
 	addr := ":" + port
 	fmt.Printf("alkogoose gateway listening on %s\n", addr)
-	return http.ListenAndServe(addr, srv.Handler())
+	return http.ListenAndServe(addr, mux)
 }
 
 func seedStore(st *store.Memory) {
