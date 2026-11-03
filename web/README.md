@@ -20,6 +20,20 @@ npm run lint       # eslint
 npm run coverage   # vitest --coverage
 ```
 
+## E2E (Playwright)
+
+5 specs in `e2e/` run against the gateway-served SPA
+(`playwright.config.ts`: gateway on `:18180`, `ALKO_GOOSE_WEB_DIR=web/dist`,
+seed admin `admin@alkogoose.local` / `admin123`).
+
+```bash
+npm run build        # dist/ must exist — gateway serves it
+npx playwright test  # guest, buyer, profile, admin, guards
+```
+
+Ports: `:18180` gateway (e2e only; dev uses `:8080`).
+Screenshots on failure only (`test-results/`).
+
 ## Слои
 
 - `src/api/` — типизированный fetch-клиент 1:1 со `swagger.yaml`

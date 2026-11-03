@@ -1,0 +1,113 @@
+package gateway
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+func testFS() fstest.MapFS {
+	return fstest.MapFS{
+		"index.html":    &fstest.MapFile{Data: []byte("<html><head><title>Алкогусь — витрина</title></head></html>")},
+		"assets/app.js": &fstest.MapFile{Data: []byte("console.log(1)")},
+	}
+}
+
+func apiStub() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/catalog", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+	})
+	mux.HandleFunc("GET /{rest...}", func(w http.ResponseWriter, r *http.Request) {
+		writeErr(w, http.StatusNotFound, "not_found", "route not found")
+	})
+	return mux
+}
+
+// noembed behaviour (nil FS): JSON 404 with "frontend not built",
+// while /v1/* still delegates to the API handler.
+func TestMountStaticNoembed(t *testing.T) {
+	mux := http.NewServeMux()
+	MountStatic(mux, nil, apiStub())
+
+	for _, path := range []string{"/", "/product/123", "/vibe"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		res := rec.Result()
+		if res.StatusCode != http.StatusNotFound {
+			t.Fatalf("GET %s: got %d, want 404", path, res.StatusCode)
+		}
+		body, _ := io.ReadAll(res.Body)
+		if !strings.Contains(string(body), "frontend not built") {
+			t.Fatalf("GET %s: body %q missing stub message", path, body)
+		}
+	}
+
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/nope", nil))
+	body, _ := io.ReadAll(rec.Result().Body)
+	if !strings.Contains(string(body), "route not found") {
+		t.Fatalf("GET /v1/nope: body %q missing api 404", body)
+	}
+
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/catalog", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/catalog: got %d", rec.Code)
+	}
+}
+
+func TestMountStaticSPA(t *testing.T) {
+	mux := http.NewServeMux()
+	MountStatic(mux, testFS(), apiStub())
+
+	// / serves index.html.
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /: got %d", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "text/html") {
+		t.Fatalf("GET /: content-type %q", ct)
+	}
+	body, _ := io.ReadAll(rec.Result().Body)
+	if !strings.Contains(string(body), "Алкогусь") {
+		t.Fatalf("GET /: body %q missing title", body)
+	}
+
+	// Unknown non-/v1 path falls back to index.html (SPA routing).
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/product/whatever", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /product/whatever: got %d", rec.Code)
+	}
+	fb, _ := io.ReadAll(rec.Result().Body)
+	if !strings.Contains(string(fb), "Алкогусь") {
+		t.Fatalf("SPA fallback body %q missing title", fb)
+	}
+
+	// /assets/* serves with immutable cache header.
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/assets/app.js", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /assets/app.js: got %d", rec.Code)
+	}
+	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Fatalf("assets cache-control %q missing immutable", cc)
+	}
+
+	// /v1 unknown paths still JSON 404 via the API handler.
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/nope", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET /v1/nope: got %d", rec.Code)
+	}
+	vb, _ := io.ReadAll(rec.Result().Body)
+	if !strings.Contains(string(vb), "route not found") {
+		t.Fatalf("GET /v1/nope: body %q", vb)
+	}
+}

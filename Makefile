@@ -1,4 +1,4 @@
-.PHONY: proto gen-check swagger lint test build migrate-up migrate-down run ci
+.PHONY: proto gen-check swagger lint test build migrate-up migrate-down run ci web-install web-lint web-test web-build web-e2e ci-web
 
 # Mirrors CI jobs.
 
@@ -32,4 +32,21 @@ migrate-down:
 run:
 	go run ./cmd/gateway
 
-ci: proto gen-check swagger build lint test
+web-install:
+	cd web && npm ci
+
+web-lint:
+	cd web && npm run lint && npm run typecheck
+
+web-test:
+	cd web && npm run coverage
+
+web-build:
+	cd web && npm run build
+
+web-e2e:
+	cd web && npm run build && npx playwright install --with-deps chromium && npx playwright test
+
+ci-web: web-lint web-test web-build
+
+ci: proto gen-check swagger build lint test web-lint web-test web-build
