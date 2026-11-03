@@ -31,3 +31,8 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# web frontend artifacts
+web/node_modules/
+web/dist/
+web/coverage/
