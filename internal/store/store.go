@@ -180,4 +180,5 @@ type Store interface {
 	SeedAdmin(email, hash string) User
 	ListOccasions() []Occasion
 	RecordFeedback(f Feedback)
+	Feedbacks() []Feedback
 }

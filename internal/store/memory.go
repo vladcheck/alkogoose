@@ -505,6 +505,13 @@ func (m *Memory) RecordFeedback(f Feedback) {
 	m.feedback = append(m.feedback, f)
 }
 
+// Feedbacks returns a copy of all recorded feedback (test observability).
+func (m *Memory) Feedbacks() []Feedback {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return slices.Clone(m.feedback)
+}
+
 func paginate[T any](all []T, page, pageSize int) []T {
 	if page < 1 {
 		page = 1
