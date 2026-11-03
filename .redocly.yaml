@@ -1,0 +1,14 @@
+apis:
+  bff:
+    root: api/swagger.yaml
+extends:
+  - recommended
+rules:
+  info-license: warn
+  no-ambiguous-paths: error
+  no-identical-paths: error
+  no-unresolved-refs: error
+  operation-operationId: error
+  operation-summary: error
+  operation-tags: error
+  no-unused-components: warn
