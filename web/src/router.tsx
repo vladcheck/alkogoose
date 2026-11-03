@@ -1,9 +1,14 @@
 import { Route, Routes } from "react-router";
 import type { ReactNode } from "react";
-import { RequireAdmin } from "./auth/guards";
+import { RequireAdmin, RequireAuth } from "./auth/guards";
 import { AdminOrdersPage } from "./routes/admin/AdminOrdersPage";
 import { AdminProductsPage } from "./routes/admin/AdminProductsPage";
 import { AdminUsersPage } from "./routes/admin/AdminUsersPage";
+import { CartPage } from "./routes/private/CartPage";
+import { CheckoutPage } from "./routes/private/CheckoutPage";
+import { OrderPage } from "./routes/private/OrderPage";
+import { OrdersPage } from "./routes/private/OrdersPage";
+import { ProfilePage } from "./routes/private/ProfilePage";
 import { CatalogPage } from "./routes/public/CatalogPage";
 import { LoginPage } from "./routes/public/LoginPage";
 import { NotFoundPage } from "./routes/public/NotFoundPage";
@@ -11,10 +16,6 @@ import { ProductPage } from "./routes/public/ProductPage";
 import { RegisterPage } from "./routes/public/RegisterPage";
 import { VibePage } from "./routes/public/VibePage";
 import { AdminLayout, SiteLayout } from "./ui/layout";
-
-function stub(testid: string): () => ReactNode {
-  return () => <div data-testid={testid} />;
-}
 
 function admin(Page: () => ReactNode): () => ReactNode {
   return function AdminPage(): ReactNode {
@@ -25,17 +26,27 @@ function admin(Page: () => ReactNode): () => ReactNode {
     );
   };
 }
+
+function authed(Page: () => ReactNode): () => ReactNode {
+  return function AuthedPage(): ReactNode {
+    return (
+      <RequireAuth>
+        <Page />
+      </RequireAuth>
+    );
+  };
+}
 export const routes = [
   { path: "/", element: CatalogPage },
   { path: "/product/:id", element: ProductPage },
   { path: "/vibe", element: VibePage },
   { path: "/login", element: LoginPage },
   { path: "/register", element: RegisterPage },
-  { path: "/cart", element: stub("page-cart") },
-  { path: "/checkout", element: stub("page-checkout") },
-  { path: "/orders", element: stub("page-orders") },
-  { path: "/orders/:id", element: stub("page-order") },
-  { path: "/me", element: stub("page-profile") },
+  { path: "/cart", element: authed(CartPage) },
+  { path: "/checkout", element: authed(CheckoutPage) },
+  { path: "/orders", element: authed(OrdersPage) },
+  { path: "/orders/:id", element: authed(OrderPage) },
+  { path: "/me", element: authed(ProfilePage) },
   { path: "/admin/users", element: admin(AdminUsersPage) },
   { path: "/admin/products", element: admin(AdminProductsPage) },
   { path: "/admin/orders", element: admin(AdminOrdersPage) },

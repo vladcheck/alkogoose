@@ -1,0 +1,262 @@
+import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { Navigate, useNavigate } from "react-router";
+import {
+  addAddress,
+  createOrder,
+  getCart,
+  getOrder,
+  payOrder,
+} from "../../api/endpoints";
+import type { Address, Cart } from "../../api/types";
+import { Banner, Button, PriceTag, Select, Skeleton } from "../../ui/components";
+import { usePrivateClient, errorMessage } from "./client";
+
+const SLOTS = [
+  "10:00–12:00",
+  "12:00–14:00",
+  "14:00–16:00",
+  "16:00–18:00",
+  "18:00–20:00",
+];
+
+function sleep(ms: number): Promise<unknown> {
+  const { promise, resolve } = Promise.withResolvers<unknown>();
+  setTimeout(() => resolve(undefined), ms);
+  return promise;
+}
+
+/**
+ * NOTE: BFF has no GET /me/addresses — the address list starts empty and
+ * grows via POST /me/addresses in-session. NEEDS_CONTEXT: list-addresses op.
+ */
+export function CheckoutPage(): ReactNode {
+  const client = usePrivateClient();
+  const navigate = useNavigate();
+  const [cart, setCart] = useState<Cart | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [addresses, setAddresses] = useState<Address[]>([]);
+  const [addressId, setAddressId] = useState("");
+  const [slot, setSlot] = useState(SLOTS[0]);
+  const [showNew, setShowNew] = useState(false);
+  const [label, setLabel] = useState("");
+  const [line, setLine] = useState("");
+  const [city, setCity] = useState("");
+  const [postal, setPostal] = useState("");
+  const [orderId, setOrderId] = useState<string | null>(null);
+  const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
+  const [paying, setPaying] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    getCart(client)
+      .then(setCart)
+      .catch((e: unknown) => setError(errorMessage(e)))
+      .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (loading) return <Skeleton />;
+  if (!cart) return <Banner tone="error" message={error ?? "Неизвестная ошибка"} />;
+  if (cart.items.length === 0) return <Navigate to="/cart" replace />;
+
+  const selected = addresses.find((a) => a.id === addressId);
+
+  async function addNewAddress(): Promise<void> {
+    if (!label.trim() || !line.trim()) {
+      setError("Заполните название и адрес");
+      return;
+    }
+    setBusy(true);
+    try {
+      const created = await addAddress(client, {
+        label: label.trim(),
+        line: line.trim(),
+        city: city.trim() || undefined,
+        postal_code: postal.trim() || undefined,
+      });
+      setAddresses((prev) => {
+        const next = [...prev, created];
+        return next;
+      });
+      setAddressId(created.id);
+      setShowNew(false);
+      setLabel("");
+      setLine("");
+      setCity("");
+      setPostal("");
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function create(): Promise<void> {
+    const addressLine = selected?.line ?? line.trim();
+    if (!addressLine) {
+      setError("Выберите или добавьте адрес доставки");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const order = await createOrder(client, {
+        address_line: addressLine,
+        slot,
+      });
+      setOrderId(order.id);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pay(): Promise<void> {
+    if (!orderId) return;
+    setPaying(true);
+    setError(null);
+    try {
+      const res = await payOrder(client, orderId, { provider: "stub" });
+      setPaymentUrl(res.payment_url);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  async function confirmPaid(): Promise<void> {
+    if (!orderId) return;
+    setPaying(true);
+    try {
+      for (let i = 0; i < 3; i++) {
+        const o = await getOrder(client, orderId);
+        if (o.status === "paid") {
+          navigate(`/orders/${orderId}`);
+          return;
+        }
+        if (i < 2) await sleep(1000);
+      }
+      setError("Оплата пока не подтверждена, попробуйте позже");
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  return (
+    <div>
+      <h1>Оформление заказа</h1>
+      {error ? <Banner tone="error" message={error} /> : null}
+      <form
+        data-testid="checkout-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void create();
+        }}
+      >
+        {addresses.length > 0 ? (
+          <Select
+            label="Адрес доставки"
+            value={addressId}
+            onChange={(e) => setAddressId(e.target.value)}
+            options={addresses.map((a) => ({
+              value: a.id,
+              label: `${a.label}: ${a.line}`,
+            }))}
+          />
+        ) : (
+          <p>Добавьте адрес доставки.</p>
+        )}
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => setShowNew((v) => !v)}
+        >
+          Новый адрес
+        </Button>
+        {showNew ? (
+          <div data-testid="checkout-new-address">
+            <label>
+              Название
+              <input
+                aria-label="Название"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+              />
+            </label>
+            <label>
+              Адрес
+              <input
+                aria-label="Адрес"
+                value={line}
+                onChange={(e) => setLine(e.target.value)}
+              />
+            </label>
+            <label>
+              Город
+              <input
+                aria-label="Город"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+              />
+            </label>
+            <label>
+              Индекс
+              <input
+                aria-label="Индекс"
+                value={postal}
+                onChange={(e) => setPostal(e.target.value)}
+              />
+            </label>
+            <Button type="button" loading={busy} onClick={() => void addNewAddress()}>
+              Добавить адрес
+            </Button>
+          </div>
+        ) : null}
+        <Select
+          label="Слот доставки"
+          value={slot}
+          onChange={(e) => setSlot(e.target.value)}
+          options={SLOTS.map((s) => ({ value: s, label: s }))}
+        />
+        <div data-testid="checkout-summary">
+          {cart.items.map((i) => (
+            <div key={i.product_id}>
+              <span>
+                {i.card?.name ?? i.product_id} × {i.qty}
+              </span>
+            </div>
+          ))}
+          <PriceTag money={cart.total} />
+        </div>
+        <Button type="submit" loading={busy}>
+          Создать заказ
+        </Button>
+      </form>
+      {orderId ? (
+        <div data-testid="checkout-pay">
+          <p>Заказ создан: {orderId}</p>
+          <Button loading={paying} onClick={() => void pay()}>
+            Оплатить (stub)
+          </Button>
+          {paymentUrl ? (
+            <a href={paymentUrl} target="_blank" rel="noreferrer">
+              {paymentUrl}
+            </a>
+          ) : null}
+          {paymentUrl ? (
+            <Button disabled={paying} onClick={() => void confirmPaid()}>
+              Я оплатил
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
