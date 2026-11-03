@@ -1,0 +1,236 @@
+// Package gateway implements the BFF HTTP gateway on :8080.
+package gateway
+
+import (
+	"encoding/json"
+	"net/http"
+	"strconv"
+
+	"github.com/vladcheck/alkogoose/internal/auth"
+	"github.com/vladcheck/alkogoose/internal/store"
+)
+
+// Server wires the Store, auth Manager, and HTTP routes.
+type Server struct {
+	Store         store.Store
+	Auth          *auth.Manager
+	WebhookSecret string
+	mux           *http.ServeMux
+}
+
+// New builds a Server and registers all routes.
+func New(st store.Store, am *auth.Manager, webhookSecret string) *Server {
+	s := &Server{Store: st, Auth: am, WebhookSecret: webhookSecret, mux: http.NewServeMux()}
+	s.routes()
+	return s
+}
+
+// Handler returns the HTTP handler.
+func (s *Server) Handler() http.Handler { return s.mux }
+
+func (s *Server) routes() {
+	m := s.mux
+	// Public.
+	m.HandleFunc("POST /v1/auth/register", s.handleRegister)
+	m.HandleFunc("POST /v1/auth/login", s.handleLogin)
+	m.HandleFunc("POST /v1/auth/refresh", s.handleRefresh)
+	m.HandleFunc("POST /v1/auth/logout", s.handleLogout)
+	m.HandleFunc("GET /v1/catalog", s.handleCatalogList)
+	m.HandleFunc("GET /v1/catalog/{id}", s.handleCatalogGet)
+	m.HandleFunc("POST /v1/vibe/recommendations", s.handleRecommend)
+	m.HandleFunc("GET /v1/vibe/occasions", s.handleOccasions)
+	m.HandleFunc("POST /v1/webhooks/payment", s.handleWebhook)
+
+	// Authenticated.
+	authn := s.Auth.RequireAuth
+	m.Handle("GET /v1/me", authn(http.HandlerFunc(s.handleMe)))
+	m.Handle("PATCH /v1/me", authn(http.HandlerFunc(s.handleMePatch)))
+	m.Handle("POST /v1/me/addresses", authn(http.HandlerFunc(s.handleAddrAdd)))
+	m.Handle("DELETE /v1/me/addresses/{id}", authn(http.HandlerFunc(s.handleAddrDel)))
+	m.Handle("GET /v1/users/{id}", authn(http.HandlerFunc(s.handleUserPublic)))
+	m.Handle("GET /v1/cart", authn(http.HandlerFunc(s.handleCartGet)))
+	m.Handle("PUT /v1/cart", authn(http.HandlerFunc(s.handleCartPut)))
+	m.Handle("DELETE /v1/cart", authn(http.HandlerFunc(s.handleCartClear)))
+	m.Handle("POST /v1/orders", authn(http.HandlerFunc(s.handleOrderCreate)))
+	m.Handle("GET /v1/orders", authn(http.HandlerFunc(s.handleOrderList)))
+	m.Handle("GET /v1/orders/{id}", authn(http.HandlerFunc(s.handleOrderGet)))
+	m.Handle("POST /v1/orders/{id}/cancel", authn(http.HandlerFunc(s.handleOrderCancel)))
+	m.Handle("POST /v1/orders/{id}/pay", authn(http.HandlerFunc(s.handleOrderPay)))
+	m.Handle("POST /v1/vibe/recommendations/{id}/feedback", authn(http.HandlerFunc(s.handleFeedback)))
+	m.Handle("POST /v1/uploads", authn(http.HandlerFunc(s.handleUploadCreate)))
+	m.Handle("DELETE /v1/uploads/{id}", authn(http.HandlerFunc(s.handleUploadDelete)))
+	m.Handle("POST /v1/uploads/{id}/confirm", authn(http.HandlerFunc(s.handleUploadConfirm)))
+
+	// Admin.
+	admin := func(h http.HandlerFunc) http.Handler { return s.Auth.RequireRole("admin", h) }
+	m.Handle("GET /v1/admin/users", admin(s.handleAdminUsers))
+	m.Handle("GET /v1/admin/users/{id}", admin(s.handleAdminUserGet))
+	m.Handle("POST /v1/admin/users/{id}/roles", admin(s.handleAdminRole))
+	m.Handle("GET /v1/admin/products", admin(s.handleAdminProducts))
+	m.Handle("POST /v1/admin/products", admin(s.handleAdminProductCreate))
+	m.Handle("GET /v1/admin/products/{id}", admin(s.handleAdminProductGet))
+	m.Handle("PATCH /v1/admin/products/{id}", admin(s.handleAdminProductPatch))
+	m.Handle("PATCH /v1/admin/orders/{id}/status", admin(s.handleAdminOrderStatus))
+	m.Handle("POST /v1/admin/orders/{id}/refund", admin(s.handleAdminRefund))
+}
+
+// JSON helpers.
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, code int, errCode, msg string) {
+	writeJSON(w, code, map[string]string{"code": errCode, "message": msg})
+}
+
+func decodeJSON(r *http.Request, v any) error {
+	defer r.Body.Close()
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	return dec.Decode(v)
+}
+
+func queryInt(r *http.Request, name string, def int) int {
+	s := r.URL.Query().Get(name)
+	if s == "" {
+		return def
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return def
+	}
+	return n
+}
+
+func queryInt64(r *http.Request, name string, def int64, ok *bool) int64 {
+	s := r.URL.Query().Get(name)
+	if s == "" {
+		return def
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n < 0 {
+		return def
+	}
+	if ok != nil {
+		*ok = true
+	}
+	return n
+}
+
+// View models matching swagger schemas.
+
+type money struct {
+	AmountMinor int64  `json:"amount_minor"`
+	Currency    string `json:"currency"`
+}
+
+// (page payloads are built inline as maps)
+
+type userView struct {
+	ID        string   `json:"id"`
+	Email     string   `json:"email"`
+	Roles     []string `json:"roles"`
+	CreatedAt string   `json:"created_at"`
+}
+
+func toUserView(u store.User) userView {
+	return userView{ID: u.ID, Email: u.Email, Roles: []string{roleOf(u)}, CreatedAt: u.CreatedAt.Format("2006-01-02T15:04:05Z07:00")}
+}
+
+func roleOf(u store.User) string {
+	if u.Role == "" {
+		return "buyer"
+	}
+	return u.Role
+}
+
+func toCard(p store.Product) map[string]any {
+	card := map[string]any{
+		"id": p.ID, "name": p.Name, "kind": p.Kind,
+		"price": map[string]any{"amount_minor": p.PriceMinor, "currency": p.Currency},
+	}
+	if p.Brand != "" {
+		card["brand"] = p.Brand
+	}
+	if len(p.PhotoURLs) > 0 {
+		card["photo_url"] = p.PhotoURLs[0]
+	}
+	return card
+}
+
+func toDetail(p store.Product) map[string]any {
+	return map[string]any{
+		"id": p.ID, "name": p.Name, "description": p.Description,
+		"kind": p.Kind, "brand": p.Brand, "abv_bp": p.AbvBp,
+		"volume_ml": p.VolumeMl, "vintage_year": p.VintageYear,
+		"price": map[string]any{"amount_minor": p.PriceMinor, "currency": p.Currency},
+		"tags":  p.Tags, "photo_urls": p.PhotoURLs, "in_stock": p.InStock,
+	}
+}
+
+func toProduct(p store.Product) map[string]any {
+	return map[string]any{
+		"id": p.ID, "sku": p.SKU, "name": p.Name, "description": p.Description,
+		"kind": p.Kind, "brand": p.Brand, "abv_bp": p.AbvBp,
+		"volume_ml": p.VolumeMl, "vintage_year": p.VintageYear,
+		"price": map[string]any{"amount_minor": p.PriceMinor, "currency": p.Currency},
+		"tags":  p.Tags, "photo_urls": p.PhotoURLs, "in_stock": p.InStock,
+		"created_at": p.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+	}
+}
+
+func (s *Server) cartView(userID string) map[string]any {
+	lines := s.Store.CartOf(userID)
+	items := make([]any, 0, len(lines))
+	var total int64
+	for _, l := range lines {
+		p, err := s.Store.ProductByID(l.ProductID)
+		if err != nil {
+			continue
+		}
+		total += int64(l.Qty) * p.PriceMinor
+		items = append(items, map[string]any{
+			"product_id": l.ProductID, "qty": l.Qty, "card": toCard(p),
+		})
+	}
+	if items == nil {
+		items = []any{}
+	}
+	return map[string]any{
+		"items": items,
+		"total": map[string]any{"amount_minor": total, "currency": "RUB"},
+	}
+}
+
+func toOrderView(o store.Order) map[string]any {
+	items := make([]any, 0, len(o.Items))
+	for _, it := range o.Items {
+		items = append(items, map[string]any{
+			"product_id": it.ProductID, "name": it.Name, "qty": it.Qty,
+			"price": map[string]any{"amount_minor": it.PriceMinor, "currency": o.Currency},
+		})
+	}
+	if items == nil {
+		items = []any{}
+	}
+	return map[string]any{
+		"id": o.ID, "status": o.Status, "items": items,
+		"total":        map[string]any{"amount_minor": o.TotalMinor, "currency": o.Currency},
+		"address_line": o.AddressLine, "slot": o.Slot,
+		"created_at": o.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+	}
+}
+
+func (s *Server) orderWithPayment(o store.Order) map[string]any {
+	v := toOrderView(o)
+	pay, err := s.Store.PaymentByOrder(o.ID)
+	if err != nil {
+		v["payment"] = map[string]any{"id": "", "status": "pending", "provider": ""}
+		return v
+	}
+	v["payment"] = map[string]any{"id": pay.ID, "status": pay.Status, "provider": pay.Provider}
+	return v
+}

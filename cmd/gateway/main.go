@@ -1,0 +1,67 @@
+package main
+
+import (
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+
+	"github.com/vladcheck/alkogoose/internal/auth"
+	"github.com/vladcheck/alkogoose/internal/gateway"
+	"github.com/vladcheck/alkogoose/internal/store"
+)
+
+func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run() error {
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if jwtSecret == "" {
+		if os.Getenv("ALLOW_INSECURE_DEV") != "1" {
+			return fmt.Errorf("JWT_SECRET is empty; set it or ALLOW_INSECURE_DEV=1 for dev")
+		}
+		jwtSecret = "dev-insecure-secret"
+		fmt.Fprintln(os.Stderr, "WARNING: using insecure dev JWT secret (ALLOW_INSECURE_DEV=1)")
+	}
+	webhookSecret := os.Getenv("WEBHOOK_SECRET")
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
+	}
+
+	st := store.NewMemory()
+	seedStore(st)
+
+	srv := gateway.New(st, auth.NewManager(jwtSecret), webhookSecret)
+	addr := ":" + port
+	fmt.Printf("alkogoose gateway listening on %s\n", addr)
+	return http.ListenAndServe(addr, srv.Handler())
+}
+
+func seedStore(st *store.Memory) {
+	st.SeedProduct(store.Product{
+		SKU: "WINE-001", Name: "Dry Red Wine", Description: "A dry red wine for a cozy date",
+		Kind: "wine", Brand: "Alkogoose", AbvBp: 1300, VolumeMl: 750, VintageYear: 2021,
+		PriceMinor: 129900, Currency: "RUB", InStock: true, Tags: []string{"dry", "red", "date"},
+	})
+	st.SeedProduct(store.Product{
+		SKU: "BEER-001", Name: "Craft Lager", Description: "Crisp lager for a party with friends",
+		Kind: "beer", Brand: "Alkogoose", AbvBp: 500, VolumeMl: 500,
+		PriceMinor: 19900, Currency: "RUB", InStock: true, Tags: []string{"crisp", "lager", "party"},
+	})
+	st.SeedProduct(store.Product{
+		SKU: "SPIRIT-001", Name: "Oak Whiskey", Description: "Aged whiskey, a perfect gift",
+		Kind: "spirits", Brand: "Alkogoose", AbvBp: 4000, VolumeMl: 700, VintageYear: 2018,
+		PriceMinor: 349900, Currency: "RUB", InStock: true, Tags: []string{"oak", "aged", "gift"},
+	})
+	if os.Getenv("SEED_ADMIN") != "0" {
+		hash, err := auth.HashPassword("admin123")
+		if err != nil {
+			return
+		}
+		st.SeedAdmin("admin@alkogoose.local", hash)
+	}
+}

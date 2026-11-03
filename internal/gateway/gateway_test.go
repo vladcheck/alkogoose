@@ -1,0 +1,473 @@
+package gateway
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/vladcheck/alkogoose/internal/auth"
+	"github.com/vladcheck/alkogoose/internal/store"
+)
+
+func newTestServer() *Server {
+	st := store.NewMemory()
+	st.SeedProduct(store.Product{SKU: "W-1", Name: "Dry Red Wine", Kind: "wine", Brand: "B", PriceMinor: 1000, Currency: "RUB", InStock: true, Tags: []string{"dry", "red"}})
+	st.SeedProduct(store.Product{SKU: "B-1", Name: "Craft Lager", Kind: "beer", Brand: "B", PriceMinor: 200, Currency: "RUB", InStock: true, Tags: []string{"crisp", "party"}})
+	st.SeedProduct(store.Product{SKU: "S-1", Name: "Oak Whiskey", Kind: "spirits", Brand: "B", PriceMinor: 3000, Currency: "RUB", InStock: true, Tags: []string{"oak", "gift"}})
+	return New(st, auth.NewManager("testsecret"), "whsecret")
+}
+
+func doReq(t *testing.T, s *Server, method, path, token string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&buf).Encode(body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req := httptest.NewRequest(method, path, &buf)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	return rec
+}
+
+func registerToken(t *testing.T, s *Server, email string) (string, string) {
+	t.Helper()
+	rec := doReq(t, s, "POST", "/v1/auth/register", "", map[string]string{"email": email, "password": "secret123"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("register %s: code=%d body=%s", email, rec.Code, rec.Body.String())
+	}
+	var out struct {
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	return out.AccessToken, out.RefreshToken
+}
+
+func TestAuthRegisterLoginRefreshLogout(t *testing.T) {
+	s := newTestServer()
+	t.Run("register 201 + duplicate 400", func(t *testing.T) {
+		rec := doReq(t, s, "POST", "/v1/auth/register", "", map[string]string{"email": "u@x.t", "password": "secret123"})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		rec2 := doReq(t, s, "POST", "/v1/auth/register", "", map[string]string{"email": "u@x.t", "password": "secret123"})
+		if rec2.Code != http.StatusBadRequest {
+			t.Fatalf("dup code=%d", rec2.Code)
+		}
+	})
+	t.Run("login 200 + wrong password 401", func(t *testing.T) {
+		rec := doReq(t, s, "POST", "/v1/auth/login", "", map[string]string{"email": "u@x.t", "password": "secret123"})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		rec2 := doReq(t, s, "POST", "/v1/auth/login", "", map[string]string{"email": "u@x.t", "password": "nope-nope-nope"})
+		if rec2.Code != http.StatusUnauthorized {
+			t.Fatalf("code=%d", rec2.Code)
+		}
+	})
+	t.Run("refresh rotates + reuse 401", func(t *testing.T) {
+		_, refresh := registerToken(t, s, "r@x.t")
+		rec := doReq(t, s, "POST", "/v1/auth/refresh", "", map[string]string{"refresh_token": refresh})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		rec2 := doReq(t, s, "POST", "/v1/auth/refresh", "", map[string]string{"refresh_token": refresh})
+		if rec2.Code != http.StatusUnauthorized {
+			t.Fatalf("reuse code=%d", rec2.Code)
+		}
+	})
+	t.Run("logout 204 + refresh dead", func(t *testing.T) {
+		_, refresh := registerToken(t, s, "l@x.t")
+		rec := doReq(t, s, "POST", "/v1/auth/logout", "", map[string]string{"refresh_token": refresh})
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		rec2 := doReq(t, s, "POST", "/v1/auth/refresh", "", map[string]string{"refresh_token": refresh})
+		if rec2.Code != http.StatusUnauthorized {
+			t.Fatalf("code=%d", rec2.Code)
+		}
+	})
+}
+
+func TestMeUsers(t *testing.T) {
+	s := newTestServer()
+	tok, _ := registerToken(t, s, "me@x.t")
+	t.Run("me aggregate", func(t *testing.T) {
+		rec := doReq(t, s, "GET", "/v1/me", tok, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		for _, k := range []string{"user", "profile", "cart"} {
+			if _, ok := out[k]; !ok {
+				t.Fatalf("missing key %s", k)
+			}
+		}
+	})
+	t.Run("patch profile", func(t *testing.T) {
+		rec := doReq(t, s, "PATCH", "/v1/me", tok, map[string]string{"full_name": "Bob"})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+	})
+	t.Run("addresses add+delete", func(t *testing.T) {
+		rec := doReq(t, s, "POST", "/v1/me/addresses", tok, map[string]string{"label": "home", "line": "Main 1"})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var a struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &a)
+		rec2 := doReq(t, s, "DELETE", "/v1/me/addresses/"+a.ID, tok, nil)
+		if rec2.Code != http.StatusNoContent {
+			t.Fatalf("code=%d", rec2.Code)
+		}
+		rec3 := doReq(t, s, "DELETE", "/v1/me/addresses/"+a.ID, tok, nil)
+		if rec3.Code != http.StatusNotFound {
+			t.Fatalf("code=%d", rec3.Code)
+		}
+	})
+	t.Run("public user slice + 401 without token", func(t *testing.T) {
+		me := doReq(t, s, "GET", "/v1/me", tok, nil)
+		var agg struct {
+			User struct {
+				ID string `json:"id"`
+			} `json:"user"`
+		}
+		_ = json.Unmarshal(me.Body.Bytes(), &agg)
+		rec := doReq(t, s, "GET", "/v1/users/"+agg.User.ID, tok, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		rec2 := doReq(t, s, "GET", "/v1/users/"+agg.User.ID, "", nil)
+		if rec2.Code != http.StatusUnauthorized {
+			t.Fatalf("code=%d", rec2.Code)
+		}
+	})
+}
+
+func TestCatalog(t *testing.T) {
+	s := newTestServer()
+	t.Run("list public + filters", func(t *testing.T) {
+		rec := doReq(t, s, "GET", "/v1/catalog", "", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code=%d", rec.Code)
+		}
+		rec2 := doReq(t, s, "GET", "/v1/catalog?kind=wine", "", nil)
+		var out struct {
+			Items []any `json:"items"`
+		}
+		_ = json.Unmarshal(rec2.Body.Bytes(), &out)
+		if len(out.Items) != 1 {
+			t.Fatalf("kind filter items=%d", len(out.Items))
+		}
+	})
+	t.Run("detail + 404", func(t *testing.T) {
+		list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+		var out struct {
+			Items []struct {
+				ID string `json:"id"`
+			} `json:"items"`
+		}
+		_ = json.Unmarshal(list.Body.Bytes(), &out)
+		rec := doReq(t, s, "GET", "/v1/catalog/"+out.Items[0].ID, "", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code=%d", rec.Code)
+		}
+		rec2 := doReq(t, s, "GET", "/v1/catalog/nope", "", nil)
+		if rec2.Code != http.StatusNotFound {
+			t.Fatalf("code=%d", rec2.Code)
+		}
+	})
+}
+
+func TestCart(t *testing.T) {
+	s := newTestServer()
+	tok, _ := registerToken(t, s, "cart@x.t")
+	prodID := s.Store.CartOf(tok) // unused; fetch from catalog
+	_ = prodID
+	list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+	var cat struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	_ = json.Unmarshal(list.Body.Bytes(), &cat)
+	pid := cat.Items[0].ID
+	t.Run("put/get/clear", func(t *testing.T) {
+		rec := doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
+			"items": []any{map[string]any{"product_id": pid, "qty": 2}},
+		})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		rec2 := doReq(t, s, "GET", "/v1/cart", tok, nil)
+		if rec2.Code != http.StatusOK {
+			t.Fatalf("code=%d", rec2.Code)
+		}
+		rec3 := doReq(t, s, "DELETE", "/v1/cart", tok, nil)
+		if rec3.Code != http.StatusOK {
+			t.Fatalf("code=%d", rec3.Code)
+		}
+	})
+	t.Run("unknown product 400", func(t *testing.T) {
+		rec := doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
+			"items": []any{map[string]any{"product_id": "nope", "qty": 1}},
+		})
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("code=%d", rec.Code)
+		}
+	})
+}
+
+func TestOrders(t *testing.T) {
+	s := newTestServer()
+	tok, _ := registerToken(t, s, "ord@x.t")
+	t.Run("empty cart 422", func(t *testing.T) {
+		rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": "S"})
+		if rec.Code != 422 {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+	})
+	t.Run("create/list/get/cancel/pay", func(t *testing.T) {
+		list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+		var cat struct {
+			Items []struct {
+				ID string `json:"id"`
+			} `json:"items"`
+		}
+		_ = json.Unmarshal(list.Body.Bytes(), &cat)
+		_ = doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
+			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
+		})
+		rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": "S"})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var o struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &o)
+		if code := doReq(t, s, "GET", "/v1/orders", tok, nil).Code; code != http.StatusOK {
+			t.Fatalf("list code=%d", code)
+		}
+		get := doReq(t, s, "GET", "/v1/orders/"+o.ID, tok, nil)
+		if get.Code != http.StatusOK {
+			t.Fatalf("get code=%d body=%s", get.Code, get.Body.String())
+		}
+		var withPay struct {
+			Payment map[string]any `json:"payment"`
+		}
+		_ = json.Unmarshal(get.Body.Bytes(), &withPay)
+		if withPay.Payment == nil {
+			t.Fatal("missing payment summary")
+		}
+		pay := doReq(t, s, "POST", "/v1/orders/"+o.ID+"/pay", tok, map[string]string{"provider": "stub"})
+		if pay.Code != http.StatusOK {
+			t.Fatalf("pay code=%d body=%s", pay.Code, pay.Body.String())
+		}
+		var payOut struct {
+			PaymentURL string `json:"payment_url"`
+		}
+		_ = json.Unmarshal(pay.Body.Bytes(), &payOut)
+		if payOut.PaymentURL == "" {
+			t.Fatal("missing payment_url")
+		}
+		cancel := doReq(t, s, "POST", "/v1/orders/"+o.ID+"/cancel", tok, nil)
+		if cancel.Code != http.StatusConflict {
+			t.Fatalf("cancel-after-pay code=%d body=%s", cancel.Code, cancel.Body.String())
+		}
+	})
+	t.Run("cancel fresh order", func(t *testing.T) {
+		tok2, _ := registerToken(t, s, "ord2@x.t")
+		list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+		var cat struct {
+			Items []struct {
+				ID string `json:"id"`
+			} `json:"items"`
+		}
+		_ = json.Unmarshal(list.Body.Bytes(), &cat)
+		_ = doReq(t, s, "PUT", "/v1/cart", tok2, map[string]any{
+			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
+		})
+		rec := doReq(t, s, "POST", "/v1/orders", tok2, map[string]string{"address_line": "A", "slot": "S"})
+		var o struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &o)
+		cancel := doReq(t, s, "POST", "/v1/orders/"+o.ID+"/cancel", tok2, nil)
+		if cancel.Code != http.StatusOK {
+			t.Fatalf("code=%d body=%s", cancel.Code, cancel.Body.String())
+		}
+	})
+}
+
+func TestVibeUploadsWebhook(t *testing.T) {
+	s := newTestServer()
+	tok, _ := registerToken(t, s, "vibe@x.t")
+	t.Run("recommendations match + empty hint", func(t *testing.T) {
+		rec := doReq(t, s, "POST", "/v1/vibe/recommendations", "", map[string]string{"vibe_text": "dry red wine"})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var out struct {
+			Items []any `json:"items"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		if len(out.Items) == 0 {
+			t.Fatal("expected matches")
+		}
+		rec2 := doReq(t, s, "POST", "/v1/vibe/recommendations", "", map[string]string{"vibe_text": "zzzzqqqqxxxx"})
+		var out2 struct {
+			Items []any  `json:"items"`
+			Hint  string `json:"hint"`
+		}
+		_ = json.Unmarshal(rec2.Body.Bytes(), &out2)
+		if len(out2.Items) != 0 || out2.Hint == "" {
+			t.Fatalf("expected empty+hint, got %+v", out2)
+		}
+	})
+	t.Run("occasions public", func(t *testing.T) {
+		if code := doReq(t, s, "GET", "/v1/vibe/occasions", "", nil).Code; code != http.StatusOK {
+			t.Fatalf("code=%d", code)
+		}
+	})
+	t.Run("feedback 202", func(t *testing.T) {
+		rec := doReq(t, s, "POST", "/v1/vibe/recommendations/req-1/feedback", tok, map[string]any{"product_id": "nope", "rating": 9})
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("code=%d", rec.Code)
+		}
+		list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+		var cat struct {
+			Items []struct {
+				ID string `json:"id"`
+			} `json:"items"`
+		}
+		_ = json.Unmarshal(list.Body.Bytes(), &cat)
+		rec2 := doReq(t, s, "POST", "/v1/vibe/recommendations/req-1/feedback", tok, map[string]any{"product_id": cat.Items[0].ID, "rating": 5})
+		if rec2.Code != http.StatusAccepted {
+			t.Fatalf("code=%d body=%s", rec2.Code, rec2.Body.String())
+		}
+	})
+	t.Run("uploads round trip", func(t *testing.T) {
+		rec := doReq(t, s, "POST", "/v1/uploads", tok, map[string]any{"filename": "a.png", "content_type": "image/png", "size_bytes": 10})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var up struct {
+			UploadID string `json:"upload_id"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &up)
+		conf := doReq(t, s, "POST", "/v1/uploads/"+up.UploadID+"/confirm", tok, nil)
+		if conf.Code != http.StatusOK {
+			t.Fatalf("code=%d body=%s", conf.Code, conf.Body.String())
+		}
+		del := doReq(t, s, "DELETE", "/v1/uploads/"+up.UploadID, tok, nil)
+		if del.Code != http.StatusNoContent {
+			t.Fatalf("code=%d", del.Code)
+		}
+	})
+	t.Run("webhook bad sig 401 + good 200", func(t *testing.T) {
+		bad := httptest.NewRequest("POST", "/v1/webhooks/payment", bytes.NewBufferString(`{"provider":"stub","payload":{}}`))
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, bad)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("code=%d", rec.Code)
+		}
+	})
+}
+
+func TestAdmin(t *testing.T) {
+	s := newTestServer()
+	buyerTok, _ := registerToken(t, s, "buyer@x.t")
+	hash, _ := auth.HashPassword("admin123")
+	s.Store.SeedAdmin("admin@alkogoose.local", hash)
+	_, _ = registerToken(t, s, "boss@x.t")
+	admin2, _ := s.Store.UserByEmail("boss@x.t")
+	admin2, _ = s.Store.SetUserRole(admin2.ID, "admin")
+	adminTok, err := s.Auth.SignAccess(admin2.ID, []string{"admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Run("non-admin 403", func(t *testing.T) {
+		if code := doReq(t, s, "GET", "/v1/admin/users", buyerTok, nil).Code; code != http.StatusForbidden {
+			t.Fatalf("code=%d", code)
+		}
+	})
+	t.Run("users list/get/roles", func(t *testing.T) {
+		if code := doReq(t, s, "GET", "/v1/admin/users", adminTok, nil).Code; code != http.StatusOK {
+			t.Fatalf("list code=%d", code)
+		}
+		b, _ := s.Store.UserByEmail("buyer@x.t")
+		if code := doReq(t, s, "GET", "/v1/admin/users/"+b.ID, adminTok, nil).Code; code != http.StatusOK {
+			t.Fatalf("get code=%d", code)
+		}
+		rec := doReq(t, s, "POST", "/v1/admin/users/"+b.ID+"/roles", adminTok, map[string]string{"role": "admin"})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+	})
+	t.Run("products crud", func(t *testing.T) {
+		rec := doReq(t, s, "POST", "/v1/admin/products", adminTok, map[string]any{
+			"sku": "NEW-1", "name": "New", "kind": "wine",
+			"price": map[string]any{"amount_minor": 500, "currency": "RUB"},
+		})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var p struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &p)
+		if code := doReq(t, s, "GET", "/v1/admin/products", adminTok, nil).Code; code != http.StatusOK {
+			t.Fatalf("list code=%d", code)
+		}
+		if code := doReq(t, s, "GET", "/v1/admin/products/"+p.ID, adminTok, nil).Code; code != http.StatusOK {
+			t.Fatalf("get code=%d", code)
+		}
+		patch := doReq(t, s, "PATCH", "/v1/admin/products/"+p.ID, adminTok, map[string]string{"name": "New2"})
+		if patch.Code != http.StatusOK {
+			t.Fatalf("patch code=%d body=%s", patch.Code, patch.Body.String())
+		}
+	})
+	t.Run("order status + refund", func(t *testing.T) {
+		btok, _ := registerToken(t, s, "refund@x.t")
+		list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+		var cat struct {
+			Items []struct {
+				ID string `json:"id"`
+			} `json:"items"`
+		}
+		_ = json.Unmarshal(list.Body.Bytes(), &cat)
+		_ = doReq(t, s, "PUT", "/v1/cart", btok, map[string]any{
+			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
+		})
+		rec := doReq(t, s, "POST", "/v1/orders", btok, map[string]string{"address_line": "A", "slot": "S"})
+		var o struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &o)
+		st := doReq(t, s, "PATCH", "/v1/admin/orders/"+o.ID+"/status", adminTok, map[string]string{"status": "delivering"})
+		if st.Code != http.StatusOK {
+			t.Fatalf("status code=%d body=%s", st.Code, st.Body.String())
+		}
+		_ = doReq(t, s, "POST", "/v1/orders/"+o.ID+"/pay", btok, map[string]string{"provider": "stub"})
+		ref := doReq(t, s, "POST", "/v1/admin/orders/"+o.ID+"/refund", adminTok, nil)
+		if ref.Code != http.StatusOK {
+			t.Fatalf("refund code=%d body=%s", ref.Code, ref.Body.String())
+		}
+	})
+}

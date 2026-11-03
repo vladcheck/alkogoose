@@ -1,0 +1,195 @@
+package store_test
+
+import (
+	"testing"
+
+	"github.com/vladcheck/alkogoose/internal/store"
+)
+
+func TestMemoryUsersProfilesAddresses(t *testing.T) {
+	s := store.NewMemory()
+	u, _ := s.CreateUser("z@b.c", "h", "buyer")
+	if _, err := s.CreateUser("a@b.c", "h", "buyer"); err != nil {
+		t.Fatal(err)
+	}
+	users, total := s.ListUsers(1, 20)
+	if total != 2 || len(users) != 2 {
+		t.Fatalf("total=%d", total)
+	}
+	if users[0].Email != "a@b.c" {
+		t.Fatalf("not sorted: %q", users[0].Email)
+	}
+	if _, total := s.ListUsers(9, 20); total != 2 {
+		t.Fatalf("total=%d", total)
+	}
+	upd, err := s.SetUserRole(u.ID, "admin")
+	if err != nil || upd.Role != "admin" {
+		t.Fatalf("SetUserRole: %+v %v", upd, err)
+	}
+	if _, err := s.SetUserRole("nope", "admin"); err == nil {
+		t.Fatal("expected not-found")
+	}
+	if _, err := s.UserByEmail("nope@x"); err == nil {
+		t.Fatal("expected not-found")
+	}
+	p := s.UpdateProfile(u.ID, func(pp *store.Profile) { pp.FullName = "Zed" })
+	if p.FullName != "Zed" {
+		t.Fatal("profile not updated")
+	}
+	p2 := s.ProfileOf("ghost")
+	if p2.UserID != "ghost" {
+		t.Fatal("ghost profile mismatch")
+	}
+	s.MarkUserAgeVerified("ghost")
+	if !s.ProfileOf("ghost").AgeVerified {
+		t.Fatal("ghost age not verified")
+	}
+	s.MarkUserAgeVerified(u.ID)
+	a1 := s.AddAddress(store.Address{UserID: u.ID, Label: "h", Line: "L1"})
+	a2 := s.AddAddress(store.Address{UserID: u.ID, Label: "w", Line: "L2"})
+	if len(s.AddressesOf(u.ID)) != 2 {
+		t.Fatal("expected 2 addresses")
+	}
+	if !s.DeleteAddress(u.ID, a1.ID) {
+		t.Fatal("delete failed")
+	}
+	if s.DeleteAddress(u.ID, "nope") {
+		t.Fatal("delete of missing must be false")
+	}
+	if s.DeleteAddress("other", a2.ID) {
+		t.Fatal("delete of other user must be false")
+	}
+	if len(s.AddressesOf(u.ID)) != 1 {
+		t.Fatal("expected 1 address left")
+	}
+}
+
+func TestMemoryProductsFilters(t *testing.T) {
+	s := store.NewMemory()
+	p1 := s.SeedProduct(store.Product{SKU: "A", Name: "X", Kind: "wine", Brand: "B1", PriceMinor: 100, AbvBp: 1000})
+	_ = p1
+	s.SeedProduct(store.Product{SKU: "B", Name: "Y", Kind: "beer", Brand: "B1", PriceMinor: 500, AbvBp: 500})
+	if _, err := s.CreateProduct(store.Product{SKU: "A"}); err == nil {
+		t.Fatal("dup sku must fail")
+	}
+	if _, err := s.ProductByID("nope"); err == nil {
+		t.Fatal("expected not-found")
+	}
+	if _, err := s.UpdateProduct("nope", func(*store.Product) {}); err == nil {
+		t.Fatal("expected not-found")
+	}
+	upd, err := s.UpdateProduct(p1.ID, func(p *store.Product) { p.Name = "X2" })
+	if err != nil || upd.Name != "X2" {
+		t.Fatalf("update: %+v %v", upd, err)
+	}
+	cases := []struct {
+		name string
+		f    store.ProductFilter
+		want int
+	}{
+		{"kind", store.ProductFilter{Kind: "WINE"}, 1},
+		{"brand", store.ProductFilter{Brand: "b1"}, 2},
+		{"minprice", store.ProductFilter{MinPrice: 400, HasMin: true}, 1},
+		{"maxprice", store.ProductFilter{MaxPrice: 200, HasMax: true}, 1},
+		{"minabv", store.ProductFilter{MinAbv: 900}, 1},
+		{"maxabv", store.ProductFilter{MaxAbv: 600}, 1},
+		{"query", store.ProductFilter{Query: "y"}, 1},
+	}
+	for _, c := range cases {
+		items, total := s.ListProducts(c.f, 1, 20)
+		if total != c.want || len(items) != c.want {
+			t.Fatalf("%s: got %d/%d want %d", c.name, len(items), total, c.want)
+		}
+	}
+	if items, _ := s.ListProducts(store.ProductFilter{}, 9, 20); len(items) != 0 {
+		t.Fatal("page overflow must be empty")
+	}
+	if items, _ := s.ListProducts(store.ProductFilter{}, 0, 0); len(items) != 2 {
+		t.Fatalf("zero page defaults: %d", len(items))
+	}
+}
+
+func TestMemoryCartErrors(t *testing.T) {
+	s := store.NewMemory()
+	p := s.SeedProduct(store.Product{SKU: "C", Name: "C", Kind: "wine", PriceMinor: 10})
+	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: "nope", Qty: 1}}); err == nil {
+		t.Fatal("unknown product must fail")
+	}
+	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 0}}); err == nil {
+		t.Fatal("qty 0 must fail")
+	}
+	if _, err := s.CreateOrderFromCart("u", "a", "s"); err == nil {
+		t.Fatal("empty cart must fail")
+	}
+	_ = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if _, err := s.CreatePayment("nope", 1, "RUB", "x"); err == nil {
+		t.Fatal("payment for missing order must fail")
+	}
+	o, _ := s.CreateOrderFromCart("u", "a", "s")
+	pay, _ := s.CreatePayment(o.ID, 10, "RUB", "stub")
+	pay2, _ := s.CreatePayment(o.ID, 10, "RUB", "stub")
+	if pay.ID != pay2.ID {
+		t.Fatal("duplicate payment must be idempotent")
+	}
+	if err := s.MarkPaymentSucceeded("nope", "x"); err == nil {
+		t.Fatal("expected not-found")
+	}
+	if err := s.MarkPaymentRefunded("nope"); err == nil {
+		t.Fatal("expected not-found")
+	}
+	if _, err := s.PaymentByID("nope"); err == nil {
+		t.Fatal("expected not-found")
+	}
+	if _, err := s.PaymentByOrder("nope"); err == nil {
+		t.Fatal("expected not-found")
+	}
+	if _, err := s.OrderByID("nope"); err == nil {
+		t.Fatal("expected not-found")
+	}
+	if _, err := s.SetOrderStatus("nope", "paid"); err == nil {
+		t.Fatal("expected not-found")
+	}
+	if _, err := s.CancelOrder("u", "nope"); err == nil {
+		t.Fatal("expected not-found")
+	}
+	_ = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	o2, _ := s.CreateOrderFromCart("u", "a", "s")
+	if _, err := s.CancelOrder("other", o2.ID); err == nil {
+		t.Fatal("other user cancel must fail")
+	}
+	if err := s.MarkPaymentRefunded(pay.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := s.PaymentByID(pay.ID)
+	if got.Status != "refunded" {
+		t.Fatalf("status=%q", got.Status)
+	}
+	if len(s.OrdersOf("nobody")) != 0 {
+		t.Fatal("expected no orders")
+	}
+}
+
+func TestMemoryUploadsOccasions(t *testing.T) {
+	s := store.NewMemory()
+	up := s.CreateUpload(store.Upload{OwnerUserID: "u", ObjectKey: "k", ContentType: "image/png", SizeBytes: 5})
+	if up.Status != "pending" {
+		t.Fatalf("status=%q", up.Status)
+	}
+	if _, err := s.UploadByID("nope"); err == nil {
+		t.Fatal("expected not-found")
+	}
+	c, err := s.ConfirmUpload(up.ID)
+	if err != nil || c.Status != "confirmed" {
+		t.Fatalf("confirm: %+v %v", c, err)
+	}
+	if _, err := s.ConfirmUpload("nope"); err == nil {
+		t.Fatal("expected not-found")
+	}
+	if !s.DeleteUpload(up.ID) || s.DeleteUpload(up.ID) {
+		t.Fatal("delete semantics wrong")
+	}
+	if len(s.ListOccasions()) != 3 {
+		t.Fatal("expected 3 occasions")
+	}
+	s.RecordFeedback(store.Feedback{RequestID: "r", ProductID: "p", Rating: 5, UserID: "u"})
+}
