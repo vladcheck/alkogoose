@@ -5,6 +5,7 @@ info:
   description: BFF facade for the Alkogoose alcohol retail chain (KR2 contracts + MVP).
   license:
     name: Proprietary
+    url: https://github.com/vladcheck/alkogoose/blob/main/LICENSE
 servers:
   - url: http://localhost:8080
 tags:
@@ -224,6 +225,16 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+    delete:
+      summary: Delete own account
+      operationId: deleteMe
+      tags:
+        - me
+      responses:
+        '204':
+          description: Account deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /v1/me/addresses:
     post:
       summary: Add a delivery address
@@ -379,6 +390,8 @@ paths:
         - $ref: '#/components/parameters/MaxPriceQuery'
         - $ref: '#/components/parameters/MinAbvQuery'
         - $ref: '#/components/parameters/MaxAbvQuery'
+        - $ref: '#/components/parameters/MinVintageQuery'
+        - $ref: '#/components/parameters/MaxVintageQuery'
         - $ref: '#/components/parameters/SearchQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/PageSizeQuery'
@@ -590,6 +603,23 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Slot busy — retry with suggested_slot
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - code
+                  - message
+                  - suggested_slot
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  suggested_slot:
+                    type: string
     get:
       summary: List my orders
       operationId: listOrders
@@ -1108,6 +1138,22 @@ components:
       in: query
       name: max_abv
       required: false
+      schema:
+        type: integer
+        minimum: 0
+    MinVintageQuery:
+      in: query
+      name: min_vintage
+      required: false
+      description: Vintage year filter
+      schema:
+        type: integer
+        minimum: 0
+    MaxVintageQuery:
+      in: query
+      name: max_vintage
+      required: false
+      description: Vintage year filter
       schema:
         type: integer
         minimum: 0

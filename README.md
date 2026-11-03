@@ -20,3 +20,7 @@ go build -tags embedweb ./...
 Tests: `npm run coverage` (vitest, 108 tests), `npm run lint`,
 `npm run typecheck`, `npx playwright test` (5 e2e specs vs live gateway,
 seed admin `admin@alkogoose.local` / `admin123`).
+
+## gRPC ports
+
+See [proto/README.md](proto/README.md): AuthService 9001 … PaymentService 9009. REST BFF: 8080.
