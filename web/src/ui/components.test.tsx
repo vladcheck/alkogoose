@@ -10,6 +10,7 @@ import {
   Modal,
   Pagination,
   PriceTag,
+  ProductPhoto,
   Select,
   Skeleton,
   Table,
@@ -129,5 +130,17 @@ describe("ui components", () => {
     expect(screen.getByTestId("pagination-prev")).toBeDisabled();
     await user.click(screen.getByTestId("pagination-next"));
     expect(onChange).toHaveBeenCalledWith(2);
+  });
+
+  it("ProductPhoto renders img when url present", () => {
+    render(<ProductPhoto kind="wine" name="Вино" url="https://cdn.example/p.png" />);
+    expect(screen.getByTestId("product-photo")).toHaveAttribute("src", "https://cdn.example/p.png");
+  });
+
+  it("ProductPhoto renders monogram fallback without url", () => {
+    render(<ProductPhoto kind="wine" name="Вино" />);
+    const fallback = screen.getByTestId("product-photo-fallback");
+    expect(fallback).toHaveTextContent("В");
+    expect(fallback).toHaveAttribute("aria-label", "Вино");
   });
 });
