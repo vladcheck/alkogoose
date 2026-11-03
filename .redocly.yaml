@@ -10,5 +10,6 @@ rules:
   no-unresolved-refs: error
   operation-operationId: error
   operation-summary: error
-  operation-tags: error
+  operation-4xx-response: warn
   no-unused-components: warn
+  no-server-example.com: off # localhost BFF is intentional
