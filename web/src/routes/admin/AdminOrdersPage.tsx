@@ -85,6 +85,7 @@ export function AdminOrdersPage(): ReactNode {
       );
       setRefundResult(payment);
       setRefundConfirm(false);
+      setRefundAmount("");
     } catch (e) {
       setError(apiMessage(e));
     } finally {
@@ -100,7 +101,10 @@ export function AdminOrdersPage(): ReactNode {
         label="ID заказа"
         data-testid="order-id-input"
         value={orderId}
-        onChange={(e) => setOrderId((e.target as HTMLInputElement).value)}
+        onChange={(e) => {
+          setOrderId((e.target as HTMLInputElement).value);
+          setRefundAmount("");
+        }}
       />
       <Select
         label="Статус"

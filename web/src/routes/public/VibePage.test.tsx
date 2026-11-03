@@ -75,6 +75,10 @@ describe("VibePage", () => {
     expect(await screen.findByTestId("vibe-error")).toHaveTextContent(/опишите/i);
   });
 
+  it("показывает подсказку про русский и английский", async () => {
+    renderVibe();
+    expect(await screen.findByTestId("vibe-lang-hint")).toHaveTextContent(/русские и английские/);
+  });
   it("уточнение дописывает текст и переспрашивает", async () => {
     const user = userEvent.setup();
     renderVibe();

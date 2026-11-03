@@ -4,7 +4,7 @@ function uniqueEmail(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 }
 
-test("profile: login, patch name, address add+delete, avatar confirm, logout", async ({
+test("profile: login, patch name, address add+delete, avatar confirm, logout, delete account", async ({
   page,
 }) => {
   const email = uniqueEmail("profile");
@@ -52,4 +52,18 @@ test("profile: login, patch name, address add+delete, avatar confirm, logout", a
   await page.getByRole("button", { name: "Выйти" }).click();
   await expect(page.getByTestId("nav-me")).toHaveText("Войти", { timeout: 15_000 });
   await expect(page).not.toHaveURL(/\/me$/);
+
+  // Delete-account flow on a fresh user: confirm modal → 204 → guest + /.
+  const delEmail = uniqueEmail("delaccount");
+  await page.goto("/register");
+  await page.getByTestId("register-email").fill(delEmail);
+  await page.getByTestId("register-password").fill("password123");
+  await page.getByTestId("register-submit").click();
+  await expect(page).toHaveURL("/");
+  await page.goto("/me");
+  await expect(page.getByRole("heading", { name: "Профиль" })).toBeVisible();
+  await page.getByTestId("delete-account").click();
+  await page.getByTestId("delete-account-confirm").click();
+  await expect(page).toHaveURL("/", { timeout: 15_000 });
+  await expect(page.getByTestId("nav-me")).toHaveText("Войти", { timeout: 15_000 });
 });

@@ -60,6 +60,8 @@ export function CatalogPage(): ReactNode {
       max_price: params.get("max_price") ?? "",
       min_abv: params.get("min_abv") ?? "",
       max_abv: params.get("max_abv") ?? "",
+      min_vintage: params.get("min_vintage") ?? "",
+      max_vintage: params.get("max_vintage") ?? "",
       q: params.get("q") ?? "",
       page: Number(params.get("page") ?? "1") || 1,
     }),
@@ -80,6 +82,8 @@ export function CatalogPage(): ReactNode {
     if (filters.max_price) query["max_price"] = Number(filters.max_price);
     if (filters.min_abv) query["min_abv"] = Number(filters.min_abv);
     if (filters.max_abv) query["max_abv"] = Number(filters.max_abv);
+    if (filters.min_vintage) query["min_vintage"] = Number(filters.min_vintage);
+    if (filters.max_vintage) query["max_vintage"] = Number(filters.max_vintage);
     if (filters.q) query["q"] = filters.q;
     listCatalog(client, query)
       .then((res) => {
@@ -183,6 +187,26 @@ export function CatalogPage(): ReactNode {
               inputMode="numeric"
               value={filters.max_abv}
               onChange={(e) => setFilter({ max_abv: e.target.value })}
+            />
+          </div>
+          <div>
+            <label htmlFor="filter-min-vintage">Год от</label>
+            <input
+              id="filter-min-vintage"
+              data-testid="filter-min-vintage"
+              inputMode="numeric"
+              value={filters.min_vintage}
+              onChange={(e) => setFilter({ min_vintage: e.target.value })}
+            />
+          </div>
+          <div>
+            <label htmlFor="filter-max-vintage">Год до</label>
+            <input
+              id="filter-max-vintage"
+              data-testid="filter-max-vintage"
+              inputMode="numeric"
+              value={filters.max_vintage}
+              onChange={(e) => setFilter({ max_vintage: e.target.value })}
             />
           </div>
           <div>

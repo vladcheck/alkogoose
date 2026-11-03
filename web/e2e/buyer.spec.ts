@@ -26,27 +26,40 @@ test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel s
   await page.getByTestId("register-email").fill(email);
   await page.getByTestId("register-password").fill(password);
   await page.getByTestId("register-submit").click();
-  await expect(page).toHaveURL("/");
   await expect(page.getByTestId("catalog-grid")).toBeVisible();
 
-  // Add product to cart with qty 2.
+  // Vintage filter UI: set year bounds and confirm the URL syncs.
+  await page.getByTestId("filter-min-vintage").fill("2000");
+  await page.getByTestId("filter-max-vintage").fill("2030");
+  await expect(page).toHaveURL(/min_vintage=2000/);
+  await expect(page).toHaveURL(/max_vintage=2030/);
+  await page.getByTestId("filter-reset").click();
+  await expect(page.getByTestId("filter-min-vintage")).toHaveValue("");
+  await expect(page).toHaveURL(/^(?!.*min_vintage).*/);
+  // Click through to the product on the pristine grid (no filters set).
+  await page.goto("/");
+  await expect(page.getByTestId("product-card").first()).toBeVisible();
   await page.getByTestId("product-card").first().getByRole("link").click();
   await expect(page.getByTestId("product-detail")).toBeVisible();
   await page.getByTestId("incr").click();
   await expect(page.getByTestId("qty")).toHaveText("2");
   await page.getByTestId("add-to-cart").click();
   await expect(page.getByRole("status")).toContainText("Добавлено");
-
   // Checkout: add address inline, create order, stub-pay, confirm.
   await page.goto("/checkout");
   await expect(page.getByTestId("checkout-form")).toBeVisible();
   await page.getByRole("button", { name: "Новый адрес" }).click();
   await page.getByLabel("Название").fill("Дом");
   await page.getByLabel("Адрес").first().fill("ул. Тестовая, 1");
-  await page.getByLabel("Город").fill("Москва");
   await page.getByRole("button", { name: "Создать заказ" }).click();
+  // Slots are global: a parallel suite run may occupy the default slot.
+  // If the busy banner appears, take the suggested slot and retry.
+  await expect(page.getByTestId("slot-busy-banner").or(page.getByTestId("checkout-pay")).first()).toBeVisible({ timeout: 15_000 });
+  if (await page.getByTestId("slot-busy-banner").isVisible().catch(() => false)) {
+    await page.getByTestId("use-suggested-slot").click();
+    await page.getByRole("button", { name: "Создать заказ" }).click();
+  }
   await expect(page.getByTestId("checkout-pay")).toBeVisible();
-  await page.getByRole("button", { name: "Оплатить (stub)" }).click();
   await page.getByRole("button", { name: "Я оплатил" }).click();
   await expect(page).toHaveURL(/\/orders\/[^/]+$/, { timeout: 15_000 });
 
@@ -83,12 +96,26 @@ test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel s
 
   const created = await request.post("/v1/orders", {
     headers: auth,
-    data: { address_line: "ул. Тестовая, 1", slot: "10:00–12:00" },
+    data: { address_line: "ул. Тестовая, 1", slot: "14:00–16:00" },
   });
   expect(created.status()).toBe(201);
   const orderCreated: OrderCreated = await created.json();
   const secondId = orderCreated.id;
   expect(secondId).toBeTruthy();
+
+  // Slot busy: reusing the same slot conflicts → 409 with suggested_slot.
+  const busyRes = await request.post("/v1/orders", {
+    headers: auth,
+    data: { address_line: "ул. Тестовая, 1", slot: "14:00–16:00" },
+  });
+  expect(busyRes.status()).toBe(409);
+  const busyBody = (await busyRes.json()) as { code: string; suggested_slot: string };
+  expect(busyBody.code).toBe("slot_busy");
+  expect(busyBody.suggested_slot).toBeTruthy();
+
+  // Vintage filter round-trips through the catalog API.
+  const vintage = await request.get("/v1/catalog?min_vintage=2015&max_vintage=2015", { headers: auth });
+  expect(vintage.ok()).toBeTruthy();
 
   await page.goto(`/orders/${secondId}`);
   await expect(page.getByTestId("order-detail")).toContainText(secondId.slice(0, 8));

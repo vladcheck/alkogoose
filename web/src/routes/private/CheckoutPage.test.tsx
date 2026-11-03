@@ -141,6 +141,38 @@ describe("CheckoutPage", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 
+  it("slot busy shows banner and uses suggested slot", async () => {
+    const user = userEvent.setup();
+    authed();
+    let calls = 0;
+    server.use(
+      http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))),
+      http.post("/v1/me/addresses", () => HttpResponse.json(makeAddress("a-1"))),
+      http.post("/v1/orders", () => {
+        calls += 1;
+        if (calls === 1) {
+          return HttpResponse.json(
+            { code: "slot_busy", message: "slot is busy", suggested_slot: "12:00–14:00" },
+            { status: 409 },
+          );
+        }
+        return HttpResponse.json(makeOrder("o-new"));
+      }),
+    );
+    renderAt();
+    await screen.findByTestId("checkout-form");
+    await user.click(screen.getByText("Новый адрес"));
+    await user.type(screen.getByLabelText("Название"), "Дом");
+    await user.type(screen.getByLabelText("Адрес"), "ул. Ленина, 1");
+    await user.click(screen.getByText("Добавить адрес"));
+    await user.click(screen.getByText("Создать заказ"));
+    expect(await screen.findByTestId("slot-busy-banner")).toHaveTextContent("12:00–14:00");
+    await user.click(screen.getByTestId("use-suggested-slot"));
+    await user.click(screen.getByText("Создать заказ"));
+    expect(await screen.findByTestId("checkout-pay")).toBeInTheDocument();
+    expect(calls).toBe(2);
+  });
+
   it("redirects guests to login", async () => {
     localStorage.clear();
     renderAt();

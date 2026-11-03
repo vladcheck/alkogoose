@@ -75,4 +75,23 @@ describe("CatalogPage", () => {
     await user.type(screen.getByTestId("filter-q"), "ром");
     await waitFor(() => expect(screen.getByTestId("filter-q")).toHaveValue("ром"));
   });
+
+  it("винтажные фильтры попадают в запрос и сбрасываются", async () => {
+    const seen: string[] = [];
+    server.use(
+      http.get("/v1/catalog", ({ request }) => {
+        seen.push(request.url);
+        return HttpResponse.json({ items: [], page: { page: 1, page_size: 20, total: 0 } });
+      }),
+    );
+    const user = userEvent.setup();
+    renderCatalog("/?min_vintage=2020&max_vintage=2022");
+    await waitFor(() => expect(seen.length).toBeGreaterThan(0));
+    expect(seen[seen.length - 1]).toContain("min_vintage=2020");
+    expect(seen[seen.length - 1]).toContain("max_vintage=2022");
+    expect(screen.getByTestId("filter-min-vintage")).toHaveValue("2020");
+    expect(screen.getByTestId("filter-max-vintage")).toHaveValue("2022");
+    await user.click(screen.getByTestId("filter-reset"));
+    await waitFor(() => expect(screen.getByTestId("filter-min-vintage")).toHaveValue(""));
+  });
 });

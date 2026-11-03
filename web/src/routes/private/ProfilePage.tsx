@@ -6,14 +6,14 @@ import {
   confirmUpload,
   createUpload,
   deleteAddress,
+  deleteMe,
   getMe,
   patchMe,
 } from "../../api/endpoints";
 import type { Address } from "../../api/types";
-import { Banner, Button, Skeleton, TextInput } from "../../ui/components";
+import { Banner, Button, Modal, Skeleton, TextInput } from "../../ui/components";
 import { useSession } from "../../auth/session";
 import { usePrivateClient, errorMessage } from "./client";
-
 /**
  * NOTE: BFF has no GET /me/addresses — the address list starts empty and
  * grows via POST in-session. NEEDS_CONTEXT: list-addresses op.
@@ -35,6 +35,9 @@ export function ProfilePage(): ReactNode {
   const [postal, setPostal] = useState("");
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   async function load(): Promise<void> {
     try {
@@ -60,6 +63,7 @@ export function ProfilePage(): ReactNode {
     if (!fullName.trim()) return;
     setBusy(true);
     setError(null);
+    setSaved(false);
     try {
       const updated = await patchMe(client, {
         full_name: fullName.trim(),
@@ -68,6 +72,7 @@ export function ProfilePage(): ReactNode {
       setFullName(updated.full_name);
       setBirthdate(updated.birthdate ?? "");
       setAvatarUrl(updated.avatar_url);
+      setSaved(true);
       await session.refreshMe().catch(() => {});
     } catch (err) {
       setError(errorMessage(err));
@@ -141,6 +146,37 @@ export function ProfilePage(): ReactNode {
     navigate("/");
   }
 
+  async function deleteAccount(): Promise<void> {
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteMe(client);
+      // session.logout() POSTs /auth/logout but ignores errors (session is
+      // dead server-side), then clears tokens + flips to guest. The guest
+      // flip makes RequireAuth redirect /me to /login, which unmounts this
+      // page — so navigate via a detached poll that keeps working after
+      // unmount and replaces the guard redirect with / once logout lands.
+      const startedAt = Date.now();
+      const logoutDone = session.logout().then(
+        () => true,
+        () => true,
+      );
+      void logoutDone.then(() => {
+        const tick = (): void => {
+          if (Date.now() - startedAt > 2000) return;
+          navigate("/", { replace: true });
+        };
+        setTimeout(tick, 50);
+      });
+      await logoutDone;
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setDeleting(false);
+      setConfirmDelete(false);
+    }
+  }
+
   if (loading) return <Skeleton />;
   if (error && !fullName)
     return <Banner tone="error" message={error} onRetry={() => void load()} />;
@@ -151,6 +187,7 @@ export function ProfilePage(): ReactNode {
     <div>
       <h1>Профиль</h1>
       {error ? <Banner tone="error" message={error} /> : null}
+      {saved && !error ? <p role="status">Профиль сохранён</p> : null}
       {user ? (
         <dl>
           <dt>Email</dt>
@@ -278,6 +315,32 @@ export function ProfilePage(): ReactNode {
       <Button variant="secondary" onClick={() => void logout()}>
         Выйти
       </Button>
+      <div>
+        <Button
+          variant="danger"
+          data-testid="delete-account"
+          disabled={busy || deleting}
+          onClick={() => setConfirmDelete(true)}
+        >
+          Удалить аккаунт
+        </Button>
+      </div>
+      {confirmDelete ? (
+        <Modal title="Удалить аккаунт?" onClose={() => setConfirmDelete(false)}>
+          <p>Профиль, адреса и корзина будут удалены. Заказы сохранятся в истории.</p>
+          <Button
+            variant="danger"
+            data-testid="delete-account-confirm"
+            loading={deleting}
+            onClick={() => void deleteAccount()}
+          >
+            Удалить
+          </Button>
+          <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
+            Отмена
+          </Button>
+        </Modal>
+      ) : null}
     </div>
   );
 }

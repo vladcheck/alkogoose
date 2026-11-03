@@ -45,6 +45,8 @@ export interface CatalogQuery {
   max_price?: number;
   min_abv?: number;
   max_abv?: number;
+  min_vintage?: number;
+  max_vintage?: number;
   q?: string;
   page?: number;
   page_size?: number;
@@ -87,6 +89,10 @@ export async function patchMe(
   body: ProfilePatch,
 ): Promise<Profile> {
   return client.request<Profile>("PATCH", "/me", { body });
+}
+
+export async function deleteMe(client: ApiClient): Promise<void> {
+  await client.request<unknown>("DELETE", "/me");
 }
 
 export async function addAddress(
