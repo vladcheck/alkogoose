@@ -219,6 +219,12 @@ func matchFilter(p Product, f ProductFilter) bool {
 	if f.MaxAbv != 0 && p.AbvBp > f.MaxAbv {
 		return false
 	}
+	if f.MinVintage != 0 && p.VintageYear < f.MinVintage {
+		return false
+	}
+	if f.MaxVintage != 0 && p.VintageYear > f.MaxVintage {
+		return false
+	}
 	if f.Query != "" {
 		hay := strings.ToLower(p.Name + " " + p.Description + " " + strings.Join(p.Tags, " "))
 		if !strings.Contains(hay, strings.ToLower(f.Query)) {

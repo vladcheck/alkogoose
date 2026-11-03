@@ -15,6 +15,8 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 	f.MaxPrice = queryInt64(r, "max_price", 0, &f.HasMax)
 	f.MinAbv = queryInt(r, "min_abv", 0)
 	f.MaxAbv = queryInt(r, "max_abv", 0)
+	f.MinVintage = queryInt(r, "min_vintage", 0)
+	f.MaxVintage = queryInt(r, "max_vintage", 0)
 	pageN := queryInt(r, "page", 1)
 	size := queryInt(r, "page_size", 20)
 	if size > 100 {

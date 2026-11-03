@@ -175,6 +175,36 @@ func TestCatalog(t *testing.T) {
 			t.Fatalf("kind filter items=%d", len(out.Items))
 		}
 	})
+	t.Run("vintage filter", func(t *testing.T) {
+		sv := newTestServer()
+		sv.Store.SeedProduct(store.Product{SKU: "V-2015", Name: "Old Wine", Kind: "wine", Brand: "B", PriceMinor: 1000, Currency: "RUB", VintageYear: 2015, InStock: true})
+		sv.Store.SeedProduct(store.Product{SKU: "V-2020", Name: "New Wine", Kind: "wine", Brand: "B", PriceMinor: 1000, Currency: "RUB", VintageYear: 2020, InStock: true})
+		var out struct {
+			Items []struct {
+				Name string `json:"name"`
+			} `json:"items"`
+		}
+		rec := doReq(t, sv, "GET", "/v1/catalog?min_vintage=2018", "", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code=%d", rec.Code)
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		if len(out.Items) != 1 || out.Items[0].Name != "New Wine" {
+			t.Fatalf("min_vintage items=%+v", out.Items)
+		}
+		rec2 := doReq(t, sv, "GET", "/v1/catalog?min_vintage=2014&max_vintage=2016", "", nil)
+		out.Items = nil
+		_ = json.Unmarshal(rec2.Body.Bytes(), &out)
+		if len(out.Items) != 1 || out.Items[0].Name != "Old Wine" {
+			t.Fatalf("vintage range items=%+v", out.Items)
+		}
+		rec3 := doReq(t, sv, "GET", "/v1/catalog?min_vintage=2019&max_vintage=2021", "", nil)
+		out.Items = nil
+		_ = json.Unmarshal(rec3.Body.Bytes(), &out)
+		if len(out.Items) != 1 || out.Items[0].Name != "New Wine" {
+			t.Fatalf("vintage range items=%+v", out.Items)
+		}
+	})
 	t.Run("detail + 404", func(t *testing.T) {
 		list := doReq(t, s, "GET", "/v1/catalog", "", nil)
 		var out struct {

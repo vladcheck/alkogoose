@@ -66,15 +66,17 @@ type Product struct {
 
 // ProductFilter mirrors catalog query params.
 type ProductFilter struct {
-	Kind     string
-	Brand    string
-	MinPrice int64
-	MaxPrice int64
-	MinAbv   int
-	MaxAbv   int
-	Query    string
-	HasMin   bool
-	HasMax   bool
+	Kind       string
+	Brand      string
+	MinPrice   int64
+	MaxPrice   int64
+	MinAbv     int
+	MaxAbv     int
+	MinVintage int
+	MaxVintage int
+	Query      string
+	HasMin     bool
+	HasMax     bool
 }
 
 // CartLine is one cart row.
