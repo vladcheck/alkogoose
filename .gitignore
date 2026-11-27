@@ -38,3 +38,6 @@ web/dist/
 web/coverage/
 web/test-results/
 web/playwright-report/
+
+*storybook.log
+storybook-static
