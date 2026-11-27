@@ -33,9 +33,9 @@ button[data-variant="secondary"],
 button[data-variant="danger"],
 button[data-variant="ghost"] {
   font-family: var(--font-body);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   font-size: var(--step-body);
-  padding: 12px 20px;
+  padding: var(--sp-3) var(--sp-5);
   border-radius: var(--r-sharp);
   cursor: pointer;
   transition:
@@ -55,13 +55,13 @@ button[data-variant="primary"]:active:not(:disabled) {
   transform: translateY(1px);
 }
 button[data-variant="primary"]:disabled {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 
 button[data-variant="secondary"] {
   background: transparent;
-  border: 1px solid var(--border);
+  border: var(--bw-line) solid var(--border);
   color: var(--fg);
 }
 button[data-variant="secondary"]:hover:not(:disabled) {
@@ -71,13 +71,13 @@ button[data-variant="secondary"]:active:not(:disabled) {
   transform: translateY(1px);
 }
 button[data-variant="secondary"]:disabled {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 
 button[data-variant="danger"] {
   background: transparent;
-  border: 1px solid var(--error);
+  border: var(--bw-line) solid var(--error);
   color: var(--error);
 }
 button[data-variant="danger"]:hover:not(:disabled) {
@@ -87,7 +87,7 @@ button[data-variant="danger"]:active:not(:disabled) {
   transform: translateY(1px);
 }
 button[data-variant="danger"]:disabled {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 
@@ -95,7 +95,7 @@ button[data-variant="ghost"] {
   background: transparent;
   border: none;
   color: var(--muted);
-  text-underline-offset: 3px;
+  text-underline-offset: var(--underline-offset);
 }
 button[data-variant="ghost"]:hover:not(:disabled) {
   color: var(--fg);
@@ -104,23 +104,23 @@ button[data-variant="ghost"]:active:not(:disabled) {
   transform: translateY(1px);
 }
 button[data-variant="ghost"]:disabled {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 
 button[data-size="lg"] {
-  padding: 16px 28px;
+  padding: var(--sp-4) var(--sp-7);
 }
 
 button [data-testid="button-spinner"] {
   display: inline-block;
-  width: 14px;
-  height: 14px;
-  margin-right: 8px;
+  width: var(--sp-3-5);
+  height: var(--sp-3-5);
+  margin-right: var(--sp-2);
   vertical-align: -2px;
-  border: 2px solid currentColor;
+  border: var(--bw-strong) solid currentColor;
   border-top-color: transparent;
-  border-radius: 50%;
+  border-radius: var(--r-round);
   animation: ui-spin var(--dur-slow) linear infinite;
 }
 
@@ -128,7 +128,7 @@ button [data-testid="button-spinner"] {
 div > label {
   display: block;
   font-size: var(--step-tiny);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--muted);
   margin-bottom: var(--sp-1);
@@ -138,10 +138,10 @@ input,
 textarea,
 select {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--bw-line) solid var(--border);
   border-radius: var(--r-sharp);
   color: var(--fg);
-  padding: 10px 12px;
+  padding: var(--sp-2-5) var(--sp-3);
   font-family: var(--font-body);
   font-size: var(--step-body);
   width: 100%;
@@ -164,14 +164,14 @@ select optgroup {
   color: var(--fg);
 }
 select:disabled {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 
 p[role="alert"] {
   color: var(--error);
   font-size: var(--step-small);
-  margin: 4px 0 0;
+  margin: var(--sp-1) 0 0;
 }
 
 /* ---- Tables ---- */
@@ -188,15 +188,15 @@ table thead {
 table th {
   text-align: left;
   font-size: var(--step-tiny);
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--muted);
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border);
+  padding: var(--sp-2-5) var(--sp-3);
+  border-bottom: var(--bw-line) solid var(--border);
 }
 table td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border);
+  padding: var(--sp-2-5) var(--sp-3);
+  border-bottom: var(--bw-line) solid var(--border);
 }
 table tbody tr:hover {
   background: var(--surface-2);
@@ -211,15 +211,21 @@ table th[data-numeric] {
 span[data-tone] {
   display: inline-block;
   padding: var(--sp-1) var(--sp-3);
-  border: 1px solid var(--border);
+  border: var(--bw-line) solid var(--border);
   border-radius: var(--r-sharp);
   background: var(--surface);
   font-family: var(--font-display);
   font-size: var(--step-tiny);
-  font-weight: 600;
-  letter-spacing: 0.12em;
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-tag);
   text-transform: uppercase;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--sp-1-5)),
+    calc(100% - var(--sp-1-5)) 100%,
+    0 100%
+  );
 }
 span[data-tone="success"] {
   color: var(--success);
@@ -244,10 +250,16 @@ span[data-testid="price-tag"] {
   background: var(--accent);
   color: var(--accent-fg);
   font-family: var(--font-display);
-  font-weight: 700;
+  font-weight: var(--fw-bold);
   font-variant-numeric: tabular-nums;
-  padding: 6px 12px;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+  padding: var(--sp-1-5) var(--sp-3);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--sp-2)),
+    calc(100% - var(--sp-2)) 100%,
+    0 100%
+  );
 }
 
 /* ---- Skeleton ---- */
@@ -261,29 +273,37 @@ div[data-testid="skeleton-loading"] {
   );
   background-size: 200% 100%;
   border-radius: var(--r-sharp);
-  min-height: 24px;
-  animation: ui-skeleton-shimmer 1.4s var(--ease-out) infinite;
+  min-height: var(--sp-6);
+  animation: ui-skeleton-shimmer var(--dur-shimmer) var(--ease-out) infinite;
 }
 
 /* ---- Banner ---- */
 div[data-testid^="banner-"] {
-  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  border: var(--bw-line) solid var(--border);
   border-radius: var(--r-sharp);
-  padding: 12px 16px;
+  padding: var(--sp-3) var(--sp-4);
   background: color-mix(in oklch, var(--muted) 10%, transparent);
+}
+div[data-testid^="banner-"] p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--step-h3);
+  line-height: var(--lh-h3);
 }
 div[data-testid="banner-error"] {
   border-color: var(--error);
   background: color-mix(in oklch, var(--error) 10%, transparent);
 }
-div[data-testid="banner-info"] {
-  border-color: var(--border);
-}
 div[data-testid^="banner-"] button[data-testid="banner-retry"] {
+  margin-left: auto;
   font-size: var(--step-small);
-  padding: 8px 12px;
+  padding: var(--sp-2) var(--sp-3);
   background: transparent;
-  border: 1px solid var(--border);
+  border: var(--bw-line) solid var(--border);
   border-radius: var(--r-sharp);
   color: var(--fg);
   cursor: pointer;
@@ -294,7 +314,7 @@ ul[data-testid="toast-list"] {
   position: fixed;
   right: var(--sp-4);
   bottom: var(--sp-4);
-  z-index: 60;
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
@@ -304,30 +324,30 @@ ul[data-testid="toast-list"] {
 }
 li[data-testid="toast-item"] {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--bw-line) solid var(--border);
   border-radius: var(--r-card);
   color: var(--fg);
-  padding: 12px 16px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  padding: var(--sp-3) var(--sp-4);
+  box-shadow: var(--shadow-toast);
 }
 
 /* ---- Modal ---- */
 div[data-testid="modal-overlay"] {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--scrim);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 50;
+  z-index: var(--z-modal);
 }
 div[data-testid="modal-overlay"] > div[role="dialog"] {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--bw-line) solid var(--border);
   border-radius: var(--r-card);
-  padding: 24px;
-  max-width: 480px;
-  width: calc(100% - 48px);
+  padding: var(--sp-6);
+  max-width: var(--w-modal);
+  width: calc(100% - var(--sp-12));
   animation: ui-modal-in var(--dur-normal) var(--ease-out);
 }
 
@@ -336,7 +356,7 @@ div[data-testid="empty"],
 div[data-testid="catalog-empty"] {
   text-align: center;
   color: var(--muted);
-  padding: 48px 24px;
+  padding: var(--sp-12) var(--sp-6);
 }
 div[data-testid="empty"] button,
 div[data-testid="catalog-empty"] button {
@@ -344,9 +364,9 @@ div[data-testid="catalog-empty"] button {
   color: var(--accent-fg);
   border: none;
   border-radius: var(--r-sharp);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   font-size: var(--step-small);
-  padding: 10px 16px;
+  padding: var(--sp-2-5) var(--sp-4);
   cursor: pointer;
 }
 
@@ -354,7 +374,7 @@ div[data-testid="catalog-empty"] button {
 nav[data-testid="pagination"] {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-2);
 }
 nav[data-testid="pagination"] span[data-testid="pagination-info"] {
   color: var(--muted);
@@ -362,15 +382,15 @@ nav[data-testid="pagination"] span[data-testid="pagination-info"] {
 }
 nav[data-testid="pagination"] button {
   background: transparent;
-  border: 1px solid var(--border);
+  border: var(--bw-line) solid var(--border);
   border-radius: var(--r-sharp);
   color: var(--fg);
   font-size: var(--step-small);
-  padding: 8px 12px;
+  padding: var(--sp-2) var(--sp-3);
   cursor: pointer;
 }
 nav[data-testid="pagination"] button:disabled {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 
@@ -378,9 +398,9 @@ nav[data-testid="pagination"] button:disabled {
 div[data-testid="card"],
 div[data-testid="product-card"] {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: var(--bw-line) solid var(--border);
   border-radius: var(--r-card);
-  padding: 16px 24px;
+  padding: var(--sp-4) var(--sp-6);
 }
 div[data-testid="product-card"] img {
   aspect-ratio: 4 / 5;
@@ -398,8 +418,8 @@ img[data-testid="product-photo"] {
 
 div[data-testid="product-card"] h3 {
   font-size: var(--step-h3);
-  line-height: 1.35;
-  margin: 12px 0 4px;
+  line-height: var(--lh-h3);
+  margin: var(--sp-3) 0 var(--sp-1);
 }
 
 /* ---- Product photo fallback: drink monogram on wine band ---- */
@@ -418,30 +438,30 @@ div[data-testid="product-photo-fallback"] {
 }
 span[data-testid="product-photo-monogram"] {
   font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 34cqi;
-  line-height: 1;
+  font-weight: var(--fw-semibold);
+  font-size: var(--step-monogram);
+  line-height: var(--lh-solid);
 }
 
 /* ---- Header / nav (site layout) ---- */
 div[data-testid="site-layout"] > header {
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: var(--z-header);
   background: var(--bg);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--bw-line) solid var(--border);
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 12px 24px;
+  gap: var(--sp-6);
+  padding: var(--sp-3) var(--sp-6);
 }
 div[data-testid="site-layout"] nav a {
   color: var(--muted);
   text-decoration: none;
-  min-height: 44px;
+  min-height: var(--hit-min);
   display: inline-flex;
   align-items: center;
-  padding: 0 8px;
+  padding: 0 var(--sp-2);
   transition: color var(--dur-fast) var(--ease-out);
 }
 div[data-testid="site-layout"] nav a:hover {
@@ -461,20 +481,20 @@ h1 {
   font-family: var(--font-display);
   font-style: normal;
   font-size: var(--step-h1);
-  line-height: 1.15;
-  letter-spacing: -0.01em;
+  line-height: var(--lh-h1);
+  letter-spacing: var(--tracking-tight);
 }
 h2 {
   font-family: var(--font-display);
   font-style: normal;
   font-size: var(--step-h2);
-  line-height: 1.25;
+  line-height: var(--lh-h2);
 }
 h3 {
   font-family: var(--font-display);
   font-style: normal;
   font-size: var(--step-h3);
-  line-height: 1.35;
+  line-height: var(--lh-h3);
 }
 
 /* ---- Not found ---- */
@@ -484,12 +504,12 @@ section[data-testid="not-found"] {
   align-items: center;
   justify-content: center;
   gap: var(--sp-4);
-  min-height: 70vh;
+  min-height: var(--h-hero);
   padding: var(--sp-8) var(--sp-4);
   text-align: center;
 }
 section[data-testid="not-found"] svg[data-testid="not-found-icon"] {
-  width: clamp(48px, 18vw, 80px);
+  width: var(--size-hero-icon);
   height: auto;
   color: var(--muted);
 }
@@ -512,7 +532,7 @@ div[data-testid="catalog-grid"] {
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--sp-4);
-  max-width: 1200px;
+  max-width: var(--w-catalog);
   margin: 0 auto;
 }
 @media (min-width: 640px) {
@@ -543,7 +563,7 @@ div[data-testid="product-card-actions"] {
   justify-content: space-between;
   align-items: center;
   gap: var(--sp-2);
-  margin-top: 8px;
+  margin-top: var(--sp-2);
 }
 div[data-testid="product-card-actions"] > div {
   display: flex;
@@ -554,14 +574,14 @@ div[data-testid="product-card-actions"] button[data-testid^="add-to-cart-"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px;
+  padding: var(--sp-1);
   border: none;
   background: transparent;
   color: inherit;
   cursor: pointer;
 }
 div[data-testid="product-card-actions"] button[data-testid^="add-to-cart-"]:disabled {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
   cursor: not-allowed;
 }
 

@@ -9,16 +9,46 @@
   --step-body: 16px;
   --step-small: 14px;
   --step-tiny: 12px;
+  --step-monogram: 34cqi;
   --sp-1: 4px;
+  --sp-1-5: 6px;
   --sp-2: 8px;
+  --sp-2-5: 10px;
   --sp-3: 12px;
+  --sp-3-5: 14px;
   --sp-4: 16px;
+  --sp-5: 20px;
   --sp-6: 24px;
+  --sp-7: 28px;
   --sp-8: 32px;
   --sp-12: 48px;
   --sp-16: 64px;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --tracking-tight: -0.01em;
+  --tracking-label: 0.06em;
+  --tracking-tag: 0.12em;
+  --lh-solid: 1;
+  --lh-h1: 1.15;
+  --lh-h2: 1.25;
+  --lh-h3: 1.35;
   --r-sharp: 2px;
   --r-card: 10px;
+  --r-round: 50%;
+  --bw-line: 1px;
+  --bw-strong: 2px;
+  --underline-offset: 3px;
+  --hit-min: 44px;
+  --w-modal: 480px;
+  --w-catalog: 1200px;
+  --h-hero: 70vh;
+  --size-hero-icon: clamp(var(--sp-12), 18vw, 80px);
+  --opacity-disabled: 0.4;
+  --z-header: 10;
+  --z-modal: 50;
+  --z-toast: 60;
+  --scrim: oklch(0 0 0 / 60%);
+  --shadow-toast: 0 var(--sp-2) var(--sp-6) color-mix(in oklch, oklch(0 0 0) 40%, transparent);
   --bg: oklch(0.17 0.02 160);
   --surface: oklch(0.22 0.025 160);
   --surface-2: oklch(0.26 0.03 160);
@@ -35,6 +65,7 @@
   --dur-fast: 120ms;
   --dur-normal: 200ms;
   --dur-slow: 250ms;
+  --dur-shimmer: 1400ms;
   color-scheme: dark;
 }
 
@@ -53,7 +84,7 @@ body {
   line-height: 1.6;
 }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
+::focus-visible {
+  outline: var(--bw-strong) solid var(--accent);
   outline-offset: 2px;
 }

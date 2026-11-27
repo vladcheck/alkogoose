@@ -74,7 +74,8 @@ describe("ui components", () => {
       />,
     );
     expect(screen.getByText("Виски")).toBeInTheDocument();
-    expect(document.querySelector("thead")).toHaveStyle({ position: "sticky" });
+    expect(document.querySelector("thead")).not.toHaveAttribute("style");
+    expect(screen.getByText("Цена")).toHaveAttribute("data-numeric", "true");
   });
 
   it("Badge, Card, Skeleton, Empty render", () => {

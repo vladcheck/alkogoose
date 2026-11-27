@@ -176,14 +176,7 @@ export function PriceTag({
 }: { money: Money } & HTMLAttributes<HTMLSpanElement> & TestId): ReactNode {
   const { ["data-testid"]: testId, ...spanRest } = rest;
   return (
-    <span
-      data-testid={testId ?? "price-tag"}
-      style={{
-        fontFamily: "var(--font-display)",
-        clipPath: "polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%)",
-      }}
-      {...spanRest}
-    >
+    <span data-testid={testId ?? "price-tag"} {...spanRest}>
       {formatMoney(money)}
     </span>
   );
@@ -211,16 +204,10 @@ export function Table<T extends { id: string }>({
   return (
     <table data-testid={testId ?? "table"} {...tableRest}>
       {caption ? <caption>{caption}</caption> : null}
-      <thead style={{ position: "sticky", top: 0 }}>
+      <thead>
         <tr>
           {columns.map((c) => (
-            <th
-              key={c.key}
-              data-numeric={c.numeric || undefined}
-              style={
-                c.numeric ? { textAlign: "right", fontVariantNumeric: "tabular-nums" } : undefined
-              }
-            >
+            <th key={c.key} data-numeric={c.numeric || undefined}>
               {c.header}
             </th>
           ))}
@@ -230,13 +217,7 @@ export function Table<T extends { id: string }>({
         {rows.map((row) => (
           <tr key={row.id}>
             {columns.map((c) => (
-              <td
-                key={c.key}
-                data-numeric={c.numeric || undefined}
-                style={
-                  c.numeric ? { textAlign: "right", fontVariantNumeric: "tabular-nums" } : undefined
-                }
-              >
+              <td key={c.key} data-numeric={c.numeric || undefined}>
                 {c.render(row)}
               </td>
             ))}
