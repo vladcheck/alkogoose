@@ -47,6 +47,15 @@ export function makeProfile(id = "u-buyer"): Profile {
   };
 }
 
+const PRODUCT_PHOTOS = ["/img/wine.jpg", "/img/beer.jpg", "/img/whiskey.jpg"];
+
+/** Deterministic local photo served by vite public dir and backend dist. */
+export function productPhoto(id: string): string {
+  let hash = 0;
+  for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return PRODUCT_PHOTOS[hash % PRODUCT_PHOTOS.length];
+}
+
 export function makeProductCard(id = "p-1"): ProductCard {
   return {
     id,
@@ -54,7 +63,7 @@ export function makeProductCard(id = "p-1"): ProductCard {
     kind: "whiskey",
     brand: "Гусь",
     price: { amount_minor: 299900, currency: "RUB" },
-    photo_url: "https://cdn.example/p.png",
+    photo_url: productPhoto(id),
   };
 }
 
@@ -130,7 +139,7 @@ export function makeProductDetail(id = "p-1"): ProductDetail {
     vintage_year: 2015,
     price: { amount_minor: 299900, currency: "RUB" },
     tags: ["smoke"],
-    photo_urls: ["https://cdn.example/p.png"],
+    photo_urls: [productPhoto(id)],
     in_stock: true,
   };
 }
@@ -148,7 +157,7 @@ export function makeProduct(id = "p-1"): Product {
     vintage_year: 2015,
     price: { amount_minor: 299900, currency: "RUB" },
     tags: ["smoke"],
-    photo_urls: ["https://cdn.example/p.png"],
+    photo_urls: [productPhoto(id)],
     in_stock: true,
     created_at: "2026-01-01T00:00:00Z",
   };

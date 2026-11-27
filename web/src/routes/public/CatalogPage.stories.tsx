@@ -29,31 +29,27 @@ export const CssCheck: Story = {
 };
 
 export const Empty: Story = {
-  parameters: {
-    msw: {
-      handlers: [
-        http.get("/v1/catalog", () => HttpResponse.json({ items: [], page: makePage(1, 20, 0) })),
-      ],
-    },
+  beforeEach({ msw }) {
+    msw.use(
+      http.get("/v1/catalog", () => HttpResponse.json({ items: [], page: makePage(1, 20, 0) })),
+    );
   },
 };
 
 export const ThreeItems: Story = {
-  parameters: {
-    msw: {
-      handlers: [
-        http.get("/v1/catalog", () =>
-          HttpResponse.json({
-            items: [
-              { ...makeProductCard("p-1"), name: "Виски Выдержанный" },
-              { ...makeProductCard("p-2"), name: "Вино Красное" },
-              { ...makeProductCard("p-3"), name: "Ром Тёмный" },
-            ],
-            page: makePage(1, 20, 3),
-          }),
-        ),
-      ],
-    },
+  beforeEach({ msw }) {
+    msw.use(
+      http.get("/v1/catalog", () =>
+        HttpResponse.json({
+          items: [
+            { ...makeProductCard("p-1"), name: "Виски Выдержанный" },
+            { ...makeProductCard("p-2"), name: "Вино Красное" },
+            { ...makeProductCard("p-3"), name: "Ром Тёмный" },
+          ],
+          page: makePage(1, 20, 3),
+        }),
+      ),
+    );
   },
   play: async ({ canvas }) => {
     const cards = await canvas.findAllByTestId("product-card");

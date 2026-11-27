@@ -16,7 +16,7 @@ const preview: Preview = {
       </MemoryRouter>
     ),
   ],
-  loaders: [mswLoader],
+  loaders: [mswLoader()],
   parameters: {
     controls: {
       matchers: {
