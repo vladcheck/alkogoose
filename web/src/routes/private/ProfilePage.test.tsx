@@ -23,9 +23,7 @@ function authed(): void {
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
   server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-  __setClient(
-    createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }),
-  );
+  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
 }
 
 function renderProfile(path = "/me"): void {
@@ -78,9 +76,7 @@ describe("ProfilePage", () => {
     authed();
     renderProfile();
     server.use(
-      http.patch("/v1/me", () =>
-        HttpResponse.json({ ...makeProfile(), full_name: "Новое Имя" }),
-      ),
+      http.patch("/v1/me", () => HttpResponse.json({ ...makeProfile(), full_name: "Новое Имя" })),
     );
     await user.clear(await screen.findByLabelText("Полное имя"));
     await user.type(screen.getByLabelText("Полное имя"), "Новое Имя");
@@ -95,7 +91,8 @@ describe("ProfilePage", () => {
     server.use(
       http.post("/v1/uploads", () => HttpResponse.json(makeUpload(), { status: 201 })),
       http.post("/v1/uploads/:id/confirm", ({ params }) =>
-        HttpResponse.json(makeMediaConfirm(String(params["id"])))),
+        HttpResponse.json(makeMediaConfirm(String(params["id"]))),
+      ),
       http.patch("/v1/me", () =>
         HttpResponse.json({ ...makeProfile(), avatar_url: "https://cdn.example/m.png" }),
       ),

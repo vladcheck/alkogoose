@@ -198,10 +198,7 @@ export function ProfilePage(): ReactNode {
           <dd>{user.created_at}</dd>
         </dl>
       ) : null}
-      <form
-        data-testid="profile-form"
-        onSubmit={(e) => void saveProfile(e)}
-      >
+      <form data-testid="profile-form" onSubmit={(e) => void saveProfile(e)}>
         <TextInput
           label="Полное имя"
           value={fullName}
@@ -251,11 +248,7 @@ export function ProfilePage(): ReactNode {
               </span>
               {confirmDeleteId === a.id ? (
                 <>
-                  <Button
-                    variant="danger"
-                    loading={busy}
-                    onClick={() => void removeAddress(a.id)}
-                  >
+                  <Button variant="danger" loading={busy} onClick={() => void removeAddress(a.id)}>
                     Подтвердить удаление
                   </Button>
                   <Button variant="ghost" onClick={() => setConfirmDeleteId(null)}>
@@ -263,11 +256,7 @@ export function ProfilePage(): ReactNode {
                   </Button>
                 </>
               ) : (
-                <Button
-                  variant="danger"
-                  disabled={busy}
-                  onClick={() => setConfirmDeleteId(a.id)}
-                >
+                <Button variant="danger" disabled={busy} onClick={() => setConfirmDeleteId(a.id)}>
                   Удалить
                 </Button>
               )}
@@ -293,19 +282,11 @@ export function ProfilePage(): ReactNode {
           </label>
           <label>
             Город
-            <input
-              aria-label="Город"
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-            />
+            <input aria-label="Город" value={city} onChange={(e) => setCity(e.target.value)} />
           </label>
           <label>
             Индекс
-            <input
-              aria-label="Индекс"
-              value={postal}
-              onChange={(e) => setPostal(e.target.value)}
-            />
+            <input aria-label="Индекс" value={postal} onChange={(e) => setPostal(e.target.value)} />
           </label>
           <Button type="submit" loading={busy}>
             Добавить адрес

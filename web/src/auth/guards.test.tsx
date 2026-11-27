@@ -11,11 +11,7 @@ import { makeAdminUser, makeBuyer, makeMe } from "../test/factories";
 
 function renderWithSession(status: "guest" | "user" | "admin", path = "/secret") {
   const me =
-    status === "admin"
-      ? makeMe(makeAdminUser())
-      : status === "user"
-        ? makeMe(makeBuyer())
-        : null;
+    status === "admin" ? makeMe(makeAdminUser()) : status === "user" ? makeMe(makeBuyer()) : null;
   if (me) {
     localStorage.setItem(
       "alkogoose.session.v1",

@@ -6,14 +6,7 @@ import { listOccasions, recommend, sendFeedback } from "../../api/endpoints";
 import type { Occasion, Recommendation } from "../../api/types";
 import { __getClient, useSession } from "../../auth/session";
 import { loadTokens } from "../../auth/storage";
-import {
-  Banner,
-  Button,
-  Card,
-  PriceTag,
-  Skeleton,
-  Textarea,
-} from "../../ui/components";
+import { Banner, Button, Card, PriceTag, Skeleton, Textarea } from "../../ui/components";
 
 const BUDGET_OPTIONS = [
   { value: "", label: "Без лимита" },
@@ -191,7 +184,8 @@ export function VibePage(): ReactNode {
           onChange={(e) => setVibeText(e.target.value)}
         />
         <p data-testid="vibe-lang-hint" style={{ fontSize: "small", color: "var(--muted)" }}>
-          Подбор понимает русские и английские слова — например: «вечер с друзьями» или «dry red wine».
+          Подбор понимает русские и английские слова — например: «вечер с друзьями» или «dry red
+          wine».
         </p>
         {formError ? (
           <p data-testid="vibe-error" role="alert">
@@ -261,8 +255,7 @@ export function VibePage(): ReactNode {
         <section data-testid="vibe-results">
           {results.length === 0 ? (
             <p data-testid="vibe-empty-hint">
-              Ничего не подошло — попробуйте описать настроение подробнее или
-              поднять лимит цены
+              Ничего не подошло — попробуйте описать настроение подробнее или поднять лимит цены
             </p>
           ) : (
             results.map((r) => <VibeCard key={r.card.id} rec={r} />)

@@ -66,7 +66,10 @@ describe("endpoints", () => {
     await deleteAddress(c, "a-1");
     expect((await getUserPublic(c, "u-1")).id).toBe("u-1");
 
-    expect((await createUpload(c, { filename: "a.png", content_type: "image/png", size_bytes: 10 })).upload_id).toBeTruthy();
+    expect(
+      (await createUpload(c, { filename: "a.png", content_type: "image/png", size_bytes: 10 }))
+        .upload_id,
+    ).toBeTruthy();
     await deleteUpload(c, "up-1");
     expect((await confirmUpload(c, "up-1")).media_id).toBeTruthy();
 
@@ -94,10 +97,16 @@ describe("endpoints", () => {
     expect((await adminListUsers(c, 1)).users.length).toBeGreaterThan(0);
     expect((await adminGetUser(c, "u-admin")).user.id).toBeTruthy();
     expect((await adminAssignRole(c, "u-1", { role: "buyer" })).id).toBeTruthy();
-    expect((await adminCreateProduct(c, {
-      sku: "S", name: "N", kind: "whiskey",
-      price: { amount_minor: 100, currency: "RUB" },
-    })).id).toBeTruthy();
+    expect(
+      (
+        await adminCreateProduct(c, {
+          sku: "S",
+          name: "N",
+          kind: "whiskey",
+          price: { amount_minor: 100, currency: "RUB" },
+        })
+      ).id,
+    ).toBeTruthy();
     expect((await adminListProducts(c, {})).products.length).toBeGreaterThan(0);
     expect((await adminGetProduct(c, "p-1")).id).toBe("p-1");
     expect((await adminPatchProduct(c, "p-1", { name: "N2" })).name).toBe("N2");

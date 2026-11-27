@@ -93,9 +93,7 @@ export function CatalogPage(): ReactNode {
       })
       .catch((err: unknown) => {
         if (!alive) return;
-        setError(
-          err instanceof ApiError ? err.message : "Не удалось загрузить каталог",
-        );
+        setError(err instanceof ApiError ? err.message : "Не удалось загрузить каталог");
       });
     return () => {
       alive = false;
@@ -218,21 +216,13 @@ export function CatalogPage(): ReactNode {
               onChange={(e) => setFilter({ q: e.target.value })}
             />
           </div>
-          <Button
-            variant="secondary"
-            data-testid="filter-reset"
-            onClick={resetFilters}
-          >
+          <Button variant="secondary" data-testid="filter-reset" onClick={resetFilters}>
             Сбросить
           </Button>
         </aside>
         <section style={{ flex: 1 }}>
           {error ? (
-            <Banner
-              tone="error"
-              message={error}
-              onRetry={() => setAttempt((n) => n + 1)}
-            />
+            <Banner tone="error" message={error} onRetry={() => setAttempt((n) => n + 1)} />
           ) : items === null ? (
             <div>
               {Array.from({ length: 6 }).map((_, i) => (

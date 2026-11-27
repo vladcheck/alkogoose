@@ -36,9 +36,7 @@ describe("ProductPage", () => {
   it("показывает карточку товара", async () => {
     renderProduct();
     await waitFor(() => expect(screen.getByTestId("product-detail")).toBeInTheDocument());
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
-      "Виски Выдержанный",
-    );
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Виски Выдержанный");
     expect(screen.getByTestId("add-to-cart")).toBeInTheDocument();
   });
 
@@ -49,9 +47,7 @@ describe("ProductPage", () => {
       ),
     );
     renderProduct("p-nope");
-    await waitFor(() =>
-      expect(screen.getByText("Страница не найдена")).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText("Страница не найдена")).toBeInTheDocument());
   });
 
   it("ошибка показывает баннер с повтором", async () => {
@@ -65,9 +61,7 @@ describe("ProductPage", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("упало"));
     server.resetHandlers();
     await user.click(screen.getByTestId("banner-retry"));
-    await waitFor(() =>
-      expect(screen.getByTestId("product-detail")).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByTestId("product-detail")).toBeInTheDocument());
   });
 
   it("нет в наличии — кнопка заблокирована", async () => {
@@ -82,9 +76,7 @@ describe("ProductPage", () => {
   });
 
   it("гость редиректится на логин при добавлении", async () => {
-    __setClient(
-      createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }),
-    );
+    __setClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
     const user = userEvent.setup();
     renderProduct();
     await waitFor(() => expect(screen.getByTestId("product-detail")).toBeInTheDocument());

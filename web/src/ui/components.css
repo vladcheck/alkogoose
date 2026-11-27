@@ -2,17 +2,30 @@
    Tokens come from tokens.css. Transitions: transform/opacity only, ≤250ms. */
 
 @keyframes ui-spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes ui-skeleton-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
 }
 
 @keyframes ui-modal-in {
-  from { opacity: 0; transform: scale(0.97); }
-  to { opacity: 1; transform: scale(1); }
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 /* ---- Buttons ---- */
@@ -26,7 +39,9 @@ button[data-variant="ghost"] {
   padding: 12px 20px;
   border-radius: var(--r-sharp);
   cursor: pointer;
-  transition: opacity var(--dur-normal) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+  transition:
+    opacity var(--dur-normal) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
 }
 
 button[data-variant="primary"] {
@@ -34,27 +49,48 @@ button[data-variant="primary"] {
   color: var(--accent-fg);
   border: none;
 }
-button[data-variant="primary"]:hover:not(:disabled) { filter: brightness(1.08); }
-button[data-variant="primary"]:active:not(:disabled) { transform: translateY(1px); }
-button[data-variant="primary"]:disabled { opacity: 0.4; cursor: not-allowed; }
+button[data-variant="primary"]:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+button[data-variant="primary"]:active:not(:disabled) {
+  transform: translateY(1px);
+}
+button[data-variant="primary"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 
 button[data-variant="secondary"] {
   background: transparent;
   border: 1px solid var(--border);
   color: var(--fg);
 }
-button[data-variant="secondary"]:hover:not(:disabled) { border-color: var(--accent); }
-button[data-variant="secondary"]:active:not(:disabled) { transform: translateY(1px); }
-button[data-variant="secondary"]:disabled { opacity: 0.4; cursor: not-allowed; }
+button[data-variant="secondary"]:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+button[data-variant="secondary"]:active:not(:disabled) {
+  transform: translateY(1px);
+}
+button[data-variant="secondary"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 
 button[data-variant="danger"] {
   background: transparent;
   border: 1px solid var(--error);
   color: var(--error);
 }
-button[data-variant="danger"]:hover:not(:disabled) { background: color-mix(in oklch, var(--error) 15%, transparent); }
-button[data-variant="danger"]:active:not(:disabled) { transform: translateY(1px); }
-button[data-variant="danger"]:disabled { opacity: 0.4; cursor: not-allowed; }
+button[data-variant="danger"]:hover:not(:disabled) {
+  background: color-mix(in oklch, var(--error) 15%, transparent);
+}
+button[data-variant="danger"]:active:not(:disabled) {
+  transform: translateY(1px);
+}
+button[data-variant="danger"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 
 button[data-variant="ghost"] {
   background: transparent;
@@ -62,9 +98,16 @@ button[data-variant="ghost"] {
   color: var(--muted);
   text-underline-offset: 3px;
 }
-button[data-variant="ghost"]:hover:not(:disabled) { color: var(--fg); }
-button[data-variant="ghost"]:active:not(:disabled) { transform: translateY(1px); }
-button[data-variant="ghost"]:disabled { opacity: 0.4; cursor: not-allowed; }
+button[data-variant="ghost"]:hover:not(:disabled) {
+  color: var(--fg);
+}
+button[data-variant="ghost"]:active:not(:disabled) {
+  transform: translateY(1px);
+}
+button[data-variant="ghost"]:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 
 button[data-size="lg"] {
   padding: 16px 28px;
@@ -92,7 +135,9 @@ div > label {
   margin-bottom: 4px;
 }
 
-input, textarea, select {
+input,
+textarea,
+select {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-sharp);
@@ -102,11 +147,15 @@ input, textarea, select {
   font-size: var(--step-body);
   width: 100%;
 }
-input:focus, textarea:focus, select:focus {
+input:focus,
+textarea:focus,
+select:focus {
   border-color: var(--accent);
   outline: none;
 }
-input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="true"] {
+input[aria-invalid="true"],
+textarea[aria-invalid="true"],
+select[aria-invalid="true"] {
   border-color: var(--error);
 }
 p[role="alert"] {
@@ -139,8 +188,11 @@ table td {
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
 }
-table tbody tr:hover { background: var(--surface-2); }
-table td[data-numeric], table th[data-numeric] {
+table tbody tr:hover {
+  background: var(--surface-2);
+}
+table td[data-numeric],
+table th[data-numeric] {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -189,7 +241,8 @@ span[data-testid="price-tag"] {
 }
 
 /* ---- Skeleton ---- */
-div[data-testid="skeleton"], div[data-testid="skeleton-loading"] {
+div[data-testid="skeleton"],
+div[data-testid="skeleton-loading"] {
   background: var(--surface-2);
   border-radius: var(--r-sharp);
   min-height: 24px;
@@ -241,12 +294,14 @@ div[data-testid="modal-overlay"] > div[role="dialog"] {
 }
 
 /* ---- Empty ---- */
-div[data-testid="empty"], div[data-testid="catalog-empty"] {
+div[data-testid="empty"],
+div[data-testid="catalog-empty"] {
   text-align: center;
   color: var(--muted);
   padding: 48px 24px;
 }
-div[data-testid="empty"] button, div[data-testid="catalog-empty"] button {
+div[data-testid="empty"] button,
+div[data-testid="catalog-empty"] button {
   background: var(--accent);
   color: var(--accent-fg);
   border: none;
@@ -276,10 +331,14 @@ nav[data-testid="pagination"] button {
   padding: 8px 12px;
   cursor: pointer;
 }
-nav[data-testid="pagination"] button:disabled { opacity: 0.4; cursor: not-allowed; }
+nav[data-testid="pagination"] button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 
 /* ---- Card ---- */
-div[data-testid="card"], div[data-testid="product-card"] {
+div[data-testid="card"],
+div[data-testid="product-card"] {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-card);
@@ -333,19 +392,38 @@ div[data-testid="site-layout"] nav a {
   padding: 0 8px;
   transition: color var(--dur-fast) var(--ease-out);
 }
-div[data-testid="site-layout"] nav a:hover { color: var(--fg); }
+div[data-testid="site-layout"] nav a:hover {
+  color: var(--fg);
+}
 
 /* ---- Links ---- */
-a { color: var(--accent); }
-a:hover { text-decoration: underline; }
+a {
+  color: var(--accent);
+}
+a:hover {
+  text-decoration: underline;
+}
 
 /* ---- Typography scale ---- */
-h1 { font-family: var(--font-display); font-size: var(--step-h1); line-height: 1.15; letter-spacing: -0.01em; }
-h2 { font-size: var(--step-h2); line-height: 1.25; }
-h3 { font-size: var(--step-h3); line-height: 1.35; }
+h1 {
+  font-family: var(--font-display);
+  font-size: var(--step-h1);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+h2 {
+  font-size: var(--step-h2);
+  line-height: 1.25;
+}
+h3 {
+  font-size: var(--step-h3);
+  line-height: 1.35;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0ms !important;
     transition-duration: 0ms !important;
   }

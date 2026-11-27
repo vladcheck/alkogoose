@@ -119,20 +119,39 @@
   --font-display: "Fraunces", Georgia, serif;
   --font-body: "Source Sans 3", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-  --step-display: 48px; --step-h1: 34px; --step-h2: 26px; --step-h3: 20px;
-  --step-body: 16px; --step-small: 14px; --step-tiny: 12px;
-  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px;
-  --sp-8: 32px; --sp-12: 48px; --sp-16: 64px;
-  --r-sharp: 2px; --r-card: 10px;
-  --bg: oklch(0.17 0.02 160); --surface: oklch(0.22 0.025 160);
-  --surface-2: oklch(0.26 0.03 160); --wine: oklch(0.24 0.05 20);
-  --fg: oklch(0.93 0.01 100); --muted: oklch(0.68 0.02 100);
+  --step-display: 48px;
+  --step-h1: 34px;
+  --step-h2: 26px;
+  --step-h3: 20px;
+  --step-body: 16px;
+  --step-small: 14px;
+  --step-tiny: 12px;
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-12: 48px;
+  --sp-16: 64px;
+  --r-sharp: 2px;
+  --r-card: 10px;
+  --bg: oklch(0.17 0.02 160);
+  --surface: oklch(0.22 0.025 160);
+  --surface-2: oklch(0.26 0.03 160);
+  --wine: oklch(0.24 0.05 20);
+  --fg: oklch(0.93 0.01 100);
+  --muted: oklch(0.68 0.02 100);
   --border: oklch(0.32 0.02 160);
-  --accent: oklch(0.75 0.15 75); --accent-fg: oklch(0.22 0.03 75);
-  --success: oklch(0.65 0.12 150); --warning: oklch(0.72 0.13 80);
+  --accent: oklch(0.75 0.15 75);
+  --accent-fg: oklch(0.22 0.03 75);
+  --success: oklch(0.65 0.12 150);
+  --warning: oklch(0.72 0.13 80);
   --error: oklch(0.62 0.16 25);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --dur-fast: 120ms; --dur-normal: 200ms; --dur-slow: 250ms;
+  --dur-fast: 120ms;
+  --dur-normal: 200ms;
+  --dur-slow: 250ms;
 }
 ```
 
@@ -150,6 +169,8 @@
 ## Changelog
 
 - 2026-11-03: initial system (Cellar Shelf), dark-only, amber accent
+
 ```
 
 - Adapter: plain CSS | Aesthetic: Cellar Shelf (bespoke dark cellar)
+```

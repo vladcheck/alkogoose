@@ -28,9 +28,7 @@ function renderLogin(route = "/login"): void {
 
 describe("LoginPage", () => {
   beforeEach(() => {
-    __setClient(
-      createClient({ baseUrl: "/v1", getAccess: () => "t", getRefresh: () => "r" }),
-    );
+    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "t", getRefresh: () => "r" }));
   });
 
   it("успешный вход ведёт на главную", async () => {
@@ -57,7 +55,9 @@ describe("LoginPage", () => {
     await user.type(screen.getByLabelText("Email"), "bad@example.com");
     await user.type(screen.getByLabelText("Пароль"), "wrong");
     await user.click(screen.getByRole("button", { name: "Войти" }));
-    await waitFor(() => expect(screen.getByTestId("login-error")).toHaveTextContent("bad credentials"));
+    await waitFor(() =>
+      expect(screen.getByTestId("login-error")).toHaveTextContent("bad credentials"),
+    );
     expect(screen.queryByTestId("home")).not.toBeInTheDocument();
   });
 

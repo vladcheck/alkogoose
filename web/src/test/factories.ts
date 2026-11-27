@@ -63,10 +63,7 @@ export function makeCartItem(productId = "p-1", qty = 1): CartItem {
 }
 
 export function makeCart(items: CartItem[] = [makeCartItem()]): Cart {
-  const total = items.reduce(
-    (sum, i) => sum + (i.card?.price.amount_minor ?? 0) * i.qty,
-    0,
-  );
+  const total = items.reduce((sum, i) => sum + (i.card?.price.amount_minor ?? 0) * i.qty, 0);
   return { items, total: { amount_minor: total, currency: "RUB" } };
 }
 
@@ -88,10 +85,7 @@ export function makeTokens(user: User = makeBuyer()): {
   };
 }
 
-export function makeAddress(
-  id = "a-1",
-  overrides: Partial<Address> = {},
-): Address {
+export function makeAddress(id = "a-1", overrides: Partial<Address> = {}): Address {
   return {
     id,
     label: "Дом",

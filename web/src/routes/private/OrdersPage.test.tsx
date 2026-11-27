@@ -7,12 +7,7 @@ import { createClient } from "../../api/client";
 import { RequireAuth } from "../../auth/guards";
 import { __setClient, SessionProvider } from "../../auth/session";
 import { server } from "../../test/handlers";
-import {
-  makeBuyer,
-  makeMe,
-  makeOrder,
-  makeOrderWithPayment,
-} from "../../test/factories";
+import { makeBuyer, makeMe, makeOrder, makeOrderWithPayment } from "../../test/factories";
 import { OrdersPage } from "./OrdersPage";
 
 function setup(): void {
@@ -21,9 +16,7 @@ function setup(): void {
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
   server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-  __setClient(
-    createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }),
-  );
+  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
   render(
     <MemoryRouter initialEntries={["/orders"]}>
       <SessionProvider>
@@ -57,9 +50,7 @@ describe("OrdersPage", () => {
       JSON.stringify({ access_token: "a", refresh_token: "r" }),
     );
     server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-    __setClient(
-      createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }),
-    );
+    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
     server.use(
       http.get("/v1/orders", () =>
         HttpResponse.json({ orders: [], page: { page: 1, page_size: 20, total: 0 } }),
@@ -91,9 +82,7 @@ describe("OrdersPage", () => {
       JSON.stringify({ access_token: "a", refresh_token: "r" }),
     );
     server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-    __setClient(
-      createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }),
-    );
+    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
     server.use(
       http.get("/v1/orders", () =>
         HttpResponse.json({ code: "internal", message: "сбой" }, { status: 500 }),
@@ -125,9 +114,7 @@ describe("OrdersPage", () => {
       JSON.stringify({ access_token: "a", refresh_token: "r" }),
     );
     server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-    __setClient(
-      createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }),
-    );
+    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
     server.use(
       http.get("/v1/orders", ({ request }) => {
         const url = new URL(request.url);
@@ -139,7 +126,9 @@ describe("OrdersPage", () => {
           });
         }
         return HttpResponse.json({
-          orders: [{ ...makeOrder("o-1"), payment: { id: "pay-1", status: "pending", provider: "stub" } }],
+          orders: [
+            { ...makeOrder("o-1"), payment: { id: "pay-1", status: "pending", provider: "stub" } },
+          ],
           page: { page: 1, page_size: 1, total: 2 },
         });
       }),

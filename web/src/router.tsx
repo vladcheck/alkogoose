@@ -69,13 +69,7 @@ export function AppRouter(): ReactNode {
           .filter((r) => r.path.startsWith("/admin"))
           .map((r) => {
             const El = r.element;
-            return (
-              <Route
-                key={r.path}
-                path={r.path.replace(/^\/admin\//, "")}
-                element={<El />}
-              />
-            );
+            return <Route key={r.path} path={r.path.replace(/^\/admin\//, "")} element={<El />} />;
           })}
       </Route>
     </Routes>

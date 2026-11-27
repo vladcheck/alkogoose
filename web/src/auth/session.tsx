@@ -10,7 +10,12 @@ import {
 import type { ReactNode } from "react";
 import type { ApiClient } from "../api/client";
 import { createClient } from "../api/client";
-import { getMe, login as apiLogin, logout as apiLogout, register as apiRegister } from "../api/endpoints";
+import {
+  getMe,
+  login as apiLogin,
+  logout as apiLogout,
+  register as apiRegister,
+} from "../api/endpoints";
 import type { Cart, Profile, User } from "../api/types";
 import { clearTokens, loadTokens, saveTokens } from "./storage";
 

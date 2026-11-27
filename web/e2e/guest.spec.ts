@@ -1,8 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("guest: catalog loads, filters narrow grid, product and vibe work", async ({
-  page,
-}) => {
+test("guest: catalog loads, filters narrow grid, product and vibe work", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle(/Алкогусь/);
   await expect(page.getByTestId("catalog-grid")).toBeVisible();

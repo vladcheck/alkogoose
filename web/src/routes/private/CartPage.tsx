@@ -3,14 +3,7 @@ import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { clearCart, getCart, putCart } from "../../api/endpoints";
 import type { Cart } from "../../api/types";
-import {
-  Banner,
-  Button,
-  Empty,
-  Modal,
-  PriceTag,
-  Skeleton,
-} from "../../ui/components";
+import { Banner, Button, Empty, Modal, PriceTag, Skeleton } from "../../ui/components";
 import { usePrivateClient, errorMessage } from "./client";
 
 export function CartPage(): ReactNode {
@@ -79,8 +72,7 @@ export function CartPage(): ReactNode {
   }
 
   if (!cart && !error) return <Skeleton />;
-  if (error && !cart)
-    return <Banner tone="error" message={error} onRetry={() => void load()} />;
+  if (error && !cart) return <Banner tone="error" message={error} onRetry={() => void load()} />;
 
   const items = cart?.items ?? [];
   const empty = items.length === 0;
@@ -90,11 +82,7 @@ export function CartPage(): ReactNode {
       <h1>Корзина</h1>
       {error ? <Banner tone="error" message={error} /> : null}
       {empty ? (
-        <Empty
-          text="Корзина пуста"
-          cta="В каталог"
-          onCta={() => void navigate("/")}
-        />
+        <Empty text="Корзина пуста" cta="В каталог" onCta={() => void navigate("/")} />
       ) : null}
       <div data-testid="cart-lines">
         {items.map((i) => {
@@ -108,9 +96,7 @@ export function CartPage(): ReactNode {
             : null;
           return (
             <div key={i.product_id} data-testid={`cart-line-${i.product_id}`}>
-              {i.card?.photo_url ? (
-                <img src={i.card.photo_url} alt={name} width={64} />
-              ) : null}
+              {i.card?.photo_url ? <img src={i.card.photo_url} alt={name} width={64} /> : null}
               <span>{name}</span>
               {price ? <PriceTag money={price} /> : null}
               <button
@@ -143,9 +129,7 @@ export function CartPage(): ReactNode {
           );
         })}
       </div>
-      <div data-testid="cart-total">
-        {cart ? <PriceTag money={cart.total} /> : null}
-      </div>
+      <div data-testid="cart-total">{cart ? <PriceTag money={cart.total} /> : null}</div>
       {!empty ? (
         <Button
           data-testid="cart-clear"

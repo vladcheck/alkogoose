@@ -16,9 +16,7 @@ function renderPage(me = makeMe(makeAdminUser())) {
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
   server.use(http.get("/v1/me", () => HttpResponse.json(me)));
-  __setClient(
-    createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }),
-  );
+  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
   render(
     <MemoryRouter initialEntries={["/admin/users"]}>
       <SessionProvider>
@@ -61,24 +59,18 @@ describe("AdminUsersPage", () => {
     await user.selectOptions(selects[0], "admin");
     expect(await screen.findByTestId("role-confirm")).toBeInTheDocument();
     await user.click(screen.getByTestId("role-confirm"));
-    await waitFor(() =>
-      expect(screen.queryByTestId("role-confirm")).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByTestId("role-confirm")).not.toBeInTheDocument());
   });
 
   it("показывает загрузку", async () => {
-    server.use(
-      http.get("/v1/admin/users", () => new Promise<Response>(() => undefined)),
-    );
+    server.use(http.get("/v1/admin/users", () => new Promise<Response>(() => undefined)));
     renderPage();
     expect(await screen.findByTestId("admin-users-loading")).toBeInTheDocument();
   });
 
   it("показывает пустое состояние", async () => {
     server.use(
-      http.get("/v1/admin/users", () =>
-        HttpResponse.json({ users: [], page: makePage(1, 20, 0) }),
-      ),
+      http.get("/v1/admin/users", () => HttpResponse.json({ users: [], page: makePage(1, 20, 0) })),
     );
     renderPage();
     expect(await screen.findByText("Нет пользователей")).toBeInTheDocument();
@@ -87,10 +79,7 @@ describe("AdminUsersPage", () => {
   it("показывает ошибку бэкенда дословно", async () => {
     server.use(
       http.get("/v1/admin/users", () =>
-        HttpResponse.json(
-          { code: "internal", message: "boom-users" },
-          { status: 500 },
-        ),
+        HttpResponse.json({ code: "internal", message: "boom-users" }, { status: 500 }),
       ),
     );
     renderPage();

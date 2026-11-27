@@ -29,7 +29,8 @@ describe("api client", () => {
   it("parses the error envelope, falls back to HTTP status", async () => {
     server.use(
       http.get("/v1/missing", () =>
-        HttpResponse.json({ code: "not_found", message: "нет такого" }, { status: 404 })),
+        HttpResponse.json({ code: "not_found", message: "нет такого" }, { status: 404 }),
+      ),
       http.get("/v1/plain", () => new HttpResponse("oops", { status: 500 })),
     );
     const client = authed();
@@ -82,9 +83,11 @@ describe("api client", () => {
     const onUnauthorized = vi.fn();
     server.use(
       http.post("/v1/auth/login", () =>
-        HttpResponse.json({ code: "unauthorized", message: "expired" }, { status: 401 })),
+        HttpResponse.json({ code: "unauthorized", message: "expired" }, { status: 401 }),
+      ),
       http.post("/v1/auth/refresh", () =>
-        HttpResponse.json({ code: "unauthorized", message: "expired" }, { status: 401 })),
+        HttpResponse.json({ code: "unauthorized", message: "expired" }, { status: 401 }),
+      ),
     );
     const client = createClient({
       baseUrl: "/v1",
@@ -98,7 +101,8 @@ describe("api client", () => {
     expect(onUnauthorized).not.toHaveBeenCalled();
     server.use(
       http.get("/v1/protected", () =>
-        HttpResponse.json({ code: "unauthorized", message: "expired" }, { status: 401 })),
+        HttpResponse.json({ code: "unauthorized", message: "expired" }, { status: 401 }),
+      ),
     );
     await expect(client.request("GET", "/protected")).rejects.toBeInstanceOf(ApiError);
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
@@ -108,9 +112,7 @@ describe("api client", () => {
     server.use(
       http.get("/v1/slow", ({ request }) => {
         const { promise, reject } = Promise.withResolvers<Response>();
-        request.signal.addEventListener("abort", () =>
-          reject(request.signal.reason),
-        );
+        request.signal.addEventListener("abort", () => reject(request.signal.reason));
         return promise;
       }),
     );

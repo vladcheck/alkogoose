@@ -77,11 +77,7 @@ export function ProductPage(): ReactNode {
   if (error)
     return (
       <div>
-        <Banner
-          tone="error"
-          message={error}
-          onRetry={() => setAttempt((n) => n + 1)}
-        />
+        <Banner tone="error" message={error} onRetry={() => setAttempt((n) => n + 1)} />
         <Link to="/">Назад в каталог</Link>
       </div>
     );
@@ -98,7 +94,9 @@ export function ProductPage(): ReactNode {
       <ProductPhoto kind={product.kind} name={product.name} url={product.photo_urls?.[0]} />
       <h1>{product.name}</h1>
       <p>
-        {[product.kind, product.brand,
+        {[
+          product.kind,
+          product.brand,
           product.vintage_year ? String(product.vintage_year) : "",
           product.volume_ml ? `${product.volume_ml} мл` : "",
           product.abv_bp ? abv(product.abv_bp) : "",

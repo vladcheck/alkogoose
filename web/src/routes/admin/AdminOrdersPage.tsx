@@ -113,11 +113,7 @@ export function AdminOrdersPage(): ReactNode {
         onChange={(e) => setStatus((e.target as HTMLSelectElement).value as OrderStatus)}
         options={STATUSES.map((s) => ({ value: s, label: s }))}
       />
-      <Button
-        data-testid="status-submit"
-        loading={statusBusy}
-        onClick={() => void submitStatus()}
-      >
+      <Button data-testid="status-submit" loading={statusBusy} onClick={() => void submitStatus()}>
         Обновить статус
       </Button>
       <form data-testid="refund-form" onSubmit={(e) => e.preventDefault()}>
@@ -128,26 +124,17 @@ export function AdminOrdersPage(): ReactNode {
           inputMode="numeric"
           onChange={(e) => setRefundAmount((e.target as HTMLInputElement).value)}
         />
-        <Button
-          variant="danger"
-          data-testid="refund-submit"
-          onClick={() => setRefundConfirm(true)}
-        >
+        <Button variant="danger" data-testid="refund-submit" onClick={() => setRefundConfirm(true)}>
           Вернуть деньги
         </Button>
       </form>
-      {error ? (
-        <Banner tone="error" message={error} data-testid="admin-orders-error" />
-      ) : null}
+      {error ? <Banner tone="error" message={error} data-testid="admin-orders-error" /> : null}
       {orderResult ? (
         <div data-testid="order-result">
           <p>
             Заказ {orderResult.id}: {orderResult.status}
           </p>
-          <button
-            type="button"
-            onClick={() => push(`Заказ ${orderResult.id}`)}
-          >
+          <button type="button" onClick={() => push(`Заказ ${orderResult.id}`)}>
             Скопировать
           </button>
         </div>

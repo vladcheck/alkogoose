@@ -22,9 +22,7 @@ function renderCatalog(route = "/"): void {
 
 describe("CatalogPage", () => {
   beforeEach(() => {
-    __setClient(
-      createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }),
-    );
+    __setClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
   });
 
   it("показывает карточки товара", async () => {
@@ -46,9 +44,7 @@ describe("CatalogPage", () => {
     await waitFor(() => expect(screen.getByTestId("catalog-empty")).toBeInTheDocument());
     server.resetHandlers();
     await user.click(screen.getByTestId("empty-cta"));
-    await waitFor(() =>
-      expect(screen.getByTestId("catalog-grid")).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
   });
 
   it("ошибка показывает баннер с повтором", async () => {

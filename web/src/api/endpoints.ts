@@ -52,17 +52,11 @@ export interface CatalogQuery {
   page_size?: number;
 }
 
-export async function register(
-  client: ApiClient,
-  body: RegisterBody,
-): Promise<AuthTokens> {
+export async function register(client: ApiClient, body: RegisterBody): Promise<AuthTokens> {
   return client.request<AuthTokens>("POST", "/auth/register", { body });
 }
 
-export async function login(
-  client: ApiClient,
-  body: LoginBody,
-): Promise<AuthTokens> {
+export async function login(client: ApiClient, body: LoginBody): Promise<AuthTokens> {
   return client.request<AuthTokens>("POST", "/auth/login", { body });
 }
 
@@ -73,10 +67,7 @@ export async function refresh(
   return client.request("POST", "/auth/refresh", { body });
 }
 
-export async function logout(
-  client: ApiClient,
-  body: RefreshBody,
-): Promise<void> {
+export async function logout(client: ApiClient, body: RefreshBody): Promise<void> {
   await client.request<unknown>("POST", "/auth/logout", { body });
 }
 
@@ -84,10 +75,7 @@ export async function getMe(client: ApiClient): Promise<MeAggregate> {
   return client.request<MeAggregate>("GET", "/me");
 }
 
-export async function patchMe(
-  client: ApiClient,
-  body: ProfilePatch,
-): Promise<Profile> {
+export async function patchMe(client: ApiClient, body: ProfilePatch): Promise<Profile> {
   return client.request<Profile>("PATCH", "/me", { body });
 }
 
@@ -95,50 +83,28 @@ export async function deleteMe(client: ApiClient): Promise<void> {
   await client.request<unknown>("DELETE", "/me");
 }
 
-export async function addAddress(
-  client: ApiClient,
-  body: AddressBody,
-): Promise<Address> {
+export async function addAddress(client: ApiClient, body: AddressBody): Promise<Address> {
   return client.request<Address>("POST", "/me/addresses", { body });
 }
 
-export async function deleteAddress(
-  client: ApiClient,
-  id: string,
-): Promise<void> {
-  await client.request<unknown>("DELETE", `/me/addresses/${encodeURIComponent(id)}`,
-  );
+export async function deleteAddress(client: ApiClient, id: string): Promise<void> {
+  await client.request<unknown>("DELETE", `/me/addresses/${encodeURIComponent(id)}`);
 }
 
-export async function getUserPublic(
-  client: ApiClient,
-  id: string,
-): Promise<UserPublic> {
-  return client.request<UserPublic>("GET", `/users/${encodeURIComponent(id)}`,
-  );
+export async function getUserPublic(client: ApiClient, id: string): Promise<UserPublic> {
+  return client.request<UserPublic>("GET", `/users/${encodeURIComponent(id)}`);
 }
 
-export async function createUpload(
-  client: ApiClient,
-  body: UploadBody,
-): Promise<Upload> {
+export async function createUpload(client: ApiClient, body: UploadBody): Promise<Upload> {
   return client.request<Upload>("POST", "/uploads", { body });
 }
 
-export async function deleteUpload(
-  client: ApiClient,
-  id: string,
-): Promise<void> {
-  await client.request<unknown>("DELETE", `/uploads/${encodeURIComponent(id)}`,
-  );
+export async function deleteUpload(client: ApiClient, id: string): Promise<void> {
+  await client.request<unknown>("DELETE", `/uploads/${encodeURIComponent(id)}`);
 }
 
-export async function confirmUpload(
-  client: ApiClient,
-  id: string,
-): Promise<MediaConfirm> {
-  return client.request<MediaConfirm>("POST", `/uploads/${encodeURIComponent(id)}/confirm`,
-  );
+export async function confirmUpload(client: ApiClient, id: string): Promise<MediaConfirm> {
+  return client.request<MediaConfirm>("POST", `/uploads/${encodeURIComponent(id)}/confirm`);
 }
 
 export async function listCatalog(
@@ -148,10 +114,7 @@ export async function listCatalog(
   return client.request("GET", "/catalog", { query });
 }
 
-export async function getProduct(
-  client: ApiClient,
-  id: string,
-): Promise<ProductDetail> {
+export async function getProduct(client: ApiClient, id: string): Promise<ProductDetail> {
   return client.request<ProductDetail>("GET", `/catalog/${encodeURIComponent(id)}`);
 }
 
@@ -160,7 +123,9 @@ export async function sendFeedback(
   id: string,
   body: FeedbackBody,
 ): Promise<void> {
-  await client.request<unknown>("POST", `/vibe/recommendations/${encodeURIComponent(id)}/feedback`,
+  await client.request<unknown>(
+    "POST",
+    `/vibe/recommendations/${encodeURIComponent(id)}/feedback`,
     { body },
   );
 }
@@ -169,10 +134,7 @@ export async function getCart(client: ApiClient): Promise<Cart> {
   return client.request<Cart>("GET", "/cart");
 }
 
-export async function putCart(
-  client: ApiClient,
-  body: CartPut,
-): Promise<Cart> {
+export async function putCart(client: ApiClient, body: CartPut): Promise<Cart> {
   return client.request<Cart>("PUT", "/cart", { body });
 }
 
@@ -187,17 +149,11 @@ export async function recommend(
   return client.request("POST", "/vibe/recommendations", { body });
 }
 
-
-export async function listOccasions(
-  client: ApiClient,
-): Promise<{ occasions: Occasion[] }> {
+export async function listOccasions(client: ApiClient): Promise<{ occasions: Occasion[] }> {
   return client.request("GET", "/vibe/occasions");
 }
 
-export async function createOrder(
-  client: ApiClient,
-  body: CreateOrderBody,
-): Promise<Order> {
+export async function createOrder(client: ApiClient, body: CreateOrderBody): Promise<Order> {
   return client.request<Order>("POST", "/orders", { body });
 }
 
@@ -210,30 +166,16 @@ export async function listOrders(
   });
 }
 
-export async function getOrder(
-  client: ApiClient,
-  id: string,
-): Promise<OrderWithPayment> {
-  return client.request<OrderWithPayment>("GET", `/orders/${encodeURIComponent(id)}`,
-  );
+export async function getOrder(client: ApiClient, id: string): Promise<OrderWithPayment> {
+  return client.request<OrderWithPayment>("GET", `/orders/${encodeURIComponent(id)}`);
 }
 
-export async function cancelOrder(
-  client: ApiClient,
-  id: string,
-): Promise<Order> {
-  return client.request<Order>("POST", `/orders/${encodeURIComponent(id)}/cancel`,
-  );
+export async function cancelOrder(client: ApiClient, id: string): Promise<Order> {
+  return client.request<Order>("POST", `/orders/${encodeURIComponent(id)}/cancel`);
 }
 
-export async function payOrder(
-  client: ApiClient,
-  id: string,
-  body: PayBody,
-): Promise<PayResult> {
-  return client.request<PayResult>("POST", `/orders/${encodeURIComponent(id)}/pay`,
-    { body },
-  );
+export async function payOrder(client: ApiClient, id: string, body: PayBody): Promise<PayResult> {
+  return client.request<PayResult>("POST", `/orders/${encodeURIComponent(id)}/pay`, { body });
 }
 
 export async function adminListUsers(
@@ -257,15 +199,10 @@ export async function adminAssignRole(
   id: string,
   body: RoleAssign,
 ): Promise<User> {
-  return client.request<User>("POST", `/admin/users/${encodeURIComponent(id)}/roles`,
-    { body },
-  );
+  return client.request<User>("POST", `/admin/users/${encodeURIComponent(id)}/roles`, { body });
 }
 
-export async function adminCreateProduct(
-  client: ApiClient,
-  body: ProductCreate,
-): Promise<Product> {
+export async function adminCreateProduct(client: ApiClient, body: ProductCreate): Promise<Product> {
   return client.request<Product>("POST", "/admin/products", { body });
 }
 
@@ -276,12 +213,8 @@ export async function adminListProducts(
   return client.request("GET", "/admin/products", { query });
 }
 
-export async function adminGetProduct(
-  client: ApiClient,
-  id: string,
-): Promise<Product> {
-  return client.request<Product>("GET", `/admin/products/${encodeURIComponent(id)}`,
-  );
+export async function adminGetProduct(client: ApiClient, id: string): Promise<Product> {
+  return client.request<Product>("GET", `/admin/products/${encodeURIComponent(id)}`);
 }
 
 export async function adminPatchProduct(
@@ -289,9 +222,7 @@ export async function adminPatchProduct(
   id: string,
   body: ProductPatch,
 ): Promise<Product> {
-  return client.request<Product>("PATCH", `/admin/products/${encodeURIComponent(id)}`,
-    { body },
-  );
+  return client.request<Product>("PATCH", `/admin/products/${encodeURIComponent(id)}`, { body });
 }
 
 export async function adminSetOrderStatus(
@@ -299,9 +230,7 @@ export async function adminSetOrderStatus(
   id: string,
   body: StatusBody,
 ): Promise<Order> {
-  return client.request<Order>("PATCH", `/admin/orders/${encodeURIComponent(id)}/status`,
-    { body },
-  );
+  return client.request<Order>("PATCH", `/admin/orders/${encodeURIComponent(id)}/status`, { body });
 }
 
 export async function adminRefund(
@@ -309,7 +238,9 @@ export async function adminRefund(
   id: string,
   body?: RefundRequest,
 ): Promise<Payment> {
-  return client.request<Payment>("POST", `/admin/orders/${encodeURIComponent(id)}/refund`,
+  return client.request<Payment>(
+    "POST",
+    `/admin/orders/${encodeURIComponent(id)}/refund`,
     body === undefined ? {} : { body },
   );
 }

@@ -29,19 +29,12 @@ export class ApiError extends Error implements ApiErrorType {
   }
 }
 
-function buildUrl(
-  baseUrl: string,
-  path: string,
-  query?: RequestOptions["query"],
-): string {
+function buildUrl(baseUrl: string, path: string, query?: RequestOptions["query"]): string {
   const normalized = path.startsWith("/") ? path : `/${path}`;
   const qs = query
     ? Object.entries(query)
         .filter(([, v]) => v !== undefined)
-        .map(
-          ([k, v]) =>
-            `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`,
-        )
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
         .join("&")
     : "";
   return qs ? `${baseUrl}${normalized}?${qs}` : `${baseUrl}${normalized}`;
@@ -63,11 +56,7 @@ async function parseError(res: Response): Promise<ApiError> {
 }
 
 export interface ApiClient {
-  request<T>(
-    method: HttpMethod,
-    path: string,
-    opts?: RequestOptions,
-  ): Promise<T>;
+  request<T>(method: HttpMethod, path: string, opts?: RequestOptions): Promise<T>;
 }
 
 export function createClient(options: ClientOptions): ApiClient {
@@ -120,11 +109,7 @@ export function createClient(options: ClientOptions): ApiClient {
     return JSON.parse(text) as T;
   }
 
-  async function request<T>(
-    method: HttpMethod,
-    path: string,
-    opts?: RequestOptions,
-  ): Promise<T> {
+  async function request<T>(method: HttpMethod, path: string, opts?: RequestOptions): Promise<T> {
     const isAuthPath = path.startsWith("/auth/");
     try {
       return await rawRequest<T>(method, path, opts, getAccess());

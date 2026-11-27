@@ -34,39 +34,31 @@ describe("ui components", () => {
   it("Button fires click when enabled", async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();
-    render(<Button onClick={onClick} data-testid="btn">Купить</Button>);
+    render(
+      <Button onClick={onClick} data-testid="btn">
+        Купить
+      </Button>,
+    );
     await user.click(screen.getByTestId("btn"));
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
   it("TextInput shows error only after touch", () => {
-    const { rerender } = render(
-      <TextInput label="Email" error="неверный" data-testid="email" />,
-    );
+    const { rerender } = render(<TextInput label="Email" error="неверный" data-testid="email" />);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    rerender(
-      <TextInput label="Email" error="неверный" touched data-testid="email" />,
-    );
+    rerender(<TextInput label="Email" error="неверный" touched data-testid="email" />);
     expect(screen.getByRole("alert")).toHaveTextContent("неверный");
     expect(screen.getByTestId("email")).toHaveAttribute("aria-invalid", "true");
   });
 
   it("Select renders options with label", () => {
-    render(
-      <Select
-        label="Слот"
-        options={[{ value: "a", label: "Утро" }]}
-        data-testid="slot"
-      />,
-    );
+    render(<Select label="Слот" options={[{ value: "a", label: "Утро" }]} data-testid="slot" />);
     expect(screen.getByLabelText("Слот")).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Утро" })).toBeInTheDocument();
   });
 
   it("PriceTag formats money", () => {
-    render(
-      <PriceTag money={{ amount_minor: 299900, currency: "RUB" }} data-testid="price" />,
-    );
+    render(<PriceTag money={{ amount_minor: 299900, currency: "RUB" }} data-testid="price" />);
     expect(screen.getByTestId("price")).not.toHaveTextContent("299900");
   });
 
@@ -88,7 +80,9 @@ describe("ui components", () => {
   it("Badge, Card, Skeleton, Empty render", () => {
     render(
       <>
-        <Badge tone="error" data-testid="b">ошибка</Badge>
+        <Badge tone="error" data-testid="b">
+          ошибка
+        </Badge>
         <Card data-testid="c">x</Card>
         <Skeleton data-testid="s" />
         <Empty text="пусто" cta="В каталог" data-testid="e" />

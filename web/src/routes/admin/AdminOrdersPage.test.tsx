@@ -16,9 +16,7 @@ function renderPage(me = makeMe(makeAdminUser())) {
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
   server.use(http.get("/v1/me", () => HttpResponse.json(me)));
-  __setClient(
-    createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }),
-  );
+  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
   render(
     <MemoryRouter initialEntries={["/admin/orders"]}>
       <SessionProvider>
@@ -71,10 +69,7 @@ describe("AdminOrdersPage", () => {
 
   it("показывает загрузку во время запроса", async () => {
     server.use(
-      http.patch(
-        "/v1/admin/orders/:id/status",
-        () => new Promise<Response>(() => undefined),
-      ),
+      http.patch("/v1/admin/orders/:id/status", () => new Promise<Response>(() => undefined)),
     );
     const user = userEvent.setup();
     renderPage();
@@ -86,10 +81,7 @@ describe("AdminOrdersPage", () => {
   it("показывает ошибку бэкенда дословно", async () => {
     server.use(
       http.patch("/v1/admin/orders/:id/status", () =>
-        HttpResponse.json(
-          { code: "internal", message: "boom-status" },
-          { status: 500 },
-        ),
+        HttpResponse.json({ code: "internal", message: "boom-status" }, { status: 500 }),
       ),
     );
     const user = userEvent.setup();

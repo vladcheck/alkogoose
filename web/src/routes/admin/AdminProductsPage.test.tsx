@@ -16,9 +16,7 @@ function renderPage(me = makeMe(makeAdminUser())) {
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
   server.use(http.get("/v1/me", () => HttpResponse.json(me)));
-  __setClient(
-    createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }),
-  );
+  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
   render(
     <MemoryRouter initialEntries={["/admin/products"]}>
       <SessionProvider>
@@ -71,9 +69,7 @@ describe("AdminProductsPage", () => {
   });
 
   it("показывает загрузку", async () => {
-    server.use(
-      http.get("/v1/admin/products", () => new Promise<Response>(() => undefined)),
-    );
+    server.use(http.get("/v1/admin/products", () => new Promise<Response>(() => undefined)));
     renderPage();
     expect(await screen.findByTestId("admin-products-loading")).toBeInTheDocument();
   });
@@ -91,10 +87,7 @@ describe("AdminProductsPage", () => {
   it("показывает ошибку бэкенда дословно", async () => {
     server.use(
       http.get("/v1/admin/products", () =>
-        HttpResponse.json(
-          { code: "internal", message: "boom-products" },
-          { status: 500 },
-        ),
+        HttpResponse.json({ code: "internal", message: "boom-products" }, { status: 500 }),
       ),
     );
     renderPage();

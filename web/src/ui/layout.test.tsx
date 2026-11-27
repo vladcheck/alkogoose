@@ -29,15 +29,11 @@ function mockMe(me: MeAggregate): void {
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
   server.use(http.get("/v1/me", () => HttpResponse.json(me)));
-  __setClient(
-    createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }),
-  );
+  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
 }
 
 function renderGuestSite() {
-  __setClient(
-    createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }),
-  );
+  __setClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
   renderSite();
 }
 
@@ -96,18 +92,9 @@ describe("AdminLayout", () => {
       </MemoryRouter>,
     );
     expect(screen.getByTestId("admin-layout")).toBeInTheDocument();
-    expect(screen.getByTestId("admin-nav-users")).toHaveAttribute(
-      "href",
-      "/admin/users",
-    );
-    expect(screen.getByTestId("admin-nav-products")).toHaveAttribute(
-      "href",
-      "/admin/products",
-    );
-    expect(screen.getByTestId("admin-nav-orders")).toHaveAttribute(
-      "href",
-      "/admin/orders",
-    );
+    expect(screen.getByTestId("admin-nav-users")).toHaveAttribute("href", "/admin/users");
+    expect(screen.getByTestId("admin-nav-products")).toHaveAttribute("href", "/admin/products");
+    expect(screen.getByTestId("admin-nav-orders")).toHaveAttribute("href", "/admin/orders");
     expect(screen.getByTestId("admin-nav-users")).toHaveTextContent("Пользователи");
     expect(screen.getByTestId("admin-nav-products")).toHaveTextContent("Товары");
     expect(screen.getByTestId("admin-nav-orders")).toHaveTextContent("Заказы");

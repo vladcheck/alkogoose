@@ -98,8 +98,8 @@ export function Textarea({
   const autoId = useId();
   const inputId = id ?? autoId;
   const showError = touched && error ? error : undefined;
-  const { ["data-testid"]: testId, ...areaRest } = rest as TextareaHTMLAttributes<HTMLTextAreaElement> &
-    TestId;
+  const { ["data-testid"]: testId, ...areaRest } =
+    rest as TextareaHTMLAttributes<HTMLTextAreaElement> & TestId;
   return (
     <div>
       <label htmlFor={inputId}>{label}</label>
@@ -134,8 +134,8 @@ export function Select({
   const autoId = useId();
   const inputId = id ?? autoId;
   const showError = touched && error ? error : undefined;
-  const { ["data-testid"]: testId, ...selectRest } = rest as SelectHTMLAttributes<HTMLSelectElement> &
-    TestId;
+  const { ["data-testid"]: testId, ...selectRest } =
+    rest as SelectHTMLAttributes<HTMLSelectElement> & TestId;
   return (
     <div>
       <label htmlFor={inputId}>{label}</label>
@@ -217,7 +217,9 @@ export function Table<T extends { id: string }>({
             <th
               key={c.key}
               data-numeric={c.numeric || undefined}
-              style={c.numeric ? { textAlign: "right", fontVariantNumeric: "tabular-nums" } : undefined}
+              style={
+                c.numeric ? { textAlign: "right", fontVariantNumeric: "tabular-nums" } : undefined
+              }
             >
               {c.header}
             </th>
@@ -231,7 +233,9 @@ export function Table<T extends { id: string }>({
               <td
                 key={c.key}
                 data-numeric={c.numeric || undefined}
-                style={c.numeric ? { textAlign: "right", fontVariantNumeric: "tabular-nums" } : undefined}
+                style={
+                  c.numeric ? { textAlign: "right", fontVariantNumeric: "tabular-nums" } : undefined
+                }
               >
                 {c.render(row)}
               </td>

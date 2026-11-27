@@ -45,17 +45,13 @@ function authed(): void {
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
   server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-  __setClient(
-    createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }),
-  );
+  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
 }
 
 describe("CheckoutPage", () => {
   it("renders form with slots and summary", async () => {
     authed();
-    server.use(
-      http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))),
-    );
+    server.use(http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))));
     renderAt();
     expect(await screen.findByTestId("checkout-form")).toBeInTheDocument();
     expect(screen.getByText("18:00–20:00")).toBeInTheDocument();
@@ -101,7 +97,11 @@ describe("CheckoutPage", () => {
         }),
       ),
       http.get("/v1/orders/o-new", () =>
-        HttpResponse.json({ ...makeOrder("o-new"), payment: { id: "pay-1", status: "succeeded", provider: "stub" }, status: "paid" }),
+        HttpResponse.json({
+          ...makeOrder("o-new"),
+          payment: { id: "pay-1", status: "succeeded", provider: "stub" },
+          status: "paid",
+        }),
       ),
     );
     renderAt();

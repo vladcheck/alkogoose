@@ -1,11 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { ApiError, createClient } from "../../api/client";
-import {
-  adminCreateProduct,
-  adminListProducts,
-  adminPatchProduct,
-} from "../../api/endpoints";
+import { adminCreateProduct, adminListProducts, adminPatchProduct } from "../../api/endpoints";
 import type { Page, Product } from "../../api/types";
 import { __getClient } from "../../auth/session";
 import { loadTokens } from "../../auth/storage";
@@ -240,9 +236,7 @@ export function AdminProductsPage(): ReactNode {
               {
                 key: "sku",
                 header: "SKU",
-                render: (p) => (
-                  <span style={{ fontFamily: "monospace" }}>{p.sku}</span>
-                ),
+                render: (p) => <span style={{ fontFamily: "monospace" }}>{p.sku}</span>,
               },
               { key: "name", header: "Название", render: (p) => p.name },
               { key: "kind", header: "Тип", render: (p) => p.kind },
@@ -271,11 +265,7 @@ export function AdminProductsPage(): ReactNode {
                 key: "edit",
                 header: "",
                 render: (p) => (
-                  <Button
-                    variant="ghost"
-                    data-testid="product-edit"
-                    onClick={() => openEdit(p)}
-                  >
+                  <Button variant="ghost" data-testid="product-edit" onClick={() => openEdit(p)}>
                     Изменить
                   </Button>
                 ),
@@ -374,9 +364,7 @@ export function AdminProductsPage(): ReactNode {
             label="Фото (media id через запятую)"
             data-testid="product-photos"
             value={form.photo_media_ids}
-            onChange={(e) =>
-              set("photo_media_ids", (e.target as HTMLInputElement).value)
-            }
+            onChange={(e) => set("photo_media_ids", (e.target as HTMLInputElement).value)}
           />
           <label>
             <input
@@ -392,11 +380,7 @@ export function AdminProductsPage(): ReactNode {
               {formError}
             </p>
           ) : null}
-          <Button
-            data-testid="product-submit"
-            loading={saving}
-            onClick={() => void submit()}
-          >
+          <Button data-testid="product-submit" loading={saving} onClick={() => void submit()}>
             Сохранить
           </Button>
         </Modal>

@@ -48,11 +48,7 @@ export function OrdersPage(): ReactNode {
     return (
       <div>
         <h1>Заказы</h1>
-        <Empty
-          text="Заказов пока нет"
-          cta="В каталог"
-          onCta={() => void navigate("/")}
-        />
+        <Empty text="Заказов пока нет" cta="В каталог" onCta={() => void navigate("/")} />
       </div>
     );
 

@@ -13,9 +13,7 @@ async function loginAs(page: Page, email: string, password: string): Promise<voi
   await expect(page).toHaveURL("/");
 }
 
-test("admin: role assign+revert, product create+patch, order status+refund", async ({
-  page,
-}) => {
+test("admin: role assign+revert, product create+patch, order status+refund", async ({ page }) => {
   const buyerEmail = uniqueEmail("rolebuyer");
   await page.goto("/register");
   await page.getByTestId("register-email").fill(buyerEmail);
@@ -76,8 +74,15 @@ test("admin: role assign+revert, product create+patch, order status+refund", asy
   await page.getByRole("button", { name: "Создать заказ" }).click();
   // The default slot may be occupied by an earlier suite run (slots are
   // global); if the busy banner appears, take the suggested slot and retry.
-  await expect(page.getByTestId("slot-busy-banner").or(page.getByTestId("checkout-pay")).first()).toBeVisible({ timeout: 15_000 });
-  if (await page.getByTestId("slot-busy-banner").isVisible().catch(() => false)) {
+  await expect(
+    page.getByTestId("slot-busy-banner").or(page.getByTestId("checkout-pay")).first(),
+  ).toBeVisible({ timeout: 15_000 });
+  if (
+    await page
+      .getByTestId("slot-busy-banner")
+      .isVisible()
+      .catch(() => false)
+  ) {
     await page.getByTestId("use-suggested-slot").click();
     await page.getByRole("button", { name: "Создать заказ" }).click();
   }

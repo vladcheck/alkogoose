@@ -1,25 +1,13 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Navigate, useNavigate } from "react-router";
-import {
-  addAddress,
-  createOrder,
-  getCart,
-  getOrder,
-  payOrder,
-} from "../../api/endpoints";
+import { addAddress, createOrder, getCart, getOrder, payOrder } from "../../api/endpoints";
 import { ApiError } from "../../api/client";
 import type { Address, Cart } from "../../api/types";
 import { Banner, Button, PriceTag, Select, Skeleton } from "../../ui/components";
 import { usePrivateClient, errorMessage } from "./client";
 
-const SLOTS = [
-  "10:00–12:00",
-  "12:00–14:00",
-  "14:00–16:00",
-  "16:00–18:00",
-  "18:00–20:00",
-];
+const SLOTS = ["10:00–12:00", "12:00–14:00", "14:00–16:00", "16:00–18:00", "18:00–20:00"];
 
 function sleep(ms: number): Promise<unknown> {
   const { promise, resolve } = Promise.withResolvers<unknown>();
@@ -201,11 +189,7 @@ export function CheckoutPage(): ReactNode {
         ) : (
           <p>Добавьте адрес доставки.</p>
         )}
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={() => setShowNew((v) => !v)}
-        >
+        <Button type="button" variant="secondary" onClick={() => setShowNew((v) => !v)}>
           Новый адрес
         </Button>
         {showNew ? (
@@ -220,19 +204,11 @@ export function CheckoutPage(): ReactNode {
             </label>
             <label>
               Адрес
-              <input
-                aria-label="Адрес"
-                value={line}
-                onChange={(e) => setLine(e.target.value)}
-              />
+              <input aria-label="Адрес" value={line} onChange={(e) => setLine(e.target.value)} />
             </label>
             <label>
               Город
-              <input
-                aria-label="Город"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-              />
+              <input aria-label="Город" value={city} onChange={(e) => setCity(e.target.value)} />
             </label>
             <label>
               Индекс

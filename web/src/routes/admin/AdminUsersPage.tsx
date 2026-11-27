@@ -1,11 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { ApiError, createClient } from "../../api/client";
-import {
-  adminAssignRole,
-  adminGetUser,
-  adminListUsers,
-} from "../../api/endpoints";
+import { adminAssignRole, adminGetUser, adminListUsers } from "../../api/endpoints";
 import type { Page, Profile, Role, User } from "../../api/types";
 import { __getClient } from "../../auth/session";
 import { loadTokens } from "../../auth/storage";
@@ -67,7 +63,6 @@ export function AdminUsersPage(): ReactNode {
     void load(page);
   }, [page]);
 
-
   async function expand(u: User) {
     if (expanded[u.id]) {
       const { [u.id]: _removed, ...rest } = expanded;
@@ -113,9 +108,7 @@ export function AdminUsersPage(): ReactNode {
           data-testid="admin-users-error"
         />
       ) : null}
-      {state === "ready" && users.length === 0 ? (
-        <Empty text="Нет пользователей" />
-      ) : null}
+      {state === "ready" && users.length === 0 ? <Empty text="Нет пользователей" /> : null}
       {state === "ready" && users.length > 0 ? (
         <>
           <Table<User>
@@ -175,9 +168,7 @@ export function AdminUsersPage(): ReactNode {
                     {expanded[u.id] ? (
                       <div data-testid={`user-profile-${u.id}`}>
                         <p>{expanded[u.id].full_name}</p>
-                        {expanded[u.id].birthdate ? (
-                          <p>{expanded[u.id].birthdate}</p>
-                        ) : null}
+                        {expanded[u.id].birthdate ? <p>{expanded[u.id].birthdate}</p> : null}
                         {expanded[u.id].avatar_url ? (
                           <img src={expanded[u.id].avatar_url} alt="аватар" />
                         ) : null}
@@ -209,11 +200,7 @@ export function AdminUsersPage(): ReactNode {
           <p>
             Назначить роль {pendingRole.role} пользователю {pendingRole.id}?
           </p>
-          <Button
-            data-testid="role-confirm"
-            loading={roleBusy}
-            onClick={() => void confirmRole()}
-          >
+          <Button data-testid="role-confirm" loading={roleBusy} onClick={() => void confirmRole()}>
             Подтвердить
           </Button>
           <Button variant="ghost" onClick={() => setPendingRole(null)}>

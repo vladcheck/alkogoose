@@ -17,13 +17,21 @@ pre-commit:
         - rebase
       run: go vet $(echo {staged_files} | tr ' ' '\n' | xargs -n1 dirname | sort -u | sed 's|^|./|')
 
-    web-eslint:
+    web-oxlint:
       root: web
       glob: "*.{ts,tsx}"
       skip:
         - merge
         - rebase
-      run: pnpm exec eslint --max-warnings 0 {staged_files}
+      run: pnpm exec oxlint --max-warnings 0 {staged_files}
+
+    web-oxfmt:
+      root: web
+      glob: "*.{ts,tsx,css,json}"
+      skip:
+        - merge
+        - rebase
+      run: pnpm exec oxfmt --check {staged_files}
 
     web-typecheck:
       root: web

@@ -23,9 +23,7 @@ function renderRegister(): void {
 
 describe("RegisterPage", () => {
   beforeEach(() => {
-    __setClient(
-      createClient({ baseUrl: "/v1", getAccess: () => "t", getRefresh: () => "r" }),
-    );
+    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "t", getRefresh: () => "r" }));
   });
 
   it("успешная регистрация ведёт на главную", async () => {
@@ -43,19 +41,14 @@ describe("RegisterPage", () => {
     await user.type(screen.getByLabelText("Email"), "new@example.com");
     await user.type(screen.getByLabelText("Пароль"), "short");
     await user.click(screen.getByRole("button", { name: "Создать аккаунт" }));
-    expect(await screen.findByTestId("register-error")).toHaveTextContent(
-      "не менее 8",
-    );
+    expect(await screen.findByTestId("register-error")).toHaveTextContent("не менее 8");
     expect(screen.queryByTestId("home")).not.toBeInTheDocument();
   });
 
   it("серверная ошибка показывается как есть", async () => {
     server.use(
       http.post("/v1/auth/register", () =>
-        HttpResponse.json(
-          { code: "conflict", message: "email занят" },
-          { status: 409 },
-        ),
+        HttpResponse.json({ code: "conflict", message: "email занят" }, { status: 409 }),
       ),
     );
     const user = userEvent.setup();
@@ -70,9 +63,6 @@ describe("RegisterPage", () => {
 
   it("ссылается на вход", () => {
     renderRegister();
-    expect(screen.getByRole("link", { name: "Войти" })).toHaveAttribute(
-      "href",
-      "/login",
-    );
+    expect(screen.getByRole("link", { name: "Войти" })).toHaveAttribute("href", "/login");
   });
 });

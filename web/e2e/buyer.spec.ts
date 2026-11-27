@@ -54,8 +54,15 @@ test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel s
   await page.getByRole("button", { name: "Создать заказ" }).click();
   // Slots are global: a parallel suite run may occupy the default slot.
   // If the busy banner appears, take the suggested slot and retry.
-  await expect(page.getByTestId("slot-busy-banner").or(page.getByTestId("checkout-pay")).first()).toBeVisible({ timeout: 15_000 });
-  if (await page.getByTestId("slot-busy-banner").isVisible().catch(() => false)) {
+  await expect(
+    page.getByTestId("slot-busy-banner").or(page.getByTestId("checkout-pay")).first(),
+  ).toBeVisible({ timeout: 15_000 });
+  if (
+    await page
+      .getByTestId("slot-busy-banner")
+      .isVisible()
+      .catch(() => false)
+  ) {
     await page.getByTestId("use-suggested-slot").click();
     await page.getByRole("button", { name: "Создать заказ" }).click();
   }
@@ -115,7 +122,9 @@ test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel s
   expect(busyBody.suggested_slot).toBeTruthy();
 
   // Vintage filter round-trips through the catalog API.
-  const vintage = await request.get("/v1/catalog?min_vintage=2015&max_vintage=2015", { headers: auth });
+  const vintage = await request.get("/v1/catalog?min_vintage=2015&max_vintage=2015", {
+    headers: auth,
+  });
   expect(vintage.ok()).toBeTruthy();
 
   await page.goto(`/orders/${secondId}`);

@@ -22,9 +22,7 @@ function renderVibe(): void {
 
 describe("VibePage", () => {
   beforeEach(() => {
-    __setClient(
-      createClient({ baseUrl: "/v1", getAccess: () => "t", getRefresh: () => "r" }),
-    );
+    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "t", getRefresh: () => "r" }));
   });
 
   it("рекомендации с оценкой и поводом", async () => {
@@ -48,9 +46,7 @@ describe("VibePage", () => {
     renderVibe();
     await user.type(screen.getByTestId("vibe-text"), "что-то редкое");
     await user.click(screen.getByRole("button", { name: "Подобрать" }));
-    await waitFor(() =>
-      expect(screen.getByTestId("vibe-empty-hint")).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByTestId("vibe-empty-hint")).toBeInTheDocument());
   });
 
   it("ошибка показывает баннер", async () => {
@@ -63,9 +59,7 @@ describe("VibePage", () => {
     renderVibe();
     await user.type(screen.getByTestId("vibe-text"), "вечер");
     await user.click(screen.getByRole("button", { name: "Подобрать" }));
-    await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent("вайб сломался"),
-    );
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("вайб сломался"));
   });
 
   it("валидация пустого запроса", async () => {
@@ -88,8 +82,6 @@ describe("VibePage", () => {
     await user.type(screen.getByTestId("vibe-followup"), "послаще");
     await user.click(screen.getByRole("button", { name: "Уточнить" }));
     await waitFor(() => expect(screen.getByTestId("vibe-results")).toBeInTheDocument());
-    expect((screen.getByTestId("vibe-text") as HTMLTextAreaElement).value).toContain(
-      "послаще",
-    );
+    expect((screen.getByTestId("vibe-text") as HTMLTextAreaElement).value).toContain("послаще");
   });
 });

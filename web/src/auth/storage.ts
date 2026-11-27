@@ -10,10 +10,7 @@ export function loadTokens(): StoredTokens | null {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredTokens>;
-    if (
-      typeof parsed.access_token === "string" &&
-      typeof parsed.refresh_token === "string"
-    ) {
+    if (typeof parsed.access_token === "string" && typeof parsed.refresh_token === "string") {
       return {
         access_token: parsed.access_token,
         refresh_token: parsed.refresh_token,

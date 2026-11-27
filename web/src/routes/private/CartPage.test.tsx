@@ -7,13 +7,7 @@ import { createClient } from "../../api/client";
 import { __setClient, SessionProvider } from "../../auth/session";
 import { RequireAuth } from "../../auth/guards";
 import { server } from "../../test/handlers";
-import {
-  makeBuyer,
-  makeCart,
-  makeCartItem,
-  makeMe,
-  makeProductCard,
-} from "../../test/factories";
+import { makeBuyer, makeCart, makeCartItem, makeMe, makeProductCard } from "../../test/factories";
 import { CartPage } from "./CartPage";
 
 function setup(cart = makeCart([makeCartItem("p-1", 2)])): void {
@@ -22,9 +16,7 @@ function setup(cart = makeCart([makeCartItem("p-1", 2)])): void {
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
   server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-  __setClient(
-    createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }),
-  );
+  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
   server.use(http.get("/v1/cart", () => HttpResponse.json(cart)));
   render(
     <MemoryRouter initialEntries={["/cart"]}>
@@ -64,15 +56,17 @@ describe("CartPage", () => {
 
   it("shows error with retry", async () => {
     setup();
-    server.use(http.get("/v1/cart", () => HttpResponse.json({ code: "internal", message: "boom" }, { status: 500 })));
+    server.use(
+      http.get("/v1/cart", () =>
+        HttpResponse.json({ code: "internal", message: "boom" }, { status: 500 }),
+      ),
+    );
     localStorage.setItem(
       "alkogoose.session.v1",
       JSON.stringify({ access_token: "a", refresh_token: "r" }),
     );
     server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-    __setClient(
-      createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }),
-    );
+    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
     render(
       <MemoryRouter initialEntries={["/cart"]}>
         <SessionProvider>
@@ -94,16 +88,12 @@ describe("CartPage", () => {
 
   it("increments qty via PUT full list", async () => {
     const user = userEvent.setup();
-    const updated = makeCart([
-      { product_id: "p-1", qty: 3, card: makeProductCard("p-1") },
-    ]);
+    const updated = makeCart([{ product_id: "p-1", qty: 3, card: makeProductCard("p-1") }]);
     setup();
     await screen.findByTestId("cart-lines");
     server.use(http.put("/v1/cart", () => HttpResponse.json(updated)));
     await user.click(screen.getByLabelText("Увеличить Виски Выдержанный"));
-    await waitFor(() =>
-      expect(screen.getByTestId("cart-qty-p-1")).toHaveTextContent("3"),
-    );
+    await waitFor(() => expect(screen.getByTestId("cart-qty-p-1")).toHaveTextContent("3"));
   });
 
   it("clears cart after confirm", async () => {

@@ -16,7 +16,7 @@ Env: `VITE_API_BASE` (default `/v1`).
 
 ```bash
 pnpm run typecheck  # tsc --noEmit
-pnpm run lint       # eslint
+pnpm run lint       # oxlint + oxfmt --check
 pnpm run coverage   # vitest --coverage
 ```
 

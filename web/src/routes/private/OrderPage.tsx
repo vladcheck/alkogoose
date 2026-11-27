@@ -3,15 +3,7 @@ import type { ReactNode } from "react";
 import { useParams } from "react-router";
 import { cancelOrder, getOrder, payOrder } from "../../api/endpoints";
 import type { OrderWithPayment } from "../../api/types";
-import {
-  Badge,
-  Banner,
-  Button,
-  Modal,
-  PriceTag,
-  Skeleton,
-  Table,
-} from "../../ui/components";
+import { Badge, Banner, Button, Modal, PriceTag, Skeleton, Table } from "../../ui/components";
 import { formatMoney } from "../../ui/format";
 import { usePrivateClient, errorMessage } from "./client";
 
@@ -88,20 +80,16 @@ export function OrderPage(): ReactNode {
   }
 
   if (!order && !error) return <Skeleton />;
-  if (error && !order)
-    return <Banner tone="error" message={error} onRetry={() => void load(id)} />;
+  if (error && !order) return <Banner tone="error" message={error} onRetry={() => void load(id)} />;
   if (!order) return null;
 
-  const payable =
-    order.status === "created" || order.status === "payment_pending";
+  const payable = order.status === "created" || order.status === "payment_pending";
 
   return (
     <div data-testid="order-detail">
       <h1>Заказ #{order.id.slice(0, 8)}</h1>
       {error ? <Banner tone="error" message={error} /> : null}
-      <Badge tone={order.status === "paid" ? "success" : "info"}>
-        {order.status}
-      </Badge>
+      <Badge tone={order.status === "paid" ? "success" : "info"}>{order.status}</Badge>
       <p>
         Адрес: {order.address_line} · Слот: {order.slot}
       </p>
