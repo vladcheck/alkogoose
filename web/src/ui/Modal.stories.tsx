@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { fn } from "storybook/test";
 import { Modal } from "./components";
 
 const meta = {
@@ -6,7 +7,7 @@ const meta = {
   component: Modal,
   args: {
     title: "Подтверждение",
-    onClose: () => {},
+    onClose: fn(),
   },
 } satisfies Meta<typeof Modal>;
 

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, userEvent, within } from "storybook/test";
 import { Button } from "./components";
 
 const meta = {
@@ -6,6 +7,7 @@ const meta = {
   component: Button,
   args: {
     children: "Добавить в корзину",
+    onClick: fn(),
   },
 } satisfies Meta<typeof Button>;
 
@@ -14,6 +16,12 @@ type Story = StoryObj<typeof meta>;
 
 export const Primary: Story = {
   args: { variant: "primary" },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const button = canvas.getByRole("button", { name: "Добавить в корзину" });
+    await userEvent.click(button);
+    await expect(args.onClick).toHaveBeenCalled();
+  },
 };
 
 export const Secondary: Story = {
