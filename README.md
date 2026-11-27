@@ -24,3 +24,7 @@ seed admin `admin@alkogoose.local` / `admin123`).
 ## gRPC ports
 
 See [proto/README.md](proto/README.md): AuthService 9001 … PaymentService 9009. REST BFF: 8080.
+
+## Git hooks
+
+Fast pre-commit checks via [lefthook](https://github.com/evilmartians/lefthook): run `lefthook install` after clone. Hooks mirror the CI jobs (`go vet`, `web-lint`, `buf lint`) but only on staged files, so backend/frontend devs only pay for their side.

@@ -1,0 +1,43 @@
+# Fast pre-commit checks (staged files only, seconds not minutes).
+# Full builds, tests, and full-repo lint stay in CI.
+# Install after clone: `lefthook install`
+pre-commit:
+  commands:
+    go-fmt:
+      glob: "*.go"
+      skip:
+        - merge
+        - rebase
+      run: gofmt -l {staged_files} | grep . && exit 1 || exit 0
+
+    go-vet:
+      glob: "*.go"
+      skip:
+        - merge
+        - rebase
+      run: go vet $(echo {staged_files} | tr ' ' '\n' | xargs -n1 dirname | sort -u | sed 's|^|./|')
+
+    web-eslint:
+      root: web
+      glob: "*.{ts,tsx}"
+      skip:
+        - merge
+        - rebase
+      run: npx eslint --max-warnings 0 {staged_files}
+
+    web-typecheck:
+      root: web
+      glob: "*.{ts,tsx,json}"
+      skip:
+        - merge
+        - rebase
+      run: npm run typecheck
+
+    buf-lint:
+      glob:
+        - "proto/*.proto"
+        - "proto/**/*.proto"
+      skip:
+        - merge
+        - rebase
+      run: buf lint
