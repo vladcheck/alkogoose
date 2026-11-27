@@ -1,13 +1,14 @@
 import { Link } from "react-router";
 import type { ReactNode } from "react";
-import { Card } from "../../ui/components";
+import { WineOff } from "lucide-react";
 
 export function NotFoundPage(): ReactNode {
   return (
-    <Card data-testid="not-found" data-wineband="true">
+    <section data-testid="not-found">
+      <WineOff data-testid="not-found-icon" size={80} aria-hidden="true" />
       <h1>Страница не найдена</h1>
       <p>Такой полки в нашем погребе нет.</p>
       <Link to="/">На главную</Link>
-    </Card>
+    </section>
   );
 }
