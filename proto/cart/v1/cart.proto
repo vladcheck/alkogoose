@@ -71,7 +71,8 @@ message CheckoutRequest {
 
 message CheckoutResponse {
   Cart cart = 1;
-  string checkout_token = 2;
+  // checkout_token removed: dead contract, never enforced
+  reserved 2;
 }
 
 service CartService {

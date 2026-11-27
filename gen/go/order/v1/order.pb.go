@@ -256,7 +256,6 @@ type CreateOrderRequest struct {
 	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	AddressLine   string                 `protobuf:"bytes,2,opt,name=address_line,json=addressLine,proto3" json:"address_line,omitempty"`
 	Slot          string                 `protobuf:"bytes,3,opt,name=slot,proto3" json:"slot,omitempty"`
-	CheckoutToken string                 `protobuf:"bytes,4,opt,name=checkout_token,json=checkoutToken,proto3" json:"checkout_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -308,13 +307,6 @@ func (x *CreateOrderRequest) GetAddressLine() string {
 func (x *CreateOrderRequest) GetSlot() string {
 	if x != nil {
 		return x.Slot
-	}
-	return ""
-}
-
-func (x *CreateOrderRequest) GetCheckoutToken() string {
-	if x != nil {
-		return x.CheckoutToken
 	}
 	return ""
 }
@@ -768,12 +760,11 @@ const file_proto_order_v1_order_proto_rawDesc = "" +
 	"\faddress_line\x18\x06 \x01(\tR\vaddressLine\x12\x12\n" +
 	"\x04slot\x18\a \x01(\tR\x04slot\x12\x1d\n" +
 	"\n" +
-	"created_at\x18\b \x01(\tR\tcreatedAt\"\x8b\x01\n" +
+	"created_at\x18\b \x01(\tR\tcreatedAt\"j\n" +
 	"\x12CreateOrderRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12!\n" +
 	"\faddress_line\x18\x02 \x01(\tR\vaddressLine\x12\x12\n" +
-	"\x04slot\x18\x03 \x01(\tR\x04slot\x12%\n" +
-	"\x0echeckout_token\x18\x04 \x01(\tR\rcheckoutToken\"F\n" +
+	"\x04slot\x18\x03 \x01(\tR\x04slotJ\x04\b\x04\x10\x05\"F\n" +
 	"\x13CreateOrderResponse\x12/\n" +
 	"\x05order\x18\x01 \x01(\v2\x19.alkogoose.order.v1.OrderR\x05order\",\n" +
 	"\x0fGetOrderRequest\x12\x19\n" +

@@ -678,7 +678,6 @@ func (x *CheckoutRequest) GetUserId() string {
 type CheckoutResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Cart          *Cart                  `protobuf:"bytes,1,opt,name=cart,proto3" json:"cart,omitempty"`
-	CheckoutToken string                 `protobuf:"bytes,2,opt,name=checkout_token,json=checkoutToken,proto3" json:"checkout_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -718,13 +717,6 @@ func (x *CheckoutResponse) GetCart() *Cart {
 		return x.Cart
 	}
 	return nil
-}
-
-func (x *CheckoutResponse) GetCheckoutToken() string {
-	if x != nil {
-		return x.CheckoutToken
-	}
-	return ""
 }
 
 var File_proto_cart_v1_cart_proto protoreflect.FileDescriptor
@@ -772,10 +764,9 @@ const file_proto_cart_v1_cart_proto_rawDesc = "" +
 	"\x11ClearCartResponse\x12+\n" +
 	"\x04cart\x18\x01 \x01(\v2\x17.alkogoose.cart.v1.CartR\x04cart\"*\n" +
 	"\x0fCheckoutRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"f\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"E\n" +
 	"\x10CheckoutResponse\x12+\n" +
-	"\x04cart\x18\x01 \x01(\v2\x17.alkogoose.cart.v1.CartR\x04cart\x12%\n" +
-	"\x0echeckout_token\x18\x02 \x01(\tR\rcheckoutToken2\x9d\x04\n" +
+	"\x04cart\x18\x01 \x01(\v2\x17.alkogoose.cart.v1.CartR\x04cartJ\x04\b\x02\x10\x032\x9d\x04\n" +
 	"\vCartService\x12P\n" +
 	"\aGetCart\x12!.alkogoose.cart.v1.GetCartRequest\x1a\".alkogoose.cart.v1.GetCartResponse\x12P\n" +
 	"\aAddItem\x12!.alkogoose.cart.v1.AddItemRequest\x1a\".alkogoose.cart.v1.AddItemResponse\x12b\n" +

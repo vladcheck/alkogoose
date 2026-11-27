@@ -38,7 +38,8 @@ message CreateOrderRequest {
   string user_id = 1;
   string address_line = 2;
   string slot = 3;
-  string checkout_token = 4;
+  // checkout_token removed: dead contract, never enforced
+  reserved 4;
 }
 
 message CreateOrderResponse {
