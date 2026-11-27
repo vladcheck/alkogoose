@@ -471,14 +471,21 @@ func (m *Memory) MarkPaymentSucceeded(paymentID, providerPayment string) error {
 	return nil
 }
 
-func (m *Memory) MarkPaymentRefunded(paymentID string) error {
+func (m *Memory) MarkPaymentRefunded(paymentID string, amountMinor int64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	p, ok := m.payments[paymentID]
 	if !ok {
 		return ErrNotFound
 	}
-	p.Status = "refunded"
+	if p.Status == "refunded" || p.Status == "partially_refunded" {
+		return ErrConflict
+	}
+	if amountMinor <= 0 || amountMinor >= p.AmountMinor {
+		p.Status = "refunded"
+		return nil
+	}
+	p.Status = "partially_refunded"
 	return nil
 }
 

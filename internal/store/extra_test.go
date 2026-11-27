@@ -134,7 +134,7 @@ func TestMemoryCartErrors(t *testing.T) {
 	if err := s.MarkPaymentSucceeded("nope", "x"); err == nil {
 		t.Fatal("expected not-found")
 	}
-	if err := s.MarkPaymentRefunded("nope"); err == nil {
+	if err := s.MarkPaymentRefunded("nope", 0); err == nil {
 		t.Fatal("expected not-found")
 	}
 	if _, err := s.PaymentByID("nope"); err == nil {
@@ -157,12 +157,35 @@ func TestMemoryCartErrors(t *testing.T) {
 	if _, err := s.CancelOrder("other", o2.ID); err == nil {
 		t.Fatal("other user cancel must fail")
 	}
-	if err := s.MarkPaymentRefunded(pay.ID); err != nil {
+	if err := s.MarkPaymentRefunded(pay.ID, 0); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.PaymentByID(pay.ID)
 	if got.Status != "refunded" {
 		t.Fatalf("status=%q", got.Status)
+	}
+	if err := s.MarkPaymentRefunded(pay.ID, 5); err == nil {
+		t.Fatal("second refund must fail")
+	}
+	_ = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	o3, _ := s.CreateOrderFromCart("u", "a", "s3")
+	pay3, _ := s.CreatePayment(o3.ID, 100, "RUB", "stub")
+	if err := s.MarkPaymentRefunded(pay3.ID, 40); err != nil {
+		t.Fatal(err)
+	}
+	got3, _ := s.PaymentByID(pay3.ID)
+	if got3.Status != "partially_refunded" {
+		t.Fatalf("status=%q", got3.Status)
+	}
+	_ = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	o4, _ := s.CreateOrderFromCart("u", "a", "s4")
+	pay4, _ := s.CreatePayment(o4.ID, 100, "RUB", "stub")
+	if err := s.MarkPaymentRefunded(pay4.ID, 100); err != nil {
+		t.Fatal(err)
+	}
+	got4, _ := s.PaymentByID(pay4.ID)
+	if got4.Status != "refunded" {
+		t.Fatalf("status=%q", got4.Status)
 	}
 	if len(s.OrdersOf("nobody")) != 0 {
 		t.Fatal("expected no orders")

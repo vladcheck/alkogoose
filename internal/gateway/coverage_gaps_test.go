@@ -419,19 +419,54 @@ func TestRefundAmountValidation(t *testing.T) {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
 	})
-	t.Run("exact total 200", func(t *testing.T) {
+	t.Run("exact total 200 refunded", func(t *testing.T) {
 		s, adminTok, oid := newPaidOrder(t)
 		total := paymentTotal(t, s, oid)
 		rec := doReq(t, s, "POST", "/v1/admin/orders/"+oid+"/refund", adminTok, map[string]any{"amount_minor": total})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		if out["status"] != "refunded" {
+			t.Fatalf("status=%v body=%s", out["status"], rec.Body.String())
+		}
 	})
-	t.Run("absent 200", func(t *testing.T) {
+	t.Run("absent 200 refunded", func(t *testing.T) {
 		s, adminTok, oid := newPaidOrder(t)
 		rec := doReq(t, s, "POST", "/v1/admin/orders/"+oid+"/refund", adminTok, nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		if out["status"] != "refunded" {
+			t.Fatalf("status=%v body=%s", out["status"], rec.Body.String())
+		}
+	})
+	t.Run("partial 200 partially_refunded", func(t *testing.T) {
+		s, adminTok, oid := newPaidOrder(t)
+		total := paymentTotal(t, s, oid)
+		if total < 2 {
+			t.Skip("total too small for partial refund")
+		}
+		rec := doReq(t, s, "POST", "/v1/admin/orders/"+oid+"/refund", adminTok, map[string]any{"amount_minor": total - 1})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		if out["status"] != "partially_refunded" {
+			t.Fatalf("status=%v body=%s", out["status"], rec.Body.String())
+		}
+		if rec := doReq(t, s, "POST", "/v1/admin/orders/"+oid+"/refund", adminTok, nil); rec.Code != http.StatusBadRequest {
+			t.Fatalf("second refund code=%d body=%s", rec.Code, rec.Body.String())
 		}
 	})
 }

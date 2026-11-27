@@ -230,7 +230,11 @@ func (s *Server) handleAdminRefund(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.Store.MarkPaymentRefunded(pay.ID); err != nil {
+	var amountMinor int64
+	if body.AmountMinor != nil {
+		amountMinor = *body.AmountMinor
+	}
+	if err := s.Store.MarkPaymentRefunded(pay.ID, amountMinor); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}

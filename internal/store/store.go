@@ -176,7 +176,7 @@ type Store interface {
 	PaymentByID(id string) (Payment, error)
 	PaymentByOrder(orderID string) (Payment, error)
 	MarkPaymentSucceeded(paymentID, providerPayment string) error
-	MarkPaymentRefunded(paymentID string) error
+	MarkPaymentRefunded(paymentID string, amountMinor int64) error
 	CreateUpload(u Upload) Upload
 	UploadByID(id string) (Upload, error)
 	ConfirmUpload(id string) (Upload, error)
