@@ -177,7 +177,7 @@ func TestPublicUserPrivacyName(t *testing.T) {
 		t.Fatal(err)
 	}
 	name, _ := out["name"].(string)
-	if len(name) < 5 || name[:5] != "user_" {
+	if name != "Test Buyer" {
 		t.Fatalf("name=%q body=%s", name, rec.Body.String())
 	}
 	if _, ok := out["email"]; ok {

@@ -239,6 +239,8 @@ export interface LoginBody {
 export interface RegisterBody {
   email: string;
   password: string;
+  full_name: string;
+  birthdate: string;
 }
 
 export interface RefreshBody {

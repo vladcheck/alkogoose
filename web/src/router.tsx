@@ -4,6 +4,7 @@ import { RequireAdmin, RequireAuth } from "./auth/guards";
 import { AdminOrdersPage } from "./routes/admin/AdminOrdersPage";
 import { AdminProductsPage } from "./routes/admin/AdminProductsPage";
 import { AdminUsersPage } from "./routes/admin/AdminUsersPage";
+import { AccountPage } from "./routes/private/AccountPage";
 import { CartPage } from "./routes/private/CartPage";
 import { CheckoutPage } from "./routes/private/CheckoutPage";
 import { OrderPage } from "./routes/private/OrderPage";
@@ -43,6 +44,7 @@ export const routes = [
   { path: "/login", element: LoginPage },
   { path: "/register", element: RegisterPage },
   { path: "/cart", element: authed(CartPage) },
+  { path: "/account", element: authed(AccountPage) },
   { path: "/checkout", element: authed(CheckoutPage) },
   { path: "/orders", element: authed(OrdersPage) },
   { path: "/orders/:id", element: authed(OrderPage) },

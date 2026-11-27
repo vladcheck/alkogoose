@@ -16,9 +16,8 @@ import {
   logout as apiLogout,
   register as apiRegister,
 } from "../api/endpoints";
-import type { Cart, Profile, User } from "../api/types";
+import type { Cart, Profile, RegisterBody, User } from "../api/types";
 import { clearTokens, loadTokens, saveTokens } from "./storage";
-
 export type SessionStatus = "loading" | "guest" | "user" | "admin";
 
 export interface SessionValue {
@@ -27,7 +26,7 @@ export interface SessionValue {
   profile: Profile | null;
   cart: Cart | null;
   login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string) => Promise<void>;
+  register: (input: RegisterBody) => Promise<void>;
   logout: () => Promise<void>;
   refreshMe: () => Promise<void>;
 }
@@ -119,8 +118,8 @@ export function SessionProvider({ children }: { children: ReactNode }): ReactNod
   );
 
   const register = useCallback(
-    async (email: string, password: string) => {
-      const tokens = await apiRegister(client, { email, password });
+    async (input: RegisterBody) => {
+      const tokens = await apiRegister(client, input);
       saveTokens({
         access_token: tokens.access_token,
         refresh_token: tokens.refresh_token,

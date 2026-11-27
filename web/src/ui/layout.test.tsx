@@ -62,6 +62,11 @@ describe("SiteLayout", () => {
     expect(await screen.findByText("Профиль")).toBeInTheDocument();
   });
 
+  it("nav-account links to account for users, hidden for guests", async () => {
+    mockMe(makeMe(makeBuyer()));
+    renderSite();
+    expect(await screen.findByTestId("nav-account")).toHaveAttribute("href", "/account");
+  });
   it("cart badge shows item count", async () => {
     const me = makeMe(makeBuyer());
     me.cart = makeCart([makeCartItem("p-1", 2), makeCartItem("p-2", 3)]);

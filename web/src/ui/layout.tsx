@@ -21,9 +21,20 @@ export function SiteLayout(): ReactNode {
           <Link to="/cart" data-testid="nav-cart">
             Корзина{count > 0 ? ` (${count})` : ""}
           </Link>
-          <Link to="/me" data-testid="nav-me">
-            {status === "guest" || status === "loading" ? "Войти" : "Профиль"}
-          </Link>
+          {status === "guest" || status === "loading" ? (
+            <Link to="/me" data-testid="nav-me">
+              Войти
+            </Link>
+          ) : (
+            <>
+              <Link to="/account" data-testid="nav-account">
+                Аккаунт
+              </Link>
+              <Link to="/me" data-testid="nav-me">
+                Профиль
+              </Link>
+            </>
+          )}
         </nav>
       </header>
       <main>

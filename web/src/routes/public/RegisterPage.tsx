@@ -2,25 +2,53 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import type { ReactNode } from "react";
 import { useSession } from "../../auth/session";
-import { Button, TextInput } from "../../ui/components";
+import { Banner, Button, TextInput } from "../../ui/components";
+
+/** True when birthdate (YYYY-MM-DD) is at least 18 years before today. */
+export function isAdult(birthdate: string, today: Date = new Date()): boolean {
+  const parts = birthdate.split("-").map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isInteger(n))) return false;
+  const [y, m, d] = parts as [number, number, number];
+  const birth = new Date(y, m - 1, d);
+  if (birth.getFullYear() !== y || birth.getMonth() !== m - 1 || birth.getDate() !== d) {
+    return false;
+  }
+  const cutoff = new Date(today.getFullYear() - 18, today.getMonth(), today.getDate());
+  return birth <= cutoff;
+}
 
 export function RegisterPage(): ReactNode {
   const { register } = useSession();
   const navigate = useNavigate();
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [birthdate, setBirthdate] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(): Promise<void> {
+    if (!name.trim()) {
+      setError("Укажите имя");
+      return;
+    }
     if (password.length < 8) {
       setError("Пароль — не менее 8 символов");
+      return;
+    }
+    if (!birthdate || !isAdult(birthdate)) {
+      setError("Регистрация доступна только с 18 лет");
       return;
     }
     setError(null);
     setBusy(true);
     try {
-      await register(email.trim(), password);
+      await register({
+        email: email.trim(),
+        password,
+        full_name: name.trim(),
+        birthdate,
+      });
       navigate("/", { replace: true });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Не удалось создать аккаунт");
@@ -39,6 +67,12 @@ export function RegisterPage(): ReactNode {
         }}
       >
         <TextInput
+          label="Имя"
+          data-testid="register-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
+        <TextInput
           label="Email"
           type="email"
           data-testid="register-email"
@@ -52,11 +86,17 @@ export function RegisterPage(): ReactNode {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        {error ? (
-          <p data-testid="register-error" role="alert">
-            {error}
-          </p>
-        ) : null}
+        <label>
+          Дата рождения
+          <input
+            type="date"
+            aria-label="Дата рождения"
+            data-testid="register-birthdate"
+            value={birthdate}
+            onChange={(e) => setBirthdate(e.target.value)}
+          />
+        </label>
+        {error ? <Banner tone="error" message={error} data-testid="register-error" /> : null}
         <Button type="submit" loading={busy} data-testid="register-submit">
           Создать аккаунт
         </Button>

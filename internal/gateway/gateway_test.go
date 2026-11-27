@@ -36,9 +36,16 @@ func doReq(t *testing.T, s *Server, method, path, token string, body any) *httpt
 	return rec
 }
 
+func registerBody(email string) map[string]string {
+	return map[string]string{
+		"email": email, "password": "secret123",
+		"full_name": "Test Buyer", "birthdate": "2000-01-01",
+	}
+}
+
 func registerToken(t *testing.T, s *Server, email string) (string, string) {
 	t.Helper()
-	rec := doReq(t, s, "POST", "/v1/auth/register", "", map[string]string{"email": email, "password": "secret123"})
+	rec := doReq(t, s, "POST", "/v1/auth/register", "", registerBody(email))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("register %s: code=%d body=%s", email, rec.Code, rec.Body.String())
 	}
@@ -55,11 +62,11 @@ func registerToken(t *testing.T, s *Server, email string) (string, string) {
 func TestAuthRegisterLoginRefreshLogout(t *testing.T) {
 	s := newTestServer()
 	t.Run("register 201 + duplicate 400", func(t *testing.T) {
-		rec := doReq(t, s, "POST", "/v1/auth/register", "", map[string]string{"email": "u@x.t", "password": "secret123"})
+		rec := doReq(t, s, "POST", "/v1/auth/register", "", registerBody("u@x.t"))
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
-		rec2 := doReq(t, s, "POST", "/v1/auth/register", "", map[string]string{"email": "u@x.t", "password": "secret123"})
+		rec2 := doReq(t, s, "POST", "/v1/auth/register", "", registerBody("u@x.t"))
 		if rec2.Code != http.StatusBadRequest {
 			t.Fatalf("dup code=%d", rec2.Code)
 		}

@@ -3,6 +3,7 @@ package gateway
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/store"
@@ -29,8 +30,10 @@ func (s *Server) issueTokens(w http.ResponseWriter, code int, u store.User) {
 
 func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Email    string `json:"email"`
-		Password string `json:"password"`
+		Email     string `json:"email"`
+		Password  string `json:"password"`
+		FullName  string `json:"full_name"`
+		Birthdate string `json:"birthdate"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
@@ -38,6 +41,19 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	if !strings.Contains(body.Email, "@") || len(body.Password) < 8 {
 		writeErr(w, http.StatusBadRequest, "bad_request", "email must contain @ and password >= 8 chars")
+		return
+	}
+	if strings.TrimSpace(body.FullName) == "" {
+		writeErr(w, http.StatusBadRequest, "bad_request", "full_name is required")
+		return
+	}
+	adult, valid := isAdult(body.Birthdate, time.Now().UTC())
+	if !valid {
+		writeErr(w, http.StatusBadRequest, "bad_request", "birthdate must be a YYYY-MM-DD date")
+		return
+	}
+	if !adult {
+		writeErr(w, http.StatusUnprocessableEntity, "underage", "registration requires age 18 or older")
 		return
 	}
 	hash, err := auth.HashPassword(body.Password)
@@ -50,7 +66,23 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "email already registered")
 		return
 	}
+	s.Store.UpdateProfile(u.ID, func(p *store.Profile) {
+		p.FullName = strings.TrimSpace(body.FullName)
+		p.Birthdate = body.Birthdate
+		p.AgeVerified = true
+	})
 	s.issueTokens(w, http.StatusCreated, u)
+}
+
+// isAdult reports whether birth (YYYY-MM-DD) is at least 18 years before now.
+// The second return is false when birth is not a valid calendar date.
+func isAdult(birth string, now time.Time) (adult, valid bool) {
+	d, err := time.Parse("2006-01-02", birth)
+	if err != nil {
+		return false, false
+	}
+	cutoff := time.Date(now.Year()-18, now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	return !d.After(cutoff), true
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {

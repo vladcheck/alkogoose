@@ -51,14 +51,18 @@ function client() {
 describe("endpoints", () => {
   it("covers all 34 client ops against MSW fixtures", async () => {
     const c = client();
-    const reg = await register(c, { email: "n@example.com", password: "password123" });
+    const reg = await register(c, {
+      email: "n@example.com",
+      password: "password123",
+      full_name: "Тест",
+      birthdate: "2000-01-01",
+    });
     expect(reg.access_token).toBe("access-1");
     const logged = await login(c, { email: "n@example.com", password: "password123" });
     expect(logged.user.id).toBeTruthy();
     const tok = await refresh(c, { refresh_token: "refresh-1" });
     expect(tok.access_token).toBe("access-2");
     await logout(c, { refresh_token: "refresh-1" });
-
     const me = await getMe(c);
     expect(me.user.id).toBeTruthy();
     expect((await patchMe(c, { full_name: "Имя" })).full_name).toBe("Имя");
