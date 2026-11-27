@@ -223,18 +223,15 @@ span[data-tone] {
 }
 span[data-tone="success"] {
   color: var(--success);
-  border-color: var(--border);
-  background: var(--surface-2);
+  border-color: color-mix(in oklch, var(--success) 45%, var(--border));
 }
 span[data-tone="warning"] {
   color: var(--warning);
-  border-color: var(--border);
-  background: var(--surface-2);
+  border-color: color-mix(in oklch, var(--warning) 45%, var(--border));
 }
 span[data-tone="error"] {
   color: var(--error);
-  border-color: var(--border);
-  background: var(--surface-2);
+  border-color: color-mix(in oklch, var(--error) 45%, var(--border));
 }
 span[data-tone="info"] {
   color: var(--muted);
