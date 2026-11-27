@@ -241,15 +241,16 @@ export function CatalogPage(): ReactNode {
               <div data-testid="catalog-grid">
                 {items.map((p) => (
                   <Card key={p.id} data-testid="product-card">
-                    <ProductPhoto kind={p.kind} name={p.name} url={p.photo_url} />
-                    <h3>{p.name}</h3>
-                    <p>
-                      {p.kind}
-                      {p.brand ? ` · ${p.brand}` : ""}
-                    </p>
-                    <PriceTag money={p.price} />
-                    <Badge tone="success">В наличии</Badge>
-                    <Link to={`/product/${p.id}`}>К карточке</Link>
+                    <Link to={`/product/${p.id}`} data-testid="product-card-link">
+                      <ProductPhoto kind={p.kind} name={p.name} url={p.photo_url} />
+                      <h3>{p.name}</h3>
+                      <p>
+                        {p.kind}
+                        {p.brand ? ` · ${p.brand}` : ""}
+                      </p>
+                      <PriceTag money={p.price} />
+                      <Badge tone="success">В наличии</Badge>
+                    </Link>
                   </Card>
                 ))}
               </div>

@@ -33,6 +33,13 @@ describe("CatalogPage", () => {
     expect(screen.getByText("Виски Выдержанный")).toBeInTheDocument();
   });
 
+  it("карточка целиком ссылка на товар, без «К карточке»", async () => {
+    renderCatalog();
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    expect(screen.queryByText("К карточке")).not.toBeInTheDocument();
+    expect(screen.getByTestId("product-card-link")).toHaveAttribute("href", "/product/p-1");
+  });
+
   it("пустая выдача показывает CTA сброса", async () => {
     server.use(
       http.get("/v1/catalog", () =>
