@@ -207,18 +207,19 @@ table th[data-numeric] {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- Badges ---- */
+/* ---- Badges: vintage cellar shelf tags ---- */
 span[data-tone] {
   display: inline-block;
-  border-radius: var(--r-sharp);
-  font-size: var(--step-tiny);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 2px 8px;
+  padding: var(--sp-1) var(--sp-3);
   border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--muted);
-  box-shadow: none;
+  border-radius: var(--r-sharp);
+  background: var(--surface);
+  font-family: var(--font-display);
+  font-size: var(--step-tiny);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
 }
 span[data-tone="success"] {
   color: var(--success);
@@ -238,7 +239,6 @@ span[data-tone="error"] {
 span[data-tone="info"] {
   color: var(--muted);
   border-color: var(--border);
-  background: var(--surface-2);
 }
 
 /* ---- Price tag: brass shelf label ---- */
