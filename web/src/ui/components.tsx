@@ -267,13 +267,7 @@ export function Badge({
 export function Skeleton({ ...rest }: HTMLAttributes<HTMLDivElement> & TestId): ReactNode {
   const { ["data-testid"]: testId, ...divRest } = rest;
   return (
-    <div
-      data-testid={testId ?? "skeleton"}
-      aria-busy="true"
-      aria-label="Загрузка"
-      style={{ animation: "opacity 200ms var(--ease-out)" }}
-      {...divRest}
-    />
+    <div data-testid={testId ?? "skeleton"} aria-busy="true" aria-label="Загрузка" {...divRest} />
   );
 }
 
@@ -456,7 +450,9 @@ export function ProductPhoto({
   const monogram = KIND_MONOGRAM[kind.toLowerCase()] ?? "А";
   return (
     <div data-testid="product-photo-fallback" role="img" aria-label={name}>
-      {monogram}
+      <span data-testid="product-photo-monogram" aria-hidden="true">
+        {monogram}
+      </span>
     </div>
   );
 }

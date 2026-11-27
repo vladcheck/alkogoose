@@ -35,6 +35,7 @@
   --dur-fast: 120ms;
   --dur-normal: 200ms;
   --dur-slow: 250ms;
+  color-scheme: dark;
 }
 
 *,

@@ -8,9 +8,11 @@ function ToastHarness() {
       <button type="button" onClick={() => push("Добавлено в корзину")}>
         Показать тост
       </button>
-      <ul>
+      <ul data-testid="toast-list">
         {toasts.map((t) => (
-          <li key={t}>{t}</li>
+          <li key={t} data-testid="toast-item">
+            {t}
+          </li>
         ))}
       </ul>
     </div>

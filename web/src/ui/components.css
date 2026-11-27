@@ -7,13 +7,12 @@
   }
 }
 
-@keyframes ui-skeleton-pulse {
-  0%,
-  100% {
-    opacity: 1;
+@keyframes ui-skeleton-shimmer {
+  from {
+    background-position: 180% 0;
   }
-  50% {
-    opacity: 0.45;
+  to {
+    background-position: -80% 0;
   }
 }
 
@@ -158,6 +157,17 @@ textarea[aria-invalid="true"],
 select[aria-invalid="true"] {
   border-color: var(--error);
 }
+
+select option,
+select optgroup {
+  background-color: var(--surface);
+  color: var(--fg);
+}
+select:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 p[role="alert"] {
   color: var(--error);
   font-size: var(--step-small);
@@ -243,10 +253,16 @@ span[data-testid="price-tag"] {
 /* ---- Skeleton ---- */
 div[data-testid="skeleton"],
 div[data-testid="skeleton-loading"] {
-  background: var(--surface-2);
+  background: linear-gradient(
+    100deg,
+    var(--surface-2) 40%,
+    color-mix(in oklch, var(--fg) 12%, var(--surface-2)) 50%,
+    var(--surface-2) 60%
+  );
+  background-size: 200% 100%;
   border-radius: var(--r-sharp);
   min-height: 24px;
-  animation: ui-skeleton-pulse var(--dur-slow) var(--ease-out) infinite;
+  animation: ui-skeleton-shimmer 1.4s var(--ease-out) infinite;
 }
 
 /* ---- Banner ---- */
@@ -271,6 +287,28 @@ div[data-testid^="banner-"] button[data-testid="banner-retry"] {
   border-radius: var(--r-sharp);
   color: var(--fg);
   cursor: pointer;
+}
+
+/* ---- Toasts ---- */
+ul[data-testid="toast-list"] {
+  position: fixed;
+  right: var(--sp-4);
+  bottom: var(--sp-4);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+li[data-testid="toast-item"] {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  color: var(--fg);
+  padding: 12px 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
 /* ---- Modal ---- */
@@ -350,6 +388,14 @@ div[data-testid="product-card"] img {
   width: 100%;
   border-radius: var(--r-card);
 }
+
+img[data-testid="product-photo"] {
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  width: 100%;
+  border-radius: var(--r-card);
+}
+
 div[data-testid="product-card"] h3 {
   font-size: var(--step-h3);
   line-height: 1.35;
@@ -360,15 +406,21 @@ div[data-testid="product-card"] h3 {
 div[data-testid="product-photo-fallback"] {
   aspect-ratio: 4 / 5;
   width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  container-type: inline-size;
   background: var(--wine);
   border-radius: var(--r-card);
   display: flex;
   align-items: center;
   justify-content: center;
+  color: var(--fg);
+}
+span[data-testid="product-photo-monogram"] {
   font-family: var(--font-display);
   font-weight: 600;
-  font-size: var(--step-h1);
-  color: var(--fg);
+  font-size: 34cqi;
+  line-height: 1;
 }
 
 /* ---- Header / nav (site layout) ---- */
