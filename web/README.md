@@ -1,6 +1,6 @@
 # @alkogoose/web — «Алкогусь» витрина
 
-React 19 + Vite 6 + React Router 7 + TS strict.
+React 19 + Vite 8 + React Router 7 + TS strict.
 
 ## Запуск
 
