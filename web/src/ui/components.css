@@ -459,15 +459,20 @@ a:hover {
 /* ---- Typography scale ---- */
 h1 {
   font-family: var(--font-display);
+  font-style: normal;
   font-size: var(--step-h1);
   line-height: 1.15;
   letter-spacing: -0.01em;
 }
 h2 {
+  font-family: var(--font-display);
+  font-style: normal;
   font-size: var(--step-h2);
   line-height: 1.25;
 }
 h3 {
+  font-family: var(--font-display);
+  font-style: normal;
   font-size: var(--step-h3);
   line-height: 1.35;
 }
