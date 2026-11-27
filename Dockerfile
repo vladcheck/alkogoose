@@ -7,10 +7,10 @@
 #   DATABASE_URL    reserved for future Postgres wiring (MVP uses in-memory store)
 #   SEED_ADMIN      1 seeds admin@alkogoose.local / admin123 (default 1)
 
-FROM node:22-alpine AS webbuild
+FROM node:26-alpine AS webbuild
 WORKDIR /web
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
-RUN corepack enable && pnpm install --frozen-lockfile
+RUN npm install -g pnpm@12.23.0 && pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm run build
 

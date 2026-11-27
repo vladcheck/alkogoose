@@ -51,7 +51,7 @@ jobs:
       - run: python3 -c "from openapi_spec_validator import validate; import yaml; validate(yaml.safe_load(open('api/swagger.yaml'))); print('spec OK')"
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "26"
       - run: npx -y @redocly/cli lint api/swagger.yaml --config .redocly.yaml
 
   go:
@@ -76,7 +76,7 @@ jobs:
           version: 12.23.0
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "26"
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
@@ -108,7 +108,7 @@ jobs:
           version: 12.23.0
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "26"
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
