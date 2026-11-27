@@ -1,8 +1,22 @@
 import type { Preview } from "@storybook/react-vite";
+import { MemoryRouter } from "react-router";
+import { mswLoader } from "msw-storybook-addon/csf3";
+import { SessionProvider } from "../src/auth/session";
+import { mswHandlers } from "./msw-handlers";
 import "../src/ui/tokens.css";
 import "../src/ui/components.css";
 
 const preview: Preview = {
+  decorators: [
+    (Story) => (
+      <MemoryRouter>
+        <SessionProvider>
+          <Story />
+        </SessionProvider>
+      </MemoryRouter>
+    ),
+  ],
+  loaders: [mswLoader],
   parameters: {
     controls: {
       matchers: {
@@ -17,6 +31,9 @@ const preview: Preview = {
       // 'off' - skip a11y checks entirely
       test: "todo",
     },
+  },
+  async beforeEach({ msw }) {
+    msw.use(...mswHandlers);
   },
 };
 
