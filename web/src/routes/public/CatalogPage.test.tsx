@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "../../api/client";
+import { makeCart } from "../../test/factories";
 import { __setClient, SessionProvider } from "../../auth/session";
 import { server } from "../../test/handlers";
 import { CatalogPage } from "./CatalogPage";
@@ -14,6 +15,7 @@ function renderCatalog(route = "/"): void {
       <SessionProvider>
         <Routes>
           <Route path="/" element={<CatalogPage />} />
+          <Route path="/login" element={<div data-testid="login-page" />} />
         </Routes>
       </SessionProvider>
     </MemoryRouter>,
@@ -33,11 +35,43 @@ describe("CatalogPage", () => {
     expect(screen.getByText("Виски Выдержанный")).toBeInTheDocument();
   });
 
-  it("карточка целиком ссылка на товар, без «К карточке»", async () => {
+  it("ссылка ведёт на товар, кнопка корзины вне ссылки", async () => {
     renderCatalog();
     await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
     expect(screen.queryByText("К карточке")).not.toBeInTheDocument();
     expect(screen.getByTestId("product-card-link")).toHaveAttribute("href", "/product/p-1");
+    expect(screen.getByTestId("product-card-link").querySelector("button")).toBeNull();
+    expect(screen.getByTestId("add-to-cart-p-1")).toBeInTheDocument();
+  });
+
+  it("без kind·brand в разметке, kind остаётся в aria-label", async () => {
+    renderCatalog();
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    expect(screen.queryByText("whiskey · Гусь")).not.toBeInTheDocument();
+    expect(screen.getByTestId("product-card-link").getAttribute("aria-label")).toContain("whiskey");
+  });
+
+  it("гость редиректится на логин при добавлении", async () => {
+    const user = userEvent.setup();
+    renderCatalog();
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    await user.click(screen.getByTestId("add-to-cart-p-1"));
+    await waitFor(() => expect(screen.getByTestId("login-page")).toBeInTheDocument());
+  });
+
+  it("пользователь кладёт товар в корзину, счётчик растёт", async () => {
+    localStorage.setItem(
+      "alkogoose.session.v1",
+      JSON.stringify({ access_token: "a", refresh_token: "r" }),
+    );
+    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
+    server.use(http.get("/v1/cart", () => HttpResponse.json(makeCart([]))));
+    const user = userEvent.setup();
+    renderCatalog();
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    expect(screen.queryByTestId("cart-count-p-1")).not.toBeInTheDocument();
+    await user.click(screen.getByTestId("add-to-cart-p-1"));
+    await waitFor(() => expect(screen.getByTestId("cart-count-p-1")).toHaveTextContent("1"));
   });
 
   it("пустая выдача показывает CTA сброса", async () => {

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import type { ReactNode } from "react";
+import { SquarePlus } from "lucide-react";
 import type { ApiClient } from "../../api/client";
 import { ApiError, createClient } from "../../api/client";
-import { listCatalog } from "../../api/endpoints";
+import { getCart, listCatalog, putCart } from "../../api/endpoints";
 import type { ProductCard } from "../../api/types";
-import { __getClient } from "../../auth/session";
+import { __getClient, useSession } from "../../auth/session";
 import { loadTokens } from "../../auth/storage";
 import {
   Badge,
@@ -45,11 +46,15 @@ function useApi(): ApiClient {
 
 export function CatalogPage(): ReactNode {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const client = useApi();
+  const { status, refreshMe } = useSession();
   const [items, setItems] = useState<ProductCard[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [pendingIds, setPendingIds] = useState<Record<string, boolean>>({});
   const queryKey = params.toString();
 
   const filters = useMemo(
@@ -100,6 +105,50 @@ export function CatalogPage(): ReactNode {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, queryKey, attempt]);
+  useEffect(() => {
+    if (status !== "user" && status !== "admin") return;
+    let alive = true;
+    getCart(client)
+      .then((cart) => {
+        if (!alive) return;
+        const next: Record<string, number> = {};
+        for (const item of cart.items) next[item.product_id] = item.qty;
+        setQuantities(next);
+      })
+      .catch(() => {
+        // quantities stay at last known values
+      });
+    return () => {
+      alive = false;
+    };
+  }, [client, status]);
+
+  async function addOne(productId: string): Promise<void> {
+    if (status === "guest" || status === "loading") {
+      navigate("/login?next=/");
+      return;
+    }
+    setPendingIds((prev) => ({ ...prev, [productId]: true }));
+    try {
+      const cart = await getCart(client);
+      const existing = cart.items.find((i) => i.product_id === productId);
+      const merged = [
+        ...cart.items
+          .filter((i) => i.product_id !== productId)
+          .map((i) => ({ product_id: i.product_id, qty: i.qty })),
+        { product_id: productId, qty: (existing?.qty ?? 0) + 1 },
+      ];
+      const updated = await putCart(client, { items: merged });
+      const next: Record<string, number> = {};
+      for (const item of updated.items) next[item.product_id] = item.qty;
+      setQuantities(next);
+      await refreshMe();
+    } catch {
+      // failed add keeps the old count
+    } finally {
+      setPendingIds((prev) => ({ ...prev, [productId]: false }));
+    }
+  }
 
   function setFilter(patch: Record<string, string>): void {
     const next = new URLSearchParams(params);
@@ -241,16 +290,34 @@ export function CatalogPage(): ReactNode {
               <div data-testid="catalog-grid">
                 {items.map((p) => (
                   <Card key={p.id} data-testid="product-card">
-                    <Link to={`/product/${p.id}`} data-testid="product-card-link">
+                    <Link
+                      to={`/product/${p.id}`}
+                      data-testid="product-card-link"
+                      aria-label={`${p.name}, ${p.kind}`}
+                    >
                       <ProductPhoto kind={p.kind} name={p.name} url={p.photo_url} />
                       <h3>{p.name}</h3>
-                      <p>
-                        {p.kind}
-                        {p.brand ? ` · ${p.brand}` : ""}
-                      </p>
-                      <PriceTag money={p.price} />
-                      <Badge tone="success">В наличии</Badge>
                     </Link>
+                    <div data-testid="product-card-actions">
+                      <div>
+                        <PriceTag money={p.price} />
+                        <Badge tone="success">В наличии</Badge>
+                      </div>
+                      <div data-testid={`cart-controls-${p.id}`}>
+                        {(quantities[p.id] ?? 0) > 0 && (
+                          <span data-testid={`cart-count-${p.id}`}>{quantities[p.id]}</span>
+                        )}
+                        <button
+                          type="button"
+                          data-testid={`add-to-cart-${p.id}`}
+                          aria-label={`Добавить ${p.name} в корзину`}
+                          disabled={pendingIds[p.id] === true}
+                          onClick={() => void addOne(p.id)}
+                        >
+                          <SquarePlus size={20} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
                   </Card>
                 ))}
               </div>
