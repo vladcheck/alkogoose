@@ -23,7 +23,7 @@ pre-commit:
       skip:
         - merge
         - rebase
-      run: npx eslint --max-warnings 0 {staged_files}
+      run: pnpm exec eslint --max-warnings 0 {staged_files}
 
     web-typecheck:
       root: web
@@ -31,7 +31,7 @@ pre-commit:
       skip:
         - merge
         - rebase
-      run: npm run typecheck
+      run: pnpm run typecheck
 
     buf-lint:
       glob:

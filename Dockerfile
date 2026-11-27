@@ -9,10 +9,10 @@
 
 FROM node:22-alpine AS webbuild
 WORKDIR /web
-COPY web/package*.json ./
-RUN npm ci
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+RUN corepack enable && pnpm install --frozen-lockfile
 COPY web/ ./
-RUN npm run build
+RUN pnpm run build
 
 FROM golang:1.25-alpine AS build
 WORKDIR /src

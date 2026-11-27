@@ -33,19 +33,19 @@ run:
 	go run ./cmd/gateway
 
 web-install:
-	cd web && npm ci
+	cd web && pnpm install --frozen-lockfile
 
 web-lint:
-	cd web && npm run lint && npm run typecheck
+	cd web && pnpm run lint && pnpm run typecheck
 
 web-test:
-	cd web && npm run coverage
+	cd web && pnpm run coverage
 
 web-build:
-	cd web && npm run build
+	cd web && pnpm run build
 
 web-e2e:
-	cd web && npm run build && npx playwright install --with-deps chromium && npx playwright test
+	cd web && pnpm run build && pnpm exec playwright install --with-deps chromium && pnpm exec playwright test
 
 ci-web: web-lint web-test web-build
 
