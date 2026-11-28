@@ -19,13 +19,13 @@ test("guards: guest cart redirects to login, buyer admin blocked, bad token forc
   await page.goto("/admin/users");
   await expect(page).toHaveURL(/\/\?notice=forbidden|\/$/);
 
-  // Expired/garbage token: seed localStorage with junk, visit /me → login.
+  // Expired/garbage token: seed localStorage with junk, visit /profile → login.
   await page.evaluate(() => {
     localStorage.setItem(
       "alkogoose.session.v1",
       JSON.stringify({ access_token: "garbage", refresh_token: "garbage" }),
     );
   });
-  await page.goto("/me");
+  await page.goto("/profile");
   await expect(page).toHaveURL(/\/login/);
 });

@@ -31,6 +31,6 @@ test("guest: catalog loads, filters narrow grid, product and vibe work", async (
 
   // Login link works.
   await page.goto("/");
-  await page.getByTestId("nav-me").click();
+  await page.getByTestId("nav-login").click();
   await expect(page).toHaveURL(/\/login/);
 });

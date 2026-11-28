@@ -8,7 +8,6 @@ import { CartPage } from "@/routes/private/CartPage";
 import { CheckoutPage } from "@/routes/private/CheckoutPage";
 import { OrderPage } from "@/routes/private/OrderPage";
 import { OrdersPage } from "@/routes/private/OrdersPage";
-import { ProfilePage } from "@/routes/private/ProfilePage";
 import { UserProfilePage } from "@/routes/private/UserProfilePage";
 import { CatalogPage } from "@/routes/public/CatalogPage";
 import { LoginPage } from "@/routes/public/LoginPage";
@@ -48,7 +47,6 @@ export const routes = [
   { path: "/checkout", element: authed(CheckoutPage) },
   { path: "/orders", element: authed(OrdersPage) },
   { path: "/orders/:id", element: authed(OrderPage) },
-  { path: "/me", element: authed(ProfilePage) },
   { path: "/admin/users", element: admin(AdminUsersPage) },
   { path: "/admin/products", element: admin(AdminProductsPage) },
   { path: "/admin/orders", element: admin(AdminOrdersPage) },

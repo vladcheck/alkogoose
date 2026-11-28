@@ -51,10 +51,10 @@ describe("SiteLayout", () => {
     expect(await screen.findByTestId("page")).toBeInTheDocument();
   });
 
-  it("nav-me shows Войти for guests", async () => {
+  it("nav-login shows Войти for guests", async () => {
     renderGuestSite();
     expect(await screen.findByText("Войти")).toBeInTheDocument();
-    expect(screen.getByTestId("nav-me")).toHaveAttribute("href", "/me");
+    expect(screen.getByTestId("nav-login")).toHaveAttribute("href", "/login");
   });
 
   it("authed header shows avatar link to profile, no account links", async () => {
@@ -64,7 +64,7 @@ describe("SiteLayout", () => {
     expect(avatar).toHaveAttribute("href", "/profile");
     const links = within(screen.getByRole("navigation", { name: "Основная" })).getAllByRole("link");
     expect(links).toHaveLength(4);
-    expect(screen.queryByTestId("nav-me")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("nav-login")).not.toBeInTheDocument();
   });
 
   it("avatar link shows photo when avatar_url present", async () => {

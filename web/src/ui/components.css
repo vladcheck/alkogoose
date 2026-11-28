@@ -605,25 +605,6 @@ h2[data-testid^="user-profile-"],
   color: var(--fg);
   margin: 0 0 var(--sp-6);
 }
-/* Profile CTA: kit primary does NOT cover this (primary uses --accent-fg text,
-   12px/20px padding, 2px radius; spec wants black text, 12px/32px, 8px radius),
-   so the sibling's `user-profile-cta` Link hook gets its own rule. Do NOT
-   migrate the sibling to Button primary — reported separately. */
-a.user-profile-cta {
-  display: inline-block;
-  margin-top: var(--sp-8);
-  background: var(--cta-bg);
-  color: var(--cta-fg);
-  font-size: var(--step-body);
-  font-weight: var(--fw-bold);
-  padding: var(--sp-3) var(--sp-8);
-  border-radius: var(--r-cta);
-  text-decoration: none;
-}
-a.user-profile-cta:hover {
-  text-decoration: none;
-  filter: brightness(1.08);
-}
 div[data-testid="user-profile-page"] {
   max-width: 800px;
   margin: 0 auto;

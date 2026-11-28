@@ -37,7 +37,7 @@ export function SiteLayout(): ReactNode {
             Корзина{count > 0 ? ` (${count})` : ""}
           </Link>
           {status === "guest" || status === "loading" ? (
-            <Link to="/me" data-testid="nav-me">
+            <Link to="/login" data-testid="nav-login">
               Войти
             </Link>
           ) : (

@@ -20,10 +20,10 @@ test("admin: role assign+revert, product create+patch, order status+refund", asy
   await page.getByTestId("register-password").fill("password123");
   await page.getByTestId("register-submit").click();
   await expect(page).toHaveURL("/");
-  // Log out the buyer so we can log in as admin.
-  await page.goto("/me");
-  await page.getByRole("button", { name: "Выйти" }).click();
-  await expect(page.getByTestId("nav-me")).toHaveText("Войти");
+  // Log out the buyer so we can log in as admin (clear session, reload as guest).
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/");
+  await expect(page.getByTestId("nav-login")).toHaveText("Войти");
 
   await loginAs(page, "admin@alkogoose.local", "admin123");
 
@@ -59,8 +59,8 @@ test("admin: role assign+revert, product create+patch, order status+refund", asy
   await expect(page.getByTestId("admin-products-table")).toContainText("patched");
 
   // Order status + refund: buyer creates + pays, admin mutates.
-  await page.goto("/me");
-  await page.getByRole("button", { name: "Выйти" }).click();
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/");
   await loginAs(page, buyerEmail, "password123");
   await page.goto("/");
   await page.getByTestId("product-card").first().getByRole("link").click();
@@ -93,8 +93,8 @@ test("admin: role assign+revert, product create+patch, order status+refund", asy
   const orderId = page.url().split("/").pop() ?? "";
   expect(orderId.length).toBeGreaterThan(0);
 
-  await page.goto("/me");
-  await page.getByRole("button", { name: "Выйти" }).click();
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/");
   await loginAs(page, "admin@alkogoose.local", "admin123");
 
   await page.goto("/admin/orders");

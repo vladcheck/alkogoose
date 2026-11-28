@@ -94,11 +94,11 @@ describe("UserProfilePage", () => {
     expect(document.body.innerHTML).not.toMatch(/password_hash|refresh_token|access_token/i);
   });
 
-  it("показывает пустые адреса и ссылку на редактирование", async () => {
+  it("показывает пустые адреса без ссылки на редактирование", async () => {
     authedClient();
     renderProfile();
     expect(await screen.findByTestId("user-profile-addresses-empty")).toBeInTheDocument();
-    expect(screen.getByTestId("user-profile-edit-link")).toHaveAttribute("href", "/me");
+    expect(screen.queryByTestId("user-profile-edit-link")).not.toBeInTheDocument();
   });
 
   it("показывает сохранённый адрес из GET /v1/me", async () => {
@@ -318,18 +318,5 @@ describe("UserProfileView restructure", () => {
     expect(screen.getByTestId("user-profile-address-default-a-1")).toHaveTextContent(
       "По умолчанию",
     );
-  });
-
-  it("cta keeps Link semantics to /me with integration class", () => {
-    const user = makeBuyer();
-    render(
-      <MemoryRouter>
-        <UserProfileView user={user} profile={makeProfile(user.id)} addresses={[]} />
-      </MemoryRouter>,
-    );
-    const link = screen.getByTestId("user-profile-edit-link");
-    expect(link.tagName).toBe("A");
-    expect(link).toHaveAttribute("href", "/me");
-    expect(link).toHaveClass("user-profile-cta");
   });
 });

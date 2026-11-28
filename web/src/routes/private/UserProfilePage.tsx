@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Link } from "react-router";
 import { getMe } from "@/api/endpoints";
 import type { Address, MeAggregate, Profile, User } from "@/api/types";
 import { Badge, Banner, Empty, Skeleton } from "@/ui/components";
@@ -75,10 +74,7 @@ export function UserProfileView({
       <section aria-label="Адреса" data-testid="user-profile-addresses">
         <h2>Адреса</h2>
         {addresses.length === 0 ? (
-          <Empty
-            text="Адресов пока нет. Добавить адрес можно на странице редактирования профиля."
-            data-testid="user-profile-addresses-empty"
-          />
+          <Empty text="Адресов пока нет." data-testid="user-profile-addresses-empty" />
         ) : (
           <ul>
             {addresses.map((a) => (
@@ -105,9 +101,6 @@ export function UserProfileView({
             ))}
           </ul>
         )}
-        <Link to="/me" data-testid="user-profile-edit-link" className="user-profile-cta">
-          Редактировать профиль
-        </Link>
       </section>
     </div>
   );
