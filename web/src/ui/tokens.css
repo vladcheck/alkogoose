@@ -40,6 +40,7 @@
   --underline-offset: 3px;
   --hit-min: 44px;
   --w-modal: 480px;
+  --w-page: 80dvw;
   --w-catalog: 1200px;
   --h-hero: 70vh;
   --size-hero-icon: clamp(var(--sp-12), 18vw, 80px);

@@ -401,11 +401,15 @@ div[data-testid="product-card"] {
   border: var(--bw-line) solid var(--border);
   border-radius: var(--r-card);
   padding: var(--sp-4) var(--sp-6);
+  min-width: 0;
 }
 div[data-testid="product-card"] img {
   aspect-ratio: 4 / 5;
   object-fit: cover;
   width: 100%;
+  max-width: 100%;
+  height: auto;
+  display: block;
   border-radius: var(--r-card);
 }
 
@@ -413,6 +417,9 @@ img[data-testid="product-photo"] {
   aspect-ratio: 4 / 5;
   object-fit: cover;
   width: 100%;
+  max-width: 100%;
+  height: auto;
+  display: block;
   border-radius: var(--r-card);
 }
 
@@ -420,6 +427,8 @@ div[data-testid="product-card"] h3 {
   font-size: var(--step-h3);
   line-height: var(--lh-h3);
   margin: var(--sp-3) 0 var(--sp-1);
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 /* ---- Product photo fallback: drink monogram on wine band ---- */
@@ -466,6 +475,21 @@ div[data-testid="site-layout"] nav a {
 }
 div[data-testid="site-layout"] nav a:hover {
   color: var(--fg);
+}
+
+/* ---- Page content container: bounded, centered, full-bleed on phones ---- */
+div[data-testid="site-layout"] > main {
+  width: 100%;
+  max-width: var(--w-page);
+  margin: 0 auto;
+  padding: 0 var(--sp-6);
+  min-width: 0;
+}
+@media (max-width: 639px) {
+  div[data-testid="site-layout"] > main {
+    max-width: 100%;
+    padding: 0;
+  }
 }
 
 /* ---- Links ---- */
@@ -523,35 +547,44 @@ section[data-testid="not-found"] p {
 }
 
 /* ---- Catalog: filters + grid ---- */
+div[data-testid="catalog-page"] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
 div[data-testid="catalog-filters"] {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
+  min-width: 0;
 }
 div[data-testid="catalog-grid"] {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-4);
-  max-width: var(--w-catalog);
+  width: 100%;
+  min-width: 0;
+  max-width: min(var(--w-catalog), 100%);
   margin: 0 auto;
 }
 @media (min-width: 640px) {
   div[data-testid="catalog-grid"] {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (min-width: 960px) {
   div[data-testid="catalog-grid"] {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (min-width: 1280px) {
   div[data-testid="catalog-grid"] {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 div[data-testid="product-card"] > a[data-testid="product-card-link"] {
   display: block;
+  min-width: 0;
   color: inherit;
   text-decoration: none;
 }

@@ -167,10 +167,17 @@ export function CatalogPage(): ReactNode {
   return (
     <div data-testid="catalog-page">
       <h1>Каталог</h1>
-      <div style={{ display: "flex", gap: 24 }}>
+      <div style={{ display: "flex", gap: "var(--sp-6)", flexWrap: "wrap" }}>
         <aside
           data-testid="catalog-filters"
-          style={{ width: 240, position: "sticky", top: 16, alignSelf: "start" }}
+          style={{
+            width: 240,
+            flexShrink: 0,
+            minWidth: 0,
+            position: "sticky",
+            top: 16,
+            alignSelf: "start",
+          }}
         >
           <div>
             <label htmlFor="filter-kind">Вид</label>
@@ -269,7 +276,7 @@ export function CatalogPage(): ReactNode {
             Сбросить
           </Button>
         </aside>
-        <section style={{ flex: 1 }}>
+        <section style={{ flex: "1 1 0", minWidth: 0 }}>
           {error ? (
             <Banner tone="error" message={error} onRetry={() => setAttempt((n) => n + 1)} />
           ) : items === null ? (
