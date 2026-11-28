@@ -251,14 +251,14 @@ export function AdminProductsPage(): ReactNode {
                 key: "stock",
                 header: "В наличии",
                 render: (p) => (
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
                     data-testid="product-stock"
                     aria-pressed={p.in_stock}
                     onClick={() => void toggleStock(p)}
                   >
                     {p.in_stock ? "да" : "нет"}
-                  </button>
+                  </Button>
                 ),
               },
               {

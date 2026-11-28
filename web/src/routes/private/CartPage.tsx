@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { clearCart, getCart, putCart } from "../../api/endpoints";
 import type { Cart } from "../../api/types";
-import { Banner, Button, Empty, Modal, PriceTag, Skeleton } from "../../ui/components";
+import { Banner, Button, Empty, IconButton, Modal, PriceTag, Skeleton } from "../../ui/components";
 import { usePrivateClient, errorMessage } from "./client";
 
 export function CartPage(): ReactNode {
@@ -99,32 +99,32 @@ export function CartPage(): ReactNode {
               {i.card?.photo_url ? <img src={i.card.photo_url} alt={name} width={64} /> : null}
               <span>{name}</span>
               {price ? <PriceTag money={price} /> : null}
-              <button
-                type="button"
-                aria-label={`Уменьшить ${name}`}
+              <IconButton
+                label={`Уменьшить ${name}`}
+                data-testid={`cart-decr-${i.product_id}`}
                 disabled={busy || i.qty <= 1}
                 onClick={() => changeQty(i.product_id, -1)}
               >
-                −
-              </button>
+                <span aria-hidden="true">−</span>
+              </IconButton>
               <span data-testid={`cart-qty-${i.product_id}`}>{i.qty}</span>
-              <button
-                type="button"
-                aria-label={`Увеличить ${name}`}
+              <IconButton
+                label={`Увеличить ${name}`}
+                data-testid={`cart-incr-${i.product_id}`}
                 disabled={busy}
                 onClick={() => changeQty(i.product_id, 1)}
               >
-                +
-              </button>
+                <span aria-hidden="true">+</span>
+              </IconButton>
               {lineTotal ? <PriceTag money={lineTotal} /> : null}
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 aria-label={`Удалить ${name}`}
                 disabled={busy}
                 onClick={() => removeLine(i.product_id)}
               >
                 Удалить
-              </button>
+              </Button>
             </div>
           );
         })}

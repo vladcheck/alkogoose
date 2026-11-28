@@ -6,7 +6,15 @@ import { listOccasions, recommend, sendFeedback } from "../../api/endpoints";
 import type { Occasion, Recommendation } from "../../api/types";
 import { __getClient, useSession } from "../../auth/session";
 import { loadTokens } from "../../auth/storage";
-import { Banner, Button, Card, PriceTag, Skeleton, Textarea } from "../../ui/components";
+import {
+  Banner,
+  Button,
+  Card,
+  IconButton,
+  PriceTag,
+  Skeleton,
+  Textarea,
+} from "../../ui/components";
 
 const BUDGET_OPTIONS = [
   { value: "", label: "Без лимита" },
@@ -68,15 +76,14 @@ function VibeCard({ rec }: { rec: Recommendation }): ReactNode {
       <p>{rec.reason}</p>
       <div>
         {[1, 2, 3, 4, 5].map((s) => (
-          <button
+          <IconButton
             key={s}
-            type="button"
+            label={`Оценить ${s}`}
             data-testid={`vibe-star-${rec.card.id}-${s}`}
-            aria-label={`Оценить ${s}`}
             onClick={() => void rate(s)}
           >
-            {rated !== null && s <= rated ? "★" : "☆"}
-          </button>
+            <span aria-hidden="true">{rated !== null && s <= rated ? "★" : "☆"}</span>
+          </IconButton>
         ))}
       </div>
       {rated ? <p role="status">Спасибо за оценку</p> : null}

@@ -4,6 +4,8 @@ export { Button } from "./Button";
 export type { ButtonProps, ButtonSize, ButtonVariant } from "./Button";
 export { Card } from "./Card";
 export { Empty } from "./Empty";
+export { IconButton } from "./IconButton";
+export type { IconButtonProps } from "./IconButton";
 export { Modal } from "./Modal";
 export { Pagination } from "./Pagination";
 export { PriceTag } from "./PriceTag";

@@ -1,3 +1,5 @@
+import { Button } from "./components";
+
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useToast } from "./components";
 
@@ -5,9 +7,7 @@ function ToastHarness() {
   const { toasts, push } = useToast();
   return (
     <div>
-      <button type="button" onClick={() => push("Добавлено в корзину")}>
-        Показать тост
-      </button>
+      <Button onClick={() => push("Добавлено в корзину")}>Показать тост</Button>
       <ul data-testid="toast-list">
         {toasts.map((t) => (
           <li key={t} data-testid="toast-item">

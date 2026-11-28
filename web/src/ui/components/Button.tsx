@@ -11,6 +11,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export function Button({
+  type = "button",
   variant = "primary",
   size = "md",
   loading = false,
@@ -21,6 +22,7 @@ export function Button({
   const { ["data-testid"]: testId, ...buttonRest } = rest;
   return (
     <button
+      type={type}
       data-testid={testId ?? `button-${variant}`}
       aria-busy={loading || undefined}
       disabled={disabled ?? loading}

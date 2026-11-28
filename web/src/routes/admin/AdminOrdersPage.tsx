@@ -134,9 +134,9 @@ export function AdminOrdersPage(): ReactNode {
           <p>
             Заказ {orderResult.id}: {orderResult.status}
           </p>
-          <button type="button" onClick={() => push(`Заказ ${orderResult.id}`)}>
+          <Button variant="ghost" onClick={() => push(`Заказ ${orderResult.id}`)}>
             Скопировать
-          </button>
+          </Button>
         </div>
       ) : null}
       {refundResult ? (

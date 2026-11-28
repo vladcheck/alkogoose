@@ -112,6 +112,15 @@ button[data-size="lg"] {
   padding: var(--sp-4) var(--sp-7);
 }
 
+button[data-icon="true"] {
+  min-width: var(--hit-min);
+  min-height: var(--hit-min);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 button [data-testid="button-spinner"] {
   display: inline-block;
   width: var(--sp-3-5);
@@ -300,13 +309,6 @@ div[data-testid="banner-error"] {
 }
 div[data-testid^="banner-"] button[data-testid="banner-retry"] {
   margin-left: auto;
-  font-size: var(--step-small);
-  padding: var(--sp-2) var(--sp-3);
-  background: transparent;
-  border: var(--bw-line) solid var(--border);
-  border-radius: var(--r-sharp);
-  color: var(--fg);
-  cursor: pointer;
 }
 
 /* ---- Toasts ---- */
@@ -666,20 +668,6 @@ div[data-testid="product-card-actions"] > div:first-child > span {
 }
 div[data-testid="product-card-actions"] > div[data-testid^="cart-controls-"] {
   flex: 0 0 auto;
-}
-div[data-testid="product-card-actions"] button[data-testid^="add-to-cart-"] {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--sp-1);
-  border: none;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-div[data-testid="product-card-actions"] button[data-testid^="add-to-cart-"]:disabled {
-  opacity: var(--opacity-disabled);
-  cursor: not-allowed;
 }
 
 @media (prefers-reduced-motion: reduce) {

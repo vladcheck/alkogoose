@@ -1,3 +1,5 @@
+import { Button } from "./Button";
+
 import type { HTMLAttributes, ReactNode } from "react";
 import type { TestId } from "./shared";
 
@@ -21,22 +23,22 @@ export function Pagination({
       <span data-testid="pagination-info">
         {page} / {pages}
       </span>
-      <button
-        type="button"
+      <Button
+        variant="secondary"
         data-testid="pagination-prev"
         disabled={page <= 1}
         onClick={() => onChange(page - 1)}
       >
         Назад
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        variant="secondary"
         data-testid="pagination-next"
         disabled={page >= pages}
         onClick={() => onChange(page + 1)}
       >
         Вперёд
-      </button>
+      </Button>
     </nav>
   );
 }

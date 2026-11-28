@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { SquarePlus } from "lucide-react";
 import type { ProductCard } from "../api/types";
-import { Badge, Button, Card, Empty, PriceTag, ProductPhoto } from "./components";
+import { Badge, Button, Card, Empty, IconButton, PriceTag, ProductPhoto } from "./components";
 
 export const KIND_OPTIONS = [
   { value: "", label: "Все" },
@@ -191,15 +191,14 @@ export function ProductCardGrid({
               {(quantities[p.id] ?? 0) > 0 && (
                 <span data-testid={`cart-count-${p.id}`}>{quantities[p.id]}</span>
               )}
-              <button
-                type="button"
+              <IconButton
+                label={`Добавить ${p.name} в корзину`}
                 data-testid={`add-to-cart-${p.id}`}
-                aria-label={`Добавить ${p.name} в корзину`}
                 disabled={pendingIds[p.id] === true}
                 onClick={() => onAdd(p.id)}
               >
                 <SquarePlus size={20} aria-hidden="true" />
-              </button>
+              </IconButton>
             </div>
           </div>
         </Card>

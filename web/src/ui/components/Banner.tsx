@@ -1,3 +1,5 @@
+import { Button } from "./Button";
+
 import type { HTMLAttributes, ReactNode } from "react";
 import type { TestId } from "./shared";
 
@@ -17,9 +19,9 @@ export function Banner({
     <div data-testid={testId ?? `banner-${tone}`} role="alert" {...divRest}>
       <p>{message}</p>
       {onRetry ? (
-        <button type="button" data-testid="banner-retry" onClick={onRetry}>
+        <Button variant="secondary" data-testid="banner-retry" onClick={onRetry}>
           Повторить
-        </button>
+        </Button>
       ) : null}
     </div>
   );

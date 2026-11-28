@@ -8,7 +8,15 @@ import type { ProductDetail } from "../../api/types";
 import { __getClient, useSession } from "../../auth/session";
 import { loadTokens } from "../../auth/storage";
 import { abv } from "../../ui/format";
-import { Badge, Banner, Button, PriceTag, ProductPhoto, Skeleton } from "../../ui/components";
+import {
+  Badge,
+  Banner,
+  Button,
+  IconButton,
+  PriceTag,
+  ProductPhoto,
+  Skeleton,
+} from "../../ui/components";
 import { NotFoundPage } from "./NotFoundPage";
 
 function useApi(): ApiClient {
@@ -113,18 +121,22 @@ export function ProductPage(): ReactNode {
         <Badge tone="warning">Нет в наличии</Badge>
       )}
       <div data-testid="qty-stepper">
-        <button
-          type="button"
+        <IconButton
+          label="Уменьшить количество"
           data-testid="decr"
           disabled={qty <= 1}
           onClick={() => setQty((q) => Math.max(1, q - 1))}
         >
-          −
-        </button>
+          <span aria-hidden="true">−</span>
+        </IconButton>
         <span data-testid="qty">{qty}</span>
-        <button type="button" data-testid="incr" onClick={() => setQty((q) => q + 1)}>
-          +
-        </button>
+        <IconButton
+          label="Увеличить количество"
+          data-testid="incr"
+          onClick={() => setQty((q) => q + 1)}
+        >
+          <span aria-hidden="true">+</span>
+        </IconButton>
       </div>
       <Button
         data-testid="add-to-cart"
