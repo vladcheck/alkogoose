@@ -49,7 +49,7 @@ function baseUrl(): string {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }): ReactNode {
-  const [status, setStatus] = useState<SessionStatus>("loading");
+  const [status, setStatus] = useState<SessionStatus>(() => (loadTokens() ? "loading" : "guest"));
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [cart, setCart] = useState<Cart | null>(null);
@@ -97,7 +97,6 @@ export function SessionProvider({ children }: { children: ReactNode }): ReactNod
 
   useEffect(() => {
     if (!loadTokens()) {
-      setStatus("guest");
       return;
     }
     applyMe().catch(() => {

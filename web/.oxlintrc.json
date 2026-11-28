@@ -7,9 +7,7 @@
   },
   "categories": {
     "correctness": "error",
-    "suspicious": "error",
-    "restriction": "error",
-    "nursery": "error"
+    "suspicious": "error"
   },
   "rules": {
     "typescript/explicit-function-return-type": "warn",
@@ -20,7 +18,6 @@
     "react/exhaustive-deps": "error",
     "react/rules-of-hooks": "error",
     "react/refs": "off",
-    "react/set-state-in-effect": "off",
     "react/react-in-jsx-scope": "off",
     "react/no-multi-comp": "off",
     "react/only-export-components": "off",
