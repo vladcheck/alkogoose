@@ -10,15 +10,12 @@ import { errorMessage, usePrivateClient } from "./client";
 /**
  * Read-only view of the current user's data (everything except secrets).
  *
- * INVARIANT: the backend never returns password hashes, tokens or other
- * secrets (see `User`, `Profile`, `Address` in api/types.ts and the
- * User/Profile/Address/MeAggregate schemas in api/swagger.yaml — none of
- * them has a password/secret field). This view only renders the explicit
- * allow-list below, so even if a secret field ever appeared in a payload
- * it would never be rendered.
- * Saved addresses come from `GET /v1/me` (`MeAggregate.addresses`).
- * `UserProfileView` renders full address rows
- * (label/line/city/postal/default) for the saved addresses.
+ * INVARIANT: the backend never returns password hashes, tokens or other secrets (see `User`,
+ * `Profile`, `Address` in api/types.ts and the User/Profile/Address/MeAggregate schemas in
+ * api/swagger.yaml — none of them has a password/secret field). This view only renders the explicit
+ * allow-list below, so even if a secret field ever appeared in a payload it would never be
+ * rendered. Saved addresses come from `GET /v1/me` (`MeAggregate.addresses`). `UserProfileView`
+ * renders full address rows (label/line/city/postal/default) for the saved addresses.
  */
 
 export function UserProfileView({

@@ -16,8 +16,8 @@ function sleep(ms: number): Promise<unknown> {
 }
 
 /**
- * Slot hint from a 409 `slot_busy` response (`detail.suggested_slot`).
- * Reads one documented field through a type guard instead of asserting.
+ * Slot hint from a 409 `slot_busy` response (`detail.suggested_slot`). Reads one documented field
+ * through a type guard instead of asserting.
  */
 function extractSuggestedSlot(e: ApiError): string | undefined {
   const detail: unknown = e.detail;

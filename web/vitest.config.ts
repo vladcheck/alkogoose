@@ -7,8 +7,6 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     exclude: ["e2e/**", "node_modules/**"],
-    coverage: {
-      include: ["src/api/**/*.ts", "src/auth/**/*.{ts,tsx}", "src/ui/**/*.ts*"],
-    },
+    coverage: { include: ["src/api/**/*.ts", "src/auth/**/*.{ts,tsx}", "src/ui/**/*.ts*"] },
   },
 });

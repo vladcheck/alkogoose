@@ -12,9 +12,8 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
 }
 
 /**
- * Icon-only button speaking the same variant language as Button.
- * Defaults to `ghost`: icon actions are usually quiet affordances —
- * pass primary/secondary/danger when the action needs emphasis.
+ * Icon-only button speaking the same variant language as Button. Defaults to `ghost`: icon actions
+ * are usually quiet affordances — pass primary/secondary/danger when the action needs emphasis.
  */
 export function IconButton({
   label,

@@ -15,8 +15,8 @@ export function formatDate(iso: string): string {
 }
 
 /**
- * Human Russian account-creation date, e.g. "15 января 2026".
- * Invalid/empty input → "" (callers render nothing instead of a broken date).
+ * Human Russian account-creation date, e.g. "15 января 2026". Invalid/empty input → "" (callers
+ * render nothing instead of a broken date).
  */
 export function formatAccountDate(iso: string): string {
   if (!iso) return "";

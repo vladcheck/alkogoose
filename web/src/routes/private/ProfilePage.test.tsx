@@ -47,7 +47,7 @@ function renderProfile(path = "/me"): void {
   );
 }
 
-/** react-dropzone читает файлы дропа из dataTransfer.items (file-selector), не из .files. */
+/** React-dropzone читает файлы дропа из dataTransfer.items (file-selector), не из .files. */
 function dropDataTransfer(files: File[]): object {
   return {
     dataTransfer: {

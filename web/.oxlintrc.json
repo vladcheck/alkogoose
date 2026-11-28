@@ -1,10 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "react", "react-perf", "import", "vitest", "promise"],
-  "options": {
-    "typeAware": true,
-    "typeCheck": true
-  },
+  "options": { "typeAware": true, "typeCheck": true },
   "categories": {
     "correctness": "error",
     "suspicious": "error"
