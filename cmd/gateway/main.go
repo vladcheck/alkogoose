@@ -71,19 +71,19 @@ type seeder interface {
 func seedStore(st seeder) {
 	st.SeedProduct(store.Product{
 		SKU: "WINE-001", Name: "Dry Red Wine", Description: "A dry red wine for a cozy date",
-		Kind: "wine", Brand: "Alkogoose", AbvBp: 1300, VolumeMl: 750, VintageYear: 2021,
+		Kind: "wine", Brand: "Torres", AbvBp: 1300, VolumeMl: 750, VintageYear: 2021,
 		PriceMinor: 129900, Currency: "RUB", InStock: true, Tags: []string{"dry", "red", "date"},
 		PhotoURLs: []string{"/img/wine.jpg"},
 	})
 	st.SeedProduct(store.Product{
 		SKU: "BEER-001", Name: "Craft Lager", Description: "Crisp lager for a party with friends",
-		Kind: "beer", Brand: "Alkogoose", AbvBp: 500, VolumeMl: 500,
+		Kind: "beer", Brand: "Baltika", AbvBp: 500, VolumeMl: 500,
 		PriceMinor: 19900, Currency: "RUB", InStock: true, Tags: []string{"crisp", "lager", "party"},
 		PhotoURLs: []string{"/img/beer.jpg"},
 	})
 	st.SeedProduct(store.Product{
 		SKU: "SPIRIT-001", Name: "Oak Whiskey", Description: "Aged whiskey, a perfect gift",
-		Kind: "spirits", Brand: "Alkogoose", AbvBp: 4000, VolumeMl: 700, VintageYear: 2018,
+		Kind: "spirits", Brand: "Macallan", AbvBp: 4000, VolumeMl: 700, VintageYear: 2018,
 		PriceMinor: 349900, Currency: "RUB", InStock: true, Tags: []string{"oak", "aged", "gift"},
 		PhotoURLs: []string{"/img/whiskey.jpg"},
 	})
