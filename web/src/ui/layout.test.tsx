@@ -98,12 +98,25 @@ describe("SiteLayout", () => {
     expect(avatar).not.toHaveTextContent("А");
   });
 
-  it("cart badge shows item count", async () => {
+  it("cart is an icon link with count badge", async () => {
     const me = makeMe(makeBuyer());
     me.cart = makeCart([makeCartItem("p-1", 2), makeCartItem("p-2", 3)]);
     mockMe(me);
     renderSite();
-    expect(await screen.findByText("Корзина (5)")).toBeInTheDocument();
+    const cart = await screen.findByTestId("nav-cart");
+    expect(cart).toHaveAttribute("href", "/cart");
+    expect(cart).toHaveAccessibleName("Корзина, 5");
+    expect(within(cart).getByTestId("nav-cart-badge")).toHaveTextContent("5");
+  });
+
+  it("cart badge caps at 999", async () => {
+    const me = makeMe(makeBuyer());
+    me.cart = makeCart([makeCartItem("p-1", 1500)]);
+    mockMe(me);
+    renderSite();
+    const cart = await screen.findByTestId("nav-cart");
+    expect(cart).toHaveAccessibleName("Корзина, 999");
+    expect(within(cart).getByTestId("nav-cart-badge")).toHaveTextContent("999");
   });
 
   it("cart badge hides at 0", async () => {
@@ -111,8 +124,15 @@ describe("SiteLayout", () => {
     me.cart = makeCart([]);
     mockMe(me);
     renderSite();
-    expect(await screen.findByTestId("nav-cart")).toHaveTextContent("Корзина");
-    expect(screen.getByTestId("nav-cart")).not.toHaveTextContent("(");
+    const cart = await screen.findByTestId("nav-cart");
+    expect(cart).toHaveAccessibleName("Корзина");
+    expect(within(cart).queryByTestId("nav-cart-badge")).not.toBeInTheDocument();
+  });
+
+  it("cart badge hides for guests", async () => {
+    renderGuestSite();
+    const cart = await screen.findByTestId("nav-cart");
+    expect(within(cart).queryByTestId("nav-cart-badge")).not.toBeInTheDocument();
   });
 
   it("footer has no brand, only socials and legal", async () => {

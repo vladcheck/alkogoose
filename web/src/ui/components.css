@@ -513,6 +513,32 @@ div[data-testid="site-layout"] > header nav a {
 div[data-testid="site-layout"] > header nav a:hover {
   color: var(--fg);
 }
+/* ---- Header cart icon button: scoped to the nav-cart hook only. The badge
+   reuses the kit primary pair (gold --accent fill, dark --accent-fg text) —
+   the same contrast the primary button relies on, readable on the dark --bg
+   header. Round for 1–2 digits, pill for 3 («999» cap). */
+div[data-testid="site-layout"] > header nav a[data-testid="nav-cart"] {
+  position: relative;
+  min-width: var(--hit-min);
+  justify-content: center;
+}
+span[data-testid="nav-cart-badge"] {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--sp-1);
+  border-radius: 9999px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: var(--step-tiny);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-solid);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 
 /* ---- Page content container: bounded, centered, full-bleed on phones ---- */
 div[data-testid="site-layout"] > main {

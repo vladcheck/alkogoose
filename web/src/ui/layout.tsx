@@ -1,6 +1,6 @@
 import { Link, Outlet } from "react-router";
 import type { ReactNode } from "react";
-import { AtSign, Clapperboard, Globe, Send } from "lucide-react";
+import { AtSign, Clapperboard, Globe, Send, ShoppingCart } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { Button, IconButton } from "@/ui/components";
 
@@ -33,20 +33,21 @@ export function SiteLayout(): ReactNode {
           <Link to="/vibe" data-testid="nav-vibe">
             Вайб
           </Link>
-          <Link to="/cart" data-testid="nav-cart">
-            Корзина{count > 0 ? ` (${count})` : ""}
+          <Link
+            to="/cart"
+            data-testid="nav-cart"
+            aria-label={count > 0 ? `Корзина, ${Math.min(count, 999)}` : "Корзина"}
+            style={{ marginLeft: "auto" }}
+          >
+            <ShoppingCart size={20} aria-hidden="true" />
+            {count > 0 ? <span data-testid="nav-cart-badge">{Math.min(count, 999)}</span> : null}
           </Link>
           {status === "guest" || status === "loading" ? (
             <Link to="/login" data-testid="nav-login">
               Войти
             </Link>
           ) : (
-            <Link
-              to="/profile"
-              data-testid="nav-profile"
-              aria-label="Мои данные"
-              style={{ marginLeft: "auto" }}
-            >
+            <Link to="/profile" data-testid="nav-profile" aria-label="Мои данные">
               {profile?.avatar_url ? (
                 <img
                   src={profile.avatar_url}
