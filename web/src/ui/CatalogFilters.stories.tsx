@@ -1,0 +1,73 @@
+import { useState } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn, userEvent, within } from "storybook/test";
+import type { CatalogFilterValues } from "./catalog";
+import { CatalogFilters } from "./catalog";
+
+const EMPTY_VALUES: CatalogFilterValues = {
+  kind: "",
+  brand: "",
+  min_price: "",
+  max_price: "",
+  min_abv: "",
+  max_abv: "",
+  min_vintage: "",
+  max_vintage: "",
+  q: "",
+};
+
+function StatefulFilters(args: ComponentProps<typeof CatalogFilters>): ReactNode {
+  const [values, setValues] = useState(args.values);
+  return (
+    <CatalogFilters
+      values={values}
+      onChange={(patch) => {
+        setValues((prev) => ({ ...prev, ...patch }));
+        args.onChange(patch);
+      }}
+      onReset={() => {
+        setValues(EMPTY_VALUES);
+        args.onReset();
+      }}
+    />
+  );
+}
+
+const meta = {
+  title: "UI/CatalogFilters",
+  component: CatalogFilters,
+  args: {
+    values: EMPTY_VALUES,
+    onChange: fn(),
+    onReset: fn(),
+  },
+  render: (args) => <StatefulFilters {...args} />,
+} satisfies Meta<typeof CatalogFilters>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Defaults: Story = {};
+
+export const Filled: Story = {
+  args: {
+    values: {
+      ...EMPTY_VALUES,
+      kind: "wine",
+      brand: "Гусь",
+      min_price: "10000",
+      max_price: "500000",
+      q: "красное",
+    },
+  },
+};
+
+export const ChangeKind: Story = {
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.selectOptions(canvas.getByTestId("filter-kind"), "wine");
+    await expect(args.onChange).toHaveBeenCalledWith({ kind: "wine" });
+    await expect(canvas.getByTestId("filter-kind")).toHaveValue("wine");
+  },
+};
