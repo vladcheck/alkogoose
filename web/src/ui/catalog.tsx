@@ -33,69 +33,6 @@ export interface CatalogFiltersProps {
   onReset: () => void;
 }
 
-export const PRICE_LIMIT = { min: 0, max: 50000, step: 500, def: 10000 };
-export const ABV_LIMIT = { min: 0, max: 40, step: 1, def: 40 };
-export const VINTAGE_LIMIT = { min: 1900, max: 2026, step: 1, def: 2026 };
-
-interface RangeFilterProps {
-  id: string;
-  groupTestId: string;
-  label: string;
-  floor: string;
-  min: number;
-  max: number;
-  step: number;
-  /** Slider position when the draft bound is "" (no filter). */
-  emptyValue: number;
-  /** Draft value ("" = unset) shown live in the output span. */
-  value: string;
-  format: (n: number) => string;
-  onInput: (value: string) => void;
-}
-
-// Empty-state mapping: draft "" ⇔ slider at the default position, committing
-// nothing for that bound (no-filter-by-default). Any slider movement writes the
-// numeric value into the draft; only «Сбросить» clears the draft back to "".
-// The minimum is static floor text — the slider always represents the MAXIMUM.
-function RangeFilter({
-  id,
-  groupTestId,
-  label,
-  floor,
-  min,
-  max,
-  step,
-  emptyValue,
-  value,
-  format,
-  onInput,
-}: RangeFilterProps): ReactNode {
-  const parsed = Number(value);
-  const position =
-    value === "" || Number.isNaN(parsed) ? emptyValue : Math.min(max, Math.max(min, parsed));
-  const shown = value === "" || Number.isNaN(parsed) ? emptyValue : parsed;
-  return (
-    <div className="range-filter-group" data-testid={groupTestId}>
-      <label htmlFor={id}>{label}</label>
-      <div className="range-filter-row">
-        <span className="range-filter-floor">{floor}</span>
-        <input
-          type="range"
-          id={id}
-          data-testid={id}
-          aria-label={label}
-          min={min}
-          max={max}
-          step={step}
-          value={position}
-          onChange={(e) => onInput(e.target.value)}
-        />
-        <output data-testid={`${id}-value`}>{format(shown)}</output>
-      </div>
-    </div>
-  );
-}
-
 export function CatalogFilters({ values, onChange, onReset }: CatalogFiltersProps): ReactNode {
   const [draft, setDraft] = useState<CatalogFilterValues>(values);
   const [lastCommitted, setLastCommitted] = useState<CatalogFilterValues>(values);
@@ -161,45 +98,87 @@ export function CatalogFilters({ values, onChange, onReset }: CatalogFiltersProp
           onChange={(e) => set("brand", e.target.value)}
         />
       </div>
-      <RangeFilter
-        id="filter-price"
-        groupTestId="filter-range-price"
-        label="Цена (₽)"
-        floor="от 0"
-        min={PRICE_LIMIT.min}
-        max={PRICE_LIMIT.max}
-        step={PRICE_LIMIT.step}
-        emptyValue={PRICE_LIMIT.def}
-        value={draft.max_price}
-        format={(n) => `${n.toLocaleString("ru-RU").replace(/[\u00A0\u202F]/g, " ")} ₽`}
-        onInput={(value) => set("max_price", value)}
-      />
-      <RangeFilter
-        id="filter-abv"
-        groupTestId="filter-range-abv"
-        label="Крепость"
-        floor="от 0"
-        min={ABV_LIMIT.min}
-        max={ABV_LIMIT.max}
-        step={ABV_LIMIT.step}
-        emptyValue={ABV_LIMIT.def}
-        value={draft.max_abv}
-        format={(n) => `${n} %`}
-        onInput={(value) => set("max_abv", value)}
-      />
-      <RangeFilter
-        id="filter-year"
-        groupTestId="filter-range-vintage"
-        label="Год"
-        floor="от 1900"
-        min={VINTAGE_LIMIT.min}
-        max={VINTAGE_LIMIT.max}
-        step={VINTAGE_LIMIT.step}
-        emptyValue={VINTAGE_LIMIT.def}
-        value={draft.max_vintage}
-        format={(n) => `${n}`}
-        onInput={(value) => set("max_vintage", value)}
-      />
+      <div className="filter-group" data-testid="filter-group-price">
+        <div className="filter-field">
+          <label htmlFor="filter-min-price">Цена от (₽)</label>
+          <input
+            id="filter-min-price"
+            data-testid="filter-min-price"
+            aria-label="Цена от (₽)"
+            inputMode="numeric"
+            placeholder="0"
+            value={draft.min_price}
+            onChange={(e) => set("min_price", e.target.value)}
+          />
+        </div>
+        <span aria-hidden="true">—</span>
+        <div className="filter-field">
+          <label htmlFor="filter-max-price">Цена до (₽)</label>
+          <input
+            id="filter-max-price"
+            data-testid="filter-max-price"
+            aria-label="Цена до (₽)"
+            inputMode="numeric"
+            placeholder="10 000"
+            value={draft.max_price}
+            onChange={(e) => set("max_price", e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="filter-group" data-testid="filter-group-abv">
+        <div className="filter-field">
+          <label htmlFor="filter-min-abv">Крепость от</label>
+          <input
+            id="filter-min-abv"
+            data-testid="filter-min-abv"
+            aria-label="Крепость от"
+            inputMode="numeric"
+            placeholder="0"
+            value={draft.min_abv}
+            onChange={(e) => set("min_abv", e.target.value)}
+          />
+        </div>
+        <span aria-hidden="true">—</span>
+        <div className="filter-field">
+          <label htmlFor="filter-max-abv">Крепость до</label>
+          <input
+            id="filter-max-abv"
+            data-testid="filter-max-abv"
+            aria-label="Крепость до"
+            inputMode="numeric"
+            placeholder="40"
+            value={draft.max_abv}
+            onChange={(e) => set("max_abv", e.target.value)}
+          />
+        </div>
+      </div>
+      <div className="filter-group" data-testid="filter-group-vintage">
+        <div className="filter-field">
+          <label htmlFor="filter-min-vintage">Год от</label>
+          <input
+            id="filter-min-vintage"
+            data-testid="filter-min-vintage"
+            aria-label="Год от"
+            inputMode="numeric"
+            placeholder="1990"
+            value={draft.min_vintage}
+            onChange={(e) => set("min_vintage", e.target.value)}
+          />
+        </div>
+        <span aria-hidden="true">—</span>
+        <div className="filter-field">
+          <label htmlFor="filter-max-vintage">Год до</label>
+          <input
+            id="filter-max-vintage"
+            data-testid="filter-max-vintage"
+            aria-label="Год до"
+            inputMode="numeric"
+            placeholder="2024"
+            value={draft.max_vintage}
+            onChange={(e) => set("max_vintage", e.target.value)}
+          />
+        </div>
+      </div>
       <div className="filter-field">
         <label htmlFor="filter-q">Поиск</label>
         <input

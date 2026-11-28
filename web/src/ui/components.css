@@ -752,84 +752,32 @@ div[data-testid="catalog-filters"] label {
 div[data-testid="catalog-filters"] .filter-field {
   margin-bottom: var(--sp-5);
 }
-div[data-testid="catalog-filters"] .range-filter-group {
+div[data-testid="catalog-filters"] .filter-group {
   margin-bottom: var(--sp-6);
   border-bottom: 1px solid #2a2a2a; /* No token matches (--border is oklch greenish). */
   padding-bottom: var(--sp-6);
-}
-div[data-testid="catalog-filters"] .range-filter-group > label {
-  font-size: 14px;
-  color: #ccc;
-}
-div[data-testid="catalog-filters"] .range-filter-row {
   display: flex;
   gap: 12px;
   align-items: center;
 }
-div[data-testid="catalog-filters"] .range-filter-floor {
-  flex-shrink: 0;
-  font-size: 13px;
-  color: #a0a0a0;
-}
-/* Range inputs opt out of the unified text-field paint above: no fill, border, or padding. */
-div[data-testid="catalog-filters"] .range-filter-row > input[type="range"] {
+div[data-testid="catalog-filters"] .filter-group > .filter-field {
   flex: 1;
+  width: 100%;
   min-width: 0;
-  width: auto;
-  appearance: none;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  padding: 0;
+  margin-bottom: 0;
 }
-div[data-testid="catalog-filters"]
-  .range-filter-row
-  > input[type="range"]::-webkit-slider-runnable-track {
-  height: 4px;
-  background: #333;
-  border-radius: 2px;
+div[data-testid="catalog-filters"] .filter-group > .filter-field > input {
+  flex: 1;
+  width: 100%;
 }
-div[data-testid="catalog-filters"] .range-filter-row > input[type="range"]::-webkit-slider-thumb {
-  appearance: none;
-  width: 20px;
-  height: 20px;
-  margin-top: -8px;
-  border-radius: 50%;
-  background: #e5b34c;
-  border: none;
-  cursor: pointer;
-}
-div[data-testid="catalog-filters"] .range-filter-row > input[type="range"]::-moz-range-track {
-  height: 4px;
-  background: #333;
-  border-radius: 2px;
-}
-div[data-testid="catalog-filters"] .range-filter-row > input[type="range"]::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #e5b34c;
-  border: none;
-  cursor: pointer;
-}
-div[data-testid="catalog-filters"]
-  .range-filter-row
-  > input[type="range"]:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px rgba(229, 179, 76, 0.3);
-  outline: none;
-}
-div[data-testid="catalog-filters"]
-  .range-filter-row
-  > input[type="range"]:focus-visible::-moz-range-thumb {
-  box-shadow: 0 0 0 4px rgba(229, 179, 76, 0.3);
-  outline: none;
-}
-div[data-testid="catalog-filters"] .range-filter-row > output {
-  flex-shrink: 0;
-  width: 80px;
-  text-align: right;
-  font-weight: var(--fw-bold);
+div[data-testid="catalog-filters"] .filter-group > span {
   color: #fff;
+}
+/* Placeholder must pass 4.5:1 on the #1A1A1A field fill: #a0a0a0 measures 6.7:1.
+   The UA default (~#757575, 3.8:1) fails, so it is overridden explicitly. */
+div[data-testid="catalog-filters"] input::placeholder {
+  color: #a0a0a0;
+  opacity: 1;
 }
 /* Custom select arrow, same technique as the vibe budget select: currentColor
    cannot propagate into a data-URI image, so the chevron uses fixed #fff. */
@@ -848,11 +796,12 @@ div[data-testid="catalog-filters"] .filter-actions {
 }
 div[data-testid="catalog-filters"] .filter-actions > button {
   flex: 1;
-  height: 44px;
+  height: 48px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
+
 div[data-testid="catalog-grid"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
