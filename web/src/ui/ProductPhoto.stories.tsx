@@ -14,7 +14,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const WithImage: Story = {
-  args: { url: "https://picsum.photos/seed/wine/300/300" },
+  args: { url: "/img/wine.jpg" },
 };
 
 export const Fallback: Story = {};
