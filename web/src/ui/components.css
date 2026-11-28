@@ -542,12 +542,6 @@ div[data-testid="site-layout"] > footer {
   justify-content: space-between;
   gap: var(--sp-4) var(--sp-6);
 }
-div[data-testid="site-footer"] > span[data-testid="footer-brand"] {
-  font-family: var(--font-display);
-  font-weight: var(--fw-bold);
-  letter-spacing: var(--tracking-tight);
-  align-self: center;
-}
 div[data-testid="site-footer"] > nav {
   display: flex;
   align-items: center;

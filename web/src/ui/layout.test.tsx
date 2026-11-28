@@ -115,22 +115,19 @@ describe("SiteLayout", () => {
     expect(screen.getByTestId("nav-cart")).not.toHaveTextContent("(");
   });
 
-  it("footer keeps brand without age badge", async () => {
+  it("footer has no brand, only socials and legal", async () => {
     renderGuestSite();
     const footer = await screen.findByTestId("site-footer");
-    expect(within(footer).getByTestId("footer-brand")).toHaveTextContent("Алкогусь");
+    expect(within(footer).queryByTestId("footer-brand")).not.toBeInTheDocument();
     expect(within(footer).queryByTestId("footer-age-badge")).not.toBeInTheDocument();
   });
-  it("footer lays out brand, socials and legal as siblings in order", async () => {
+  it("footer lays out socials and legal as siblings in order", async () => {
     renderGuestSite();
     const footer = await screen.findByTestId("site-footer");
-    // Layout contract for the flexbox footer (logo | socials | legal):
+    // Layout contract for the flexbox footer (socials | legal):
     // jsdom cannot assert computed flex/gap, so pin the sibling order instead.
-    const sections = within(footer).getAllByTestId(
-      /^(footer-brand|footer-social-instagram|footer-link-terms)$/,
-    );
+    const sections = within(footer).getAllByTestId(/^(footer-social-instagram|footer-link-terms)$/);
     expect(sections.map((el) => el.dataset.testid)).toEqual([
-      "footer-brand",
       "footer-social-instagram",
       "footer-link-terms",
     ]);

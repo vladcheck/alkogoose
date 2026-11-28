@@ -72,7 +72,6 @@ export function SiteLayout(): ReactNode {
         <Outlet />
       </main>
       <footer data-testid="site-footer">
-        <span data-testid="footer-brand">Алкогусь</span>
         <nav aria-label="Мы в соцсетях">
           {FOOTER_SOCIALS.map(({ name, label, Icon }) => (
             <IconButton key={name} label={label} data-testid={`footer-social-${name}`}>
