@@ -170,9 +170,9 @@ describe("UserProfilePage", () => {
     renderProfile();
     expect(await screen.findByTestId("user-profile-fullname")).toHaveTextContent("—");
     expect(screen.getByTestId("user-profile-birthdate")).toHaveTextContent("—");
-    expect(screen.getByTestId("user-profile-avatar-empty")).toHaveTextContent(
-      "Аватар не загружен.",
-    );
+    expect(screen.getByTestId("user-profile-avatar-wrap")).toHaveTextContent("А");
+    expect(screen.queryByTestId("user-profile-avatar-empty")).not.toBeInTheDocument();
+    expect(screen.queryByText("Аватар не загружен.")).not.toBeInTheDocument();
   });
 });
 
@@ -206,5 +206,121 @@ describe("UserProfileView", () => {
     );
     expect(screen.getByTestId("user-profile-address-label-a-2")).toHaveTextContent("Офис");
     expect(screen.queryByTestId("user-profile-address-default-a-2")).not.toBeInTheDocument();
+  });
+});
+
+describe("UserProfileView restructure", () => {
+  it("header shows avatar, name, email and join date with header testids", () => {
+    const user = makeBuyer();
+    const profile = makeProfile(user.id);
+    render(
+      <MemoryRouter>
+        <UserProfileView user={user} profile={profile} addresses={[]} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("user-profile-page")).toBeInTheDocument();
+    expect(screen.getByTestId("user-profile-header")).toBeInTheDocument();
+    expect(screen.getByTestId("user-profile-avatar-wrap")).toBeInTheDocument();
+    expect(screen.getByTestId("user-profile-id")).toBeInTheDocument();
+    expect(screen.getByTestId("user-profile-header-name")).toHaveTextContent("Иван Покупателев");
+    expect(screen.getByTestId("user-profile-header-email")).toHaveTextContent("buyer@example.com");
+    expect(screen.getByTestId("user-profile-header-created")).toHaveTextContent(
+      `С нами с ${formatAccountDate(user.created_at)}`,
+    );
+    expect(screen.getByTestId("user-profile-avatar")).toHaveAttribute(
+      "src",
+      "https://cdn.example/a.png",
+    );
+    for (const id of ["user-profile-fullname", "user-profile-email", "user-profile-created"]) {
+      expect(document.querySelectorAll(`[data-testid="${id}"]`)).toHaveLength(1);
+    }
+  });
+
+  it("shows initials placeholder instead of avatar Empty", () => {
+    const user = makeBuyer();
+    const profile = { ...makeProfile(user.id), avatar_url: undefined };
+    render(
+      <MemoryRouter>
+        <UserProfileView user={user} profile={profile} addresses={[]} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("user-profile-avatar-wrap")).toHaveTextContent("ИП");
+    expect(screen.queryByTestId("user-profile-avatar")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("user-profile-avatar-empty")).not.toBeInTheDocument();
+    expect(screen.queryByText("Аватар не загружен.")).not.toBeInTheDocument();
+  });
+
+  it("falls back to А initials when name is empty", () => {
+    const user = makeBuyer();
+    const profile = { ...makeProfile(user.id), avatar_url: undefined, full_name: "" };
+    render(
+      <MemoryRouter>
+        <UserProfileView user={user} profile={profile} addresses={[]} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("user-profile-avatar-wrap")).toHaveTextContent("А");
+  });
+
+  it("shows single initial for a single-word name", () => {
+    const user = makeBuyer();
+    const profile = { ...makeProfile(user.id), avatar_url: undefined, full_name: "Иван" };
+    render(
+      <MemoryRouter>
+        <UserProfileView user={user} profile={profile} addresses={[]} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("user-profile-avatar-wrap")).toHaveTextContent("И");
+  });
+
+  it("profile details use grid rows keeping testid semantics", () => {
+    const user = makeBuyer();
+    render(
+      <MemoryRouter>
+        <UserProfileView user={user} profile={makeProfile(user.id)} addresses={[]} />
+      </MemoryRouter>,
+    );
+    for (const row of [
+      "user-profile-row-fullname",
+      "user-profile-row-birthdate",
+      "user-profile-row-age",
+    ]) {
+      expect(screen.getByTestId(row)).toBeInTheDocument();
+    }
+    expect(screen.getByTestId("user-profile-fullname")).toHaveTextContent("Иван Покупателев");
+    expect(screen.getByTestId("user-profile-birthdate")).toHaveTextContent("1990-01-01");
+    expect(screen.getByTestId("user-profile-age")).toHaveTextContent("Возраст подтверждён");
+    expect(document.querySelector("dl")).not.toBeInTheDocument();
+  });
+
+  it("addresses render as rows with text and default badge", () => {
+    const user = makeBuyer();
+    render(
+      <MemoryRouter>
+        <UserProfileView
+          user={user}
+          profile={makeProfile(user.id)}
+          addresses={[makeAddress("a-1")]}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("user-profile-address-a-1")).toBeInTheDocument();
+    expect(screen.getByTestId("user-profile-address-text-a-1")).toBeInTheDocument();
+    expect(screen.getByTestId("user-profile-address-label-a-1")).toHaveTextContent("Дом");
+    expect(screen.getByTestId("user-profile-address-default-a-1")).toHaveTextContent(
+      "По умолчанию",
+    );
+  });
+
+  it("cta keeps Link semantics to /me with integration class", () => {
+    const user = makeBuyer();
+    render(
+      <MemoryRouter>
+        <UserProfileView user={user} profile={makeProfile(user.id)} addresses={[]} />
+      </MemoryRouter>,
+    );
+    const link = screen.getByTestId("user-profile-edit-link");
+    expect(link.tagName).toBe("A");
+    expect(link).toHaveAttribute("href", "/me");
+    expect(link).toHaveClass("user-profile-cta");
   });
 });

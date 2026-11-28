@@ -20,6 +20,15 @@ import { errorMessage, usePrivateClient } from "./client";
  * `UserProfileView` renders full address rows
  * (label/line/city/postal/default) for the saved addresses.
  */
+function avatarInitials(fullName: string): string {
+  const parts = fullName.split(/\s+/).filter(Boolean);
+  const initials = parts
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("");
+  return initials || "А";
+}
+
 export function UserProfileView({
   user,
   profile,
@@ -30,8 +39,27 @@ export function UserProfileView({
   addresses?: Address[];
 }): ReactNode {
   return (
-    <div>
-      <h1>Мои данные</h1>
+    <div data-testid="user-profile-page">
+      <h1 data-testid="user-profile-title">Мои данные</h1>
+
+      <div data-testid="user-profile-header">
+        <div data-testid="user-profile-avatar-wrap">
+          {profile.avatar_url ? (
+            <img data-testid="user-profile-avatar" src={profile.avatar_url} alt="Аватар" />
+          ) : (
+            avatarInitials(profile.full_name)
+          )}
+        </div>
+        <div data-testid="user-profile-id">
+          <h2 data-testid="user-profile-header-name">{profile.full_name || user.email}</h2>
+          <p>
+            Email: <span data-testid="user-profile-header-email">{user.email}</span>
+          </p>
+          <p data-testid="user-profile-header-created">
+            С нами с {formatAccountDate(user.created_at)}
+          </p>
+        </div>
+      </div>
 
       <section aria-label="Аккаунт">
         <Card data-testid="user-profile-account">
@@ -45,25 +73,24 @@ export function UserProfileView({
 
       <section aria-label="Профиль">
         <h2>Профиль</h2>
-        <dl>
-          <dt>Полное имя</dt>
-          <dd data-testid="user-profile-fullname">{profile.full_name || "—"}</dd>
-          <dt>Дата рождения</dt>
-          <dd data-testid="user-profile-birthdate">{profile.birthdate || "—"}</dd>
-          <dt>Подтверждение возраста</dt>
-          <dd data-testid="user-profile-age">
+        <div data-testid="user-profile-row-fullname">
+          <span>Полное имя</span>
+          <span data-testid="user-profile-fullname">{profile.full_name || "—"}</span>
+        </div>
+        <div data-testid="user-profile-row-birthdate">
+          <span>Дата рождения</span>
+          <span data-testid="user-profile-birthdate">{profile.birthdate || "—"}</span>
+        </div>
+        <div data-testid="user-profile-row-age">
+          <span>Подтверждение возраста</span>
+          <span data-testid="user-profile-age">
             {profile.age_verified ? (
               <Badge tone="success">Возраст подтверждён</Badge>
             ) : (
               <Badge tone="warning">Возраст не подтверждён</Badge>
             )}
-          </dd>
-        </dl>
-        {profile.avatar_url ? (
-          <img data-testid="user-profile-avatar" src={profile.avatar_url} alt="Аватар" width={96} />
-        ) : (
-          <Empty text="Аватар не загружен." data-testid="user-profile-avatar-empty" />
-        )}
+          </span>
+        </div>
       </section>
 
       <section aria-label="Адреса" data-testid="user-profile-addresses">
@@ -77,15 +104,19 @@ export function UserProfileView({
           <ul>
             {addresses.map((a) => (
               <li key={a.id} data-testid={`user-profile-address-${a.id}`}>
-                <span data-testid={`user-profile-address-label-${a.id}`}>{a.label}</span>
-                {": "}
-                <span data-testid={`user-profile-address-line-${a.id}`}>{a.line}</span>
-                {a.city ? (
-                  <span data-testid={`user-profile-address-city-${a.id}`}>, {a.city}</span>
-                ) : null}
-                {a.postal_code ? (
-                  <span data-testid={`user-profile-address-postal-${a.id}`}>, {a.postal_code}</span>
-                ) : null}
+                <span data-testid={`user-profile-address-text-${a.id}`}>
+                  <span data-testid={`user-profile-address-label-${a.id}`}>{a.label}</span>
+                  {": "}
+                  <span data-testid={`user-profile-address-line-${a.id}`}>{a.line}</span>
+                  {a.city ? (
+                    <span data-testid={`user-profile-address-city-${a.id}`}>, {a.city}</span>
+                  ) : null}
+                  {a.postal_code ? (
+                    <span data-testid={`user-profile-address-postal-${a.id}`}>
+                      , {a.postal_code}
+                    </span>
+                  ) : null}
+                </span>
                 {a.is_default ? (
                   <Badge tone="info" data-testid={`user-profile-address-default-${a.id}`}>
                     По умолчанию
@@ -95,7 +126,7 @@ export function UserProfileView({
             ))}
           </ul>
         )}
-        <Link to="/me" data-testid="user-profile-edit-link">
+        <Link to="/me" data-testid="user-profile-edit-link" className="user-profile-cta">
           Редактировать профиль
         </Link>
       </section>

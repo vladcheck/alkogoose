@@ -236,9 +236,25 @@ span[data-tone] {
     0 100%
   );
 }
+/* Spec §age-badge: the success tone is a green pill (global rule — the usage
+   audit in the report found every success Badge is a positive-state pill where
+   this look fits). Base tag styles above are fully overridden: no border,
+   no clip-path, no uppercase. */
 span[data-tone="success"] {
-  color: var(--success);
-  border-color: color-mix(in oklch, var(--success) 45%, var(--border));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--pill-success-bg);
+  color: var(--pill-success-fg);
+  border: none;
+  border-radius: var(--r-pill);
+  padding: var(--sp-1-5) var(--sp-3);
+  font-family: var(--font-body);
+  font-size: var(--step-tiny);
+  font-weight: var(--fw-bold);
+  letter-spacing: normal;
+  text-transform: none;
+  clip-path: none;
 }
 span[data-tone="warning"] {
   color: var(--warning);
@@ -516,7 +532,7 @@ div[data-testid="site-layout"] > footer {
   /* #333 per spec: --border (≈#2a3630) is not equivalent. */
   border-top: var(--bw-line) solid #333;
   padding: var(--sp-6);
-  padding-top: 40px;
+  padding-top: var(--sp-6); /* 24px per spec §7 (was 40px). */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -527,12 +543,24 @@ div[data-testid="site-footer"] > span[data-testid="footer-brand"] {
   font-family: var(--font-display);
   font-weight: var(--fw-bold);
   letter-spacing: var(--tracking-tight);
+  align-self: center;
+}
+/* Spec §7: the 18+ badge rides the logo row. The footer is already
+   align-items:center; this pins the badge explicitly so the taller nav
+   hit-areas (44px) can't offset it when the footer wraps. */
+div[data-testid="site-footer"] > span[data-testid="footer-age-badge"] {
+  align-self: center;
 }
 div[data-testid="site-footer"] > nav {
   display: flex;
   align-items: center;
-  gap: var(--sp-4); /* 16px within grouped socials/legal navs */
+  gap: var(--sp-4); /* 16px default: the socials row keeps this */
   min-width: 0;
+}
+/* Spec §7: the legal row gets a wider 24px rhythm. Scoped by aria-label so no
+   markup hook is needed. */
+div[data-testid="site-footer"] > nav[aria-label="Дополнительно"] {
+  gap: var(--sp-6);
 }
 div[data-testid="site-footer"] > nav a {
   /* Restore the muted treatment the old generic `site-layout nav a` rule gave
@@ -576,6 +604,88 @@ h3 {
   font-style: normal;
   font-size: var(--step-h3);
   line-height: var(--lh-h3);
+}
+
+/* ---- Profile (spec §user-profile): scoped to user-profile-* hooks.
+   Headings use option (b) — page-scoped rules here; the global h1/h2/h3 scale
+   above is untouched (see report for the blast-radius list behind this choice). */
+h1[data-testid="user-profile-title"],
+h2[data-testid^="user-profile-"],
+[data-testid^="user-profile-"] h2 {
+  font-family: var(--font-body);
+  font-size: var(--step-profile-title);
+  font-weight: var(--fw-semibold);
+  line-height: var(--lh-h2);
+  color: var(--fg);
+  margin: 0 0 var(--sp-6);
+}
+/* Profile CTA: kit primary does NOT cover this (primary uses --accent-fg text,
+   12px/20px padding, 2px radius; spec wants black text, 12px/32px, 8px radius),
+   so the sibling's `user-profile-cta` Link hook gets its own rule. Do NOT
+   migrate the sibling to Button primary — reported separately. */
+a.user-profile-cta {
+  display: inline-block;
+  margin-top: var(--sp-8);
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+  font-size: var(--step-body);
+  font-weight: var(--fw-bold);
+  padding: var(--sp-3) var(--sp-8);
+  border-radius: var(--r-cta);
+  text-decoration: none;
+}
+a.user-profile-cta:hover {
+  text-decoration: none;
+  filter: brightness(1.08);
+}
+div[data-testid="user-profile-page"] {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 40px 24px;
+}
+div[data-testid="user-profile-page"] > section {
+  margin-top: 48px;
+}
+div[data-testid="user-profile-header"] {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-top: 32px;
+}
+div[data-testid="user-profile-avatar-wrap"] {
+  width: 96px;
+  height: 96px;
+  flex: 0 0 96px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+div[data-testid="user-profile-avatar-wrap"] img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+div[data-testid="user-profile-row-fullname"],
+div[data-testid="user-profile-row-birthdate"],
+div[data-testid="user-profile-row-age"] {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  gap: 16px;
+  align-items: baseline;
+  padding: 12px 0;
+}
+section[data-testid="user-profile-addresses"] ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+section[data-testid="user-profile-addresses"] li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
 }
 
 /* ---- Not found ---- */
