@@ -40,6 +40,20 @@ describe("ProductPage", () => {
     expect(screen.getByTestId("add-to-cart")).toBeInTheDocument();
   });
 
+  it("теги рендерятся без запятых внутри пилюль", async () => {
+    const tags = ["crisp", "lager", "party"];
+    server.use(
+      http.get("/v1/catalog/:id", () => HttpResponse.json({ ...makeProductDetail("p-1"), tags })),
+    );
+    renderProduct();
+    await waitFor(() => expect(screen.getByTestId("product-tags")).toBeInTheDocument());
+    const pills = screen.getByTestId("product-tags").querySelectorAll("span");
+    expect(pills).toHaveLength(tags.length);
+    for (const [idx, pill] of [...pills].entries()) {
+      expect(pill.textContent).toBe(tags[idx]);
+    }
+  });
+
   it("404 товара показывает встроенный NotFound", async () => {
     server.use(
       http.get("/v1/catalog/:id", () =>
