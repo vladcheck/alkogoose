@@ -31,10 +31,49 @@ if [ -n "$(git status --short)" ]; then
 	fi
 fi
 
-# 2. Rebuild + start.
+# 2. Bring the db up first and wait until healthy — a fresh volume has no
+# schema yet, and the probe below needs a live db to answer.
+docker compose up -d db
+echo "redeploy: waiting for db healthy..."
+DB_HEALTH="unknown"
+i=0
+while [ "$i" -lt 30 ]; do
+	DB_CID="$(docker compose ps -q db 2>/dev/null || true)"
+	if [ -n "$DB_CID" ]; then
+		DB_HEALTH="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$DB_CID" 2>/dev/null || true)"
+		[ -n "$DB_HEALTH" ] || DB_HEALTH="unknown"
+	fi
+	[ "$DB_HEALTH" = "healthy" ] && break
+	i=$((i + 1))
+	sleep 5
+done
+[ "$DB_HEALTH" = "healthy" ] || fail "db not healthy within ~150s (db: $DB_HEALTH); inspect with 'docker compose ps' and 'docker compose logs db'"
+
+# 3. Migrate-if-needed. Migrations are NOT idempotent (0001 uses plain
+# CREATE TABLE), so never re-run them blindly: probe for the schema and only
+# migrate a database that has none. Fail hard if migration fails — an
+# unmigrated db seeds nothing and serves an empty catalog with a clean log.
+db_psql() {
+	# Runs psql inside the db container, using the container's own
+	# POSTGRES_USER/POSTGRES_DB env (no host psql or .env parsing needed).
+	# Extra args go to psql; SQL files are fed via stdin redirect.
+	docker compose exec -T db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 "$@"' sh "$@"
+}
+SCHEMA="$(db_psql -tAc "SELECT to_regclass('public.products')" 2>/dev/null || true)"
+if [ "$SCHEMA" = "products" ]; then
+	echo "redeploy: schema present, skipping migrations"
+else
+	echo "redeploy: no schema detected, applying db/migrations (0001..0003)..."
+	db_psql < db/migrations/0001_init.up.sql || fail "migration 0001_init failed"
+	db_psql < db/migrations/0002_uploads_blob.up.sql || fail "migration 0002_uploads_blob failed"
+	db_psql < db/migrations/0003_shops_stock.up.sql || fail "migration 0003_shops_stock failed"
+	echo "redeploy: migrations applied"
+fi
+
+# 4. Rebuild + start.
 docker compose --profile frontend up -d --build
 
-# 3. Wait for db healthy + gateway up + catalog reachable (bounded ~5 min, 5s steps).
+# 5. Wait for db healthy + gateway up + catalog reachable (bounded ~5 min, 5s steps).
 echo "redeploy: waiting for db healthy + gateway up + catalog reachable..."
 DB_HEALTH="unknown"
 GW_STATE="unknown"
@@ -61,7 +100,7 @@ while [ "$i" -lt 60 ]; do
 done
 [ -n "$READY" ] || fail "stack not ready within ~5 min (db: $DB_HEALTH, gateway: $GW_STATE); inspect with 'docker compose --profile frontend ps' and 'docker compose logs'"
 
-# 4. Smoke-verify. Each check is a hard failure.
+# 6. Smoke-verify. Each check is a hard failure.
 
 CATALOG_JSON="$(curl -sf "$GATEWAY_URL/v1/catalog?page_size=1")" \
 	|| fail "GET /v1/catalog failed (gateway not serving the catalog)"

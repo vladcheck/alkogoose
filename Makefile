@@ -25,9 +25,11 @@ migrate-up:
 	if [ -z "$$DATABASE_URL" ]; then echo "DATABASE_URL is empty" >&2; exit 1; fi
 	psql "$$DATABASE_URL" -f db/migrations/0001_init.up.sql
 	psql "$$DATABASE_URL" -f db/migrations/0002_uploads_blob.up.sql
+	psql "$$DATABASE_URL" -f db/migrations/0003_shops_stock.up.sql
 
 migrate-down:
 	if [ -z "$$DATABASE_URL" ]; then echo "DATABASE_URL is empty" >&2; exit 1; fi
+	psql "$$DATABASE_URL" -f db/migrations/0003_shops_stock.down.sql
 	psql "$$DATABASE_URL" -f db/migrations/0002_uploads_blob.down.sql
 	psql "$$DATABASE_URL" -f db/migrations/0001_init.down.sql
 
