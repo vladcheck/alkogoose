@@ -1,0 +1,29 @@
+import type { ReactNode } from "react";
+import type { TestId } from "./shared";
+
+const KIND_MONOGRAM: Record<string, string> = {
+  wine: "В",
+  beer: "П",
+  spirits: "К",
+  liqueur: "Л",
+  champagne: "Ш",
+  cider: "С",
+};
+
+export function ProductPhoto({
+  kind,
+  name,
+  url,
+}: { kind: string; name: string; url?: string } & TestId): ReactNode {
+  if (url) {
+    return <img src={url} alt={name} data-testid="product-photo" />;
+  }
+  const monogram = KIND_MONOGRAM[kind.toLowerCase()] ?? "А";
+  return (
+    <div data-testid="product-photo-fallback" role="img" aria-label={name}>
+      <span data-testid="product-photo-monogram" aria-hidden="true">
+        {monogram}
+      </span>
+    </div>
+  );
+}

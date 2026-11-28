@@ -1,0 +1,42 @@
+import type { HTMLAttributes, ReactNode } from "react";
+import type { TestId } from "./shared";
+
+export function Pagination({
+  page,
+  pageSize,
+  total,
+  onChange,
+  ...rest
+}: {
+  page: number;
+  pageSize: number;
+  total: number;
+  onChange: (page: number) => void;
+} & HTMLAttributes<HTMLDivElement> &
+  TestId): ReactNode {
+  const { ["data-testid"]: testId, ...navRest } = rest;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  return (
+    <nav data-testid={testId ?? "pagination"} aria-label="Пагинация" {...navRest}>
+      <span data-testid="pagination-info">
+        {page} / {pages}
+      </span>
+      <button
+        type="button"
+        data-testid="pagination-prev"
+        disabled={page <= 1}
+        onClick={() => onChange(page - 1)}
+      >
+        Назад
+      </button>
+      <button
+        type="button"
+        data-testid="pagination-next"
+        disabled={page >= pages}
+        onClick={() => onChange(page + 1)}
+      >
+        Вперёд
+      </button>
+    </nav>
+  );
+}
