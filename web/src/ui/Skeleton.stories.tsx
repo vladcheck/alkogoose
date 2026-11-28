@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Skeleton } from "./components";
+import { Skeleton } from "@/ui/components";
 
 const meta = {
   title: "UI/Skeleton",

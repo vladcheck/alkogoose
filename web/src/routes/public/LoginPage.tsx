@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { ReactNode } from "react";
 
-import { useSession } from "../../auth/session";
-import { Button, TextInput } from "../../ui/components";
+import { useSession } from "@/auth/session";
+import { Button, TextInput } from "@/ui/components";
 
 export function LoginPage(): ReactNode {
   const { login } = useSession();

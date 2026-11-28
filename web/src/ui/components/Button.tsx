@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import type { TestId } from "./shared";
+import type { TestId } from "@/ui/components/shared";
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 export type ButtonSize = "md" | "lg";
@@ -22,7 +22,7 @@ export function Button({
   const { ["data-testid"]: testId, ...buttonRest } = rest;
   return (
     <button
-      type={type}
+      type={type === "submit" ? "submit" : type === "reset" ? "reset" : "button"}
       data-testid={testId ?? `button-${variant}`}
       aria-busy={loading || undefined}
       disabled={disabled ?? loading}

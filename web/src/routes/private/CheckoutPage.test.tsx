@@ -3,10 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
-import { createClient } from "../../api/client";
-import { RequireAuth } from "../../auth/guards";
-import { setTestClient, SessionProvider } from "../../auth/session";
-import { server } from "../../test/handlers";
+import { createClient } from "@/api/client";
+import { RequireAuth } from "@/auth/guards";
+import { setTestClient, SessionProvider } from "@/auth/session";
+import { server } from "@/test/handlers";
 import {
   makeAddress,
   makeBuyer,
@@ -14,8 +14,8 @@ import {
   makeCartItem,
   makeMe,
   makeOrder,
-} from "../../test/factories";
-import { CheckoutPage } from "./CheckoutPage";
+} from "@/test/factories";
+import { CheckoutPage } from "@/routes/private/CheckoutPage";
 
 function renderAt(path = "/checkout"): void {
   render(

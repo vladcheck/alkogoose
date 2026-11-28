@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
-import { Button } from "./components";
+import { Button } from "@/ui/components";
 
 const meta = {
   title: "UI/Button",

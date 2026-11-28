@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Textarea } from "./components";
+import { Textarea } from "@/ui/components";
 
 const meta = {
   title: "UI/Textarea",
@@ -8,7 +8,7 @@ const meta = {
     label: "Описание",
     placeholder: "Введите описание",
     value: "",
-    onChange: () => {},
+    onChange: (): void => undefined,
   },
 } satisfies Meta<typeof Textarea>;
 

@@ -8,16 +8,16 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
-import type { ApiClient } from "../api/client";
-import { createClient } from "../api/client";
+import type { ApiClient } from "@/api/client";
+import { createClient } from "@/api/client";
 import {
   getMe,
   login as apiLogin,
   logout as apiLogout,
   register as apiRegister,
-} from "../api/endpoints";
-import type { Cart, Profile, RegisterBody, User } from "../api/types";
-import { clearTokens, loadTokens, saveTokens } from "./storage";
+} from "@/api/endpoints";
+import type { Cart, Profile, RegisterBody, User } from "@/api/types";
+import { clearTokens, loadTokens, saveTokens } from "@/auth/storage";
 export type SessionStatus = "loading" | "guest" | "user" | "admin";
 
 export interface SessionValue {
@@ -57,7 +57,7 @@ export function SessionProvider({ children }: { children: ReactNode }): ReactNod
 
   useEffect(() => {
     mounted.current = true;
-    return () => {
+    return (): void => {
       mounted.current = false;
     };
   }, []);

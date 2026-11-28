@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Select } from "./components";
+import { Select } from "@/ui/components";
 
 const options = [
   { value: "red", label: "Красное" },
@@ -14,7 +14,7 @@ const meta = {
     label: "Тип вина",
     options,
     value: "white",
-    onChange: () => {},
+    onChange: (): void => undefined,
   },
 } satisfies Meta<typeof Select>;
 

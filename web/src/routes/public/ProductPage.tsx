@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { ReactNode } from "react";
-import type { ApiClient } from "../../api/client";
-import { ApiError, createClient } from "../../api/client";
-import { getCart, getProduct, putCart } from "../../api/endpoints";
-import type { ProductDetail } from "../../api/types";
-import { getTestClient, useSession } from "../../auth/session";
-import { loadTokens } from "../../auth/storage";
-import { abv } from "../../ui/format";
+import type { ApiClient } from "@/api/client";
+import { ApiError, createClient } from "@/api/client";
+import { getCart, getProduct, putCart } from "@/api/endpoints";
+import type { ProductDetail } from "@/api/types";
+import { getTestClient, useSession } from "@/auth/session";
+import { loadTokens } from "@/auth/storage";
+import { abv } from "@/ui/format";
 import {
   Badge,
   Banner,
@@ -16,8 +16,8 @@ import {
   PriceTag,
   ProductPhoto,
   Skeleton,
-} from "../../ui/components";
-import { NotFoundPage } from "./NotFoundPage";
+} from "@/ui/components";
+import { NotFoundPage } from "@/routes/public/NotFoundPage";
 
 function useApi(): ApiClient {
   return useMemo(

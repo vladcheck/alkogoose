@@ -1,4 +1,4 @@
-import type { ApiClient } from "./client";
+import type { ApiClient } from "@/api/client";
 import type {
   Address,
   AddressBody,
@@ -35,7 +35,7 @@ import type {
   UploadBody,
   User,
   UserPublic,
-} from "./types";
+} from "@/api/types";
 
 export interface CatalogQuery {
   [key: string]: string | number | boolean | undefined;

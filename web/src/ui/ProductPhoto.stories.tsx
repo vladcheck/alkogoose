@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ProductPhoto } from "./components";
+import { ProductPhoto } from "@/ui/components";
 
 const meta = {
   title: "UI/ProductPhoto",

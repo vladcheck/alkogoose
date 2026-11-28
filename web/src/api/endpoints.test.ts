@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { http, HttpResponse } from "msw";
-import { createClient } from "./client";
+import { type ApiClient, createClient } from "@/api/client";
 import {
   addAddress,
   adminAssignRole,
@@ -37,14 +37,14 @@ import {
   refresh,
   register,
   sendFeedback,
-} from "./endpoints";
-import { server } from "../test/handlers";
-function client() {
+} from "@/api/endpoints";
+import { server } from "@/test/handlers";
+function client(): ApiClient {
   return createClient({
     baseUrl: "/v1",
     getAccess: () => "access-1",
     getRefresh: () => "refresh-1",
-    onUnauthorized: () => {},
+    onUnauthorized: () => undefined,
   });
 }
 

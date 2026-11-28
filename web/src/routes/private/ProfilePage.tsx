@@ -13,12 +13,12 @@ import {
   getMe,
   patchMe,
   putUploadBlob,
-} from "../../api/endpoints";
-import type { Address } from "../../api/types";
-import { Banner, Button, Card, Modal, Skeleton, TextInput } from "../../ui/components";
-import { formatAccountDate } from "../../ui/format";
-import { useSession } from "../../auth/session";
-import { usePrivateClient, errorMessage } from "./client";
+} from "@/api/endpoints";
+import type { Address } from "@/api/types";
+import { Banner, Button, Card, Modal, Skeleton, TextInput } from "@/ui/components";
+import { formatAccountDate } from "@/ui/format";
+import { useSession } from "@/auth/session";
+import { usePrivateClient, errorMessage } from "@/routes/private/client";
 
 /** Сервер отклоняет blob больше 5MiB — проверяем заранее с понятной ошибкой. */
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
@@ -78,7 +78,7 @@ export function ProfilePage(): ReactNode {
       setFullName(me.profile.full_name);
       setBirthdate(me.profile.birthdate ?? "");
       setAvatarUrl(me.profile.avatar_url);
-      setAddresses(me.addresses ?? []);
+      setAddresses(me.addresses);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -106,7 +106,7 @@ export function ProfilePage(): ReactNode {
       setBirthdate(updated.birthdate ?? "");
       setAvatarUrl(updated.avatar_url);
       setSaved(true);
-      await session.refreshMe().catch(() => {});
+      await session.refreshMe().catch(() => undefined);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -136,7 +136,7 @@ export function ProfilePage(): ReactNode {
       const confirmed = await confirmUpload(client, up.upload_id);
       const updated = await patchMe(client, { avatar_media_id: confirmed.media_id });
       setAvatarUrl(updated.avatar_url ?? confirmed.url);
-      await session.refreshMe().catch(() => {});
+      await session.refreshMe().catch(() => undefined);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -152,8 +152,8 @@ export function ProfilePage(): ReactNode {
       setError(tooLarge ? "Файл слишком большой (максимум 5 МБ)" : "Выберите файл изображения");
       return;
     }
-    const file = acceptedFiles[0];
-    if (file) void uploadAvatar(file);
+    if (acceptedFiles.length === 0) return;
+    void uploadAvatar(acceptedFiles[0]);
   }
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({

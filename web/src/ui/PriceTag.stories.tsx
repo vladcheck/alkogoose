@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { PriceTag } from "./components";
+import { PriceTag } from "@/ui/components";
 
 const meta = {
   title: "UI/PriceTag",

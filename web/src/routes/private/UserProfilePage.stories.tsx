@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { makeAddress, makeBuyer, makeProfile } from "../../test/factories";
-import { UserProfileView } from "./UserProfilePage";
+import { makeAddress, makeBuyer, makeProfile } from "@/test/factories";
+import { UserProfileView } from "@/routes/private/UserProfilePage";
 
 const user = makeBuyer();
 const profile = makeProfile(user.id);

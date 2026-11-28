@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ProductPhoto } from "./ProductPhoto";
+import { ProductPhoto } from "@/ui/components/ProductPhoto";
 
 describe("ProductPhoto", () => {
   it("ProductPhoto renders img when url present", () => {

@@ -1,5 +1,5 @@
-import { isRecord } from "./guards";
-import type { ApiError as ApiErrorType, RefreshTokens } from "./types";
+import { isRecord } from "@/api/guards";
+import type { ApiError as ApiErrorType, RefreshTokens } from "@/api/types";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -21,11 +21,11 @@ export interface ClientOptions {
 }
 
 export class ApiError extends Error implements ApiErrorType {
-  status: number;
-  code: string;
-  detail: unknown;
+  public status: number;
+  public code: string;
+  public detail: unknown;
 
-  constructor(status: number, code: string, message: string, detail?: unknown) {
+  public constructor(status: number, code: string, message: string, detail?: unknown) {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -111,14 +111,14 @@ export function createClient(options: ClientOptions): ApiClient {
     if (token) headers["Authorization"] = `Bearer ${token}`;
     const isRaw = opts?.raw !== undefined;
     if (isRaw) {
-      if (opts?.contentType) headers["Content-Type"] = opts.contentType;
+      if (opts.contentType) headers["Content-Type"] = opts.contentType;
     } else {
       headers["Content-Type"] = "application/json";
     }
     const res = await fetch(buildUrl(baseUrl, path, opts?.query), {
       method,
       headers,
-      body: isRaw ? opts?.raw : opts?.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body: isRaw ? opts.raw : opts?.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal: opts?.signal,
     });
     if (res.status === 204) return undefined;

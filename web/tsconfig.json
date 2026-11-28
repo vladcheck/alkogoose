@@ -10,10 +10,18 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
-    "types": ["vitest/globals", "@testing-library/jest-dom", "vite/client", "node"]
+    "types": ["vitest/globals", "@testing-library/jest-dom", "vite/client", "node"],
+    "paths": {
+      "@/*": ["./src/*"]
+    }
   },
   "include": [
     "src",
+    "e2e",
+    ".storybook/preview.tsx",
+    ".storybook/msw-handlers.ts",
+    ".storybook/main.ts",
+    ".storybook/css.d.ts",
     "vite.config.ts",
     "vitest.config.ts",
     "vitest.storybook.config.ts",

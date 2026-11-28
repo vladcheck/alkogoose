@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import type { TestId } from "./shared";
-import type { ButtonSize, ButtonVariant } from "./Button";
+import type { TestId } from "@/ui/components/shared";
+import type { ButtonSize, ButtonVariant } from "@/ui/components/Button";
 
 export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Accessible name for the icon-only button (rendered as aria-label). */

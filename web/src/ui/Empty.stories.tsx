@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
-import { Empty } from "./components";
+import { Empty } from "@/ui/components";
 
 const meta = {
   title: "UI/Empty",

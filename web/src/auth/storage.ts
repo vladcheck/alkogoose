@@ -1,4 +1,4 @@
-import { isRecord } from "../api/guards";
+import { isRecord } from "@/api/guards";
 
 export interface StoredTokens {
   access_token: string;

@@ -3,13 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createClient } from "../../api/client";
-import { RequireAuth } from "../../auth/guards";
-import { setTestClient, SessionProvider } from "../../auth/session";
-import { server } from "../../test/handlers";
-import { makeAddress, makeBuyer, makeMe, makeProfile } from "../../test/factories";
-import { UserProfilePage, UserProfileView } from "./UserProfilePage";
-import { formatAccountDate } from "../../ui/format";
+import { createClient } from "@/api/client";
+import { RequireAuth } from "@/auth/guards";
+import { setTestClient, SessionProvider } from "@/auth/session";
+import { server } from "@/test/handlers";
+import { makeAddress, makeBuyer, makeMe, makeProfile } from "@/test/factories";
+import { UserProfilePage, UserProfileView } from "@/routes/private/UserProfilePage";
+import { formatAccountDate } from "@/ui/format";
 
 function authedClient(): void {
   localStorage.setItem(
@@ -123,8 +123,8 @@ describe("UserProfilePage", () => {
     authedClient();
     server.use(
       http.get("/v1/me", async () => {
-        const { promise, resolve } = Promise.withResolvers<void>();
-        setTimeout(resolve, 50);
+        const { promise, resolve } = Promise.withResolvers<undefined>();
+        setTimeout(() => resolve(undefined), 50);
         await promise;
         return HttpResponse.json(makeMe(makeBuyer()));
       }),

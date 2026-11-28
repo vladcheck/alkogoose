@@ -3,10 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
-import { createClient } from "../../api/client";
-import { RequireAuth } from "../../auth/guards";
-import { setTestClient, SessionProvider } from "../../auth/session";
-import { server } from "../../test/handlers";
+import { createClient } from "@/api/client";
+import { RequireAuth } from "@/auth/guards";
+import { setTestClient, SessionProvider } from "@/auth/session";
+import { server } from "@/test/handlers";
 import {
   makeAddress,
   makeBuyer,
@@ -14,8 +14,8 @@ import {
   makeMediaConfirm,
   makeProfile,
   makeUpload,
-} from "../../test/factories";
-import { ProfilePage } from "./ProfilePage";
+} from "@/test/factories";
+import { ProfilePage } from "@/routes/private/ProfilePage";
 
 function authed(): void {
   localStorage.setItem(
@@ -157,7 +157,8 @@ describe("ProfilePage", () => {
       "https://cdn.example/m.png",
     );
     expect(putContentType).toBe("image/png");
-    expect(putBytes ? new TextDecoder().decode(putBytes) : null).toBe("bytes");
+    const bytes = putBytes as ArrayBuffer | null;
+    expect(bytes ? new TextDecoder().decode(bytes) : null).toBe("bytes");
   });
 
   it("stays on upload step on confirm conflict without patching", async () => {

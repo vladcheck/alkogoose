@@ -3,11 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createClient } from "../../api/client";
-import { setTestClient, SessionProvider } from "../../auth/session";
-import { server } from "../../test/handlers";
-import { makeProductDetail } from "../../test/factories";
-import { ProductPage } from "./ProductPage";
+import { createClient } from "@/api/client";
+import { setTestClient, SessionProvider } from "@/auth/session";
+import { server } from "@/test/handlers";
+import { makeProductDetail } from "@/test/factories";
+import { ProductPage } from "@/routes/public/ProductPage";
 
 function renderProduct(id = "p-1"): void {
   render(

@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { ChangeEvent, ReactNode } from "react";
-import type { ApiClient } from "../../api/client";
-import { ApiError, createClient } from "../../api/client";
-import { getCart, listCatalog, putCart } from "../../api/endpoints";
-import type { ProductCard } from "../../api/types";
-import { getTestClient, useSession } from "../../auth/session";
-import { loadTokens } from "../../auth/storage";
-import { Banner, Pagination, Skeleton } from "../../ui/components";
-import type { CatalogFilterValues } from "../../ui/catalog";
-import { CatalogFilters, ProductCardGrid } from "../../ui/catalog";
+import type { ApiClient } from "@/api/client";
+import { ApiError, createClient } from "@/api/client";
+import { getCart, listCatalog, putCart } from "@/api/endpoints";
+import type { ProductCard } from "@/api/types";
+import { getTestClient, useSession } from "@/auth/session";
+import { loadTokens } from "@/auth/storage";
+import { Banner, Pagination, Skeleton } from "@/ui/components";
+import type { CatalogFilterValues } from "@/ui/catalog";
+import { CatalogFilters, ProductCardGrid } from "@/ui/catalog";
 const PAGE_SIZE = 20;
 
 /** Catalog live-refresh interval (mid-range of 15–30s: fresh enough without hammering the API). */
@@ -106,7 +106,7 @@ export function CatalogPage(): ReactNode {
     }
     document.addEventListener("visibilitychange", refetchWhenVisible);
     window.addEventListener("focus", refetchWhenVisible);
-    return () => {
+    return (): void => {
       fetchIdRef.current += 1;
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refetchWhenVisible);
@@ -128,7 +128,7 @@ export function CatalogPage(): ReactNode {
       }
     }
     void loadQuantities();
-    return () => {
+    return (): void => {
       alive = false;
     };
   }, [client, status]);

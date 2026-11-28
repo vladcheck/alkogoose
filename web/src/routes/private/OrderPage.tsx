@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useParams } from "react-router";
-import { cancelOrder, getOrder, payOrder } from "../../api/endpoints";
-import type { OrderWithPayment } from "../../api/types";
-import { Badge, Banner, Button, Modal, PriceTag, Skeleton, Table } from "../../ui/components";
-import { formatMoney } from "../../ui/format";
-import { usePrivateClient, errorMessage } from "./client";
+import { cancelOrder, getOrder, payOrder } from "@/api/endpoints";
+import type { OrderWithPayment } from "@/api/types";
+import { Badge, Banner, Button, Modal, PriceTag, Skeleton, Table } from "@/ui/components";
+import { formatMoney } from "@/ui/format";
+import { usePrivateClient, errorMessage } from "@/routes/private/client";
 
-const sleep = (ms: number): Promise<unknown> => {
+const sleep = async (ms: number): Promise<unknown> => {
   const { promise, resolve } = Promise.withResolvers<unknown>();
   setTimeout(() => resolve(undefined), ms);
   return promise;
@@ -52,7 +52,7 @@ export function OrderPage(): ReactNode {
   async function confirmPaid(): Promise<void> {
     setBusy(true);
     try {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 3; i += 1) {
         const fresh = await getOrder(client, id);
         if (fresh.status === "paid") {
           setOrder(fresh);

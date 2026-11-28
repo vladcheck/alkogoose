@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Navigate, useNavigate } from "react-router";
-import { addAddress, createOrder, getCart, getMe, getOrder, payOrder } from "../../api/endpoints";
-import { ApiError } from "../../api/client";
-import type { Address, Cart } from "../../api/types";
-import { Banner, Button, PriceTag, Select, Skeleton } from "../../ui/components";
-import { usePrivateClient, errorMessage } from "./client";
+import { addAddress, createOrder, getCart, getMe, getOrder, payOrder } from "@/api/endpoints";
+import { ApiError } from "@/api/client";
+import type { Address, Cart } from "@/api/types";
+import { Banner, Button, PriceTag, Select, Skeleton } from "@/ui/components";
+import { usePrivateClient, errorMessage } from "@/routes/private/client";
 
 const SLOTS = ["10:00–12:00", "12:00–14:00", "14:00–16:00", "16:00–18:00", "18:00–20:00"];
 
-function sleep(ms: number): Promise<unknown> {
+async function sleep(ms: number): Promise<unknown> {
   const { promise, resolve } = Promise.withResolvers<unknown>();
   setTimeout(() => resolve(undefined), ms);
   return promise;
@@ -66,7 +66,7 @@ export function CheckoutPage(): ReactNode {
       try {
         const me = await getMe(client);
         if (!alive) return;
-        const saved = me.addresses ?? [];
+        const saved = me.addresses;
         setAddresses(saved);
         setAddressId((prev) => prev || saved.find((a) => a.is_default)?.id || saved[0]?.id || "");
       } catch {
@@ -75,7 +75,7 @@ export function CheckoutPage(): ReactNode {
     }
     void loadCart();
     void loadAddresses();
-    return () => {
+    return (): void => {
       alive = false;
     };
   }, [client]);
@@ -160,7 +160,7 @@ export function CheckoutPage(): ReactNode {
     if (!orderId) return;
     setPaying(true);
     try {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 3; i += 1) {
         const o = await getOrder(client, orderId);
         if (o.status === "paid") {
           await navigate(`/orders/${orderId}`);

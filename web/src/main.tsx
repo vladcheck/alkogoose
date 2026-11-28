@@ -1,12 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
-import { App } from "./App";
-import { SessionProvider } from "./auth/session";
+import { App } from "@/App";
+import { SessionProvider } from "@/auth/session";
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies global tokens
-import "./ui/tokens.css";
+import "@/ui/tokens.css";
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies global component styles
-import "./ui/components.css";
+import "@/ui/components.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root not found");

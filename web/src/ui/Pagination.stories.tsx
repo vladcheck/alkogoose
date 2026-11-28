@@ -1,8 +1,8 @@
 import { useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
-import { Pagination } from "./components";
+import { Pagination } from "@/ui/components";
 
 function StatefulPagination(args: ComponentProps<typeof Pagination>): ReactNode {
   const [page, setPage] = useState(args.page);
@@ -29,7 +29,7 @@ const meta = {
     total: 50,
     onChange: fn(),
   },
-  render: (args) => <StatefulPagination {...args} />,
+  render: (args): ReactElement => <StatefulPagination {...args} />,
 } satisfies Meta<typeof Pagination>;
 
 export default meta;

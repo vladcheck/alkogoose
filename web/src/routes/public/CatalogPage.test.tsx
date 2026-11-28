@@ -4,12 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createClient } from "../../api/client";
-import { makeCart, makeProductCard } from "../../test/factories";
-import { setTestClient, SessionProvider } from "../../auth/session";
-import { server } from "../../test/handlers";
-import { CATALOG_POLL_MS, CatalogPage } from "./CatalogPage";
-import { KIND_OPTIONS } from "../../ui/catalog";
+import { createClient } from "@/api/client";
+import { makeCart, makeProductCard } from "@/test/factories";
+import { setTestClient, SessionProvider } from "@/auth/session";
+import { server } from "@/test/handlers";
+import { CATALOG_POLL_MS, CatalogPage } from "@/routes/public/CatalogPage";
+import { KIND_OPTIONS } from "@/ui/catalog";
 
 function renderCatalog(route = "/"): RenderResult {
   return render(

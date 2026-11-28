@@ -1,9 +1,9 @@
 import { useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
-import type { CatalogFilterValues } from "./catalog";
-import { CatalogFilters } from "./catalog";
+import type { CatalogFilterValues } from "@/ui/catalog";
+import { CatalogFilters } from "@/ui/catalog";
 
 const EMPTY_VALUES: CatalogFilterValues = {
   kind: "",
@@ -42,7 +42,7 @@ const meta = {
     onChange: fn(),
     onReset: fn(),
   },
-  render: (args) => <StatefulFilters {...args} />,
+  render: (args): ReactElement => <StatefulFilters {...args} />,
 } satisfies Meta<typeof CatalogFilters>;
 
 export default meta;

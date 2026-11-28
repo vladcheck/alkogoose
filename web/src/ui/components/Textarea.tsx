@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { ReactNode, TextareaHTMLAttributes } from "react";
-import type { FieldProps, TestId } from "./shared";
+import type { FieldProps, TestId } from "@/ui/components/shared";
 
 export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement>, FieldProps {}
 

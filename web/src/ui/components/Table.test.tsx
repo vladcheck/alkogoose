@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Table } from "./Table";
+import { Table } from "@/ui/components/Table";
 
 describe("Table", () => {
   it("Table renders typed rows with sticky header", () => {
@@ -8,8 +8,8 @@ describe("Table", () => {
       <Table
         data-testid="t"
         columns={[
-          { key: "n", header: "Название", render: (r) => r.name },
-          { key: "p", header: "Цена", render: (r) => r.price, numeric: true },
+          { key: "n", header: "Название", render: (r): string => r.name },
+          { key: "p", header: "Цена", render: (r): string => r.price, numeric: true },
         ]}
         rows={[{ id: "1", name: "Виски", price: "100 ₽" }]}
       />,

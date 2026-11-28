@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { http, HttpResponse } from "msw";
 import { expect } from "storybook/test";
-import { makePage, makeProductCard } from "../../test/factories";
-import { CatalogPage } from "./CatalogPage";
+import { makePage, makeProductCard } from "@/test/factories";
+import { CatalogPage } from "@/routes/public/CatalogPage";
 
 const meta = {
   component: CatalogPage,

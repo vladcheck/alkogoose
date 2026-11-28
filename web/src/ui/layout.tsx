@@ -1,8 +1,8 @@
 import { Link, Outlet } from "react-router";
 import type { ReactNode } from "react";
 import { AtSign, Clapperboard, Globe, Send } from "lucide-react";
-import { useSession } from "../auth/session";
-import { Button, IconButton } from "./components";
+import { useSession } from "@/auth/session";
+import { Button, IconButton } from "@/ui/components";
 
 const FOOTER_SOCIALS = [
   { name: "instagram", label: "Мы в Instagram (скоро)", Icon: AtSign },

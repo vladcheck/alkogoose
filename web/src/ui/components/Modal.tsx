@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { HTMLAttributes, ReactNode } from "react";
-import type { TestId } from "./shared";
+import type { TestId } from "@/ui/components/shared";
 
 export function Modal({
   title,
@@ -38,7 +38,7 @@ export function Modal({
       }
     };
     document.addEventListener("keydown", onKey);
-    return () => {
+    return (): void => {
       document.removeEventListener("keydown", onKey);
       if (previouslyFocused.current instanceof HTMLElement) {
         previouslyFocused.current.focus();

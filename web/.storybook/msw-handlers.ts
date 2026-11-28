@@ -1,6 +1,6 @@
 import { http, HttpResponse } from "msw";
-import { isRecord } from "../src/api/guards";
-import { makeMe, makePage, makeProductCard } from "../src/test/factories";
+import { isRecord } from "@/api/guards";
+import { makeMe, makePage, makeProductCard } from "@/test/factories";
 
 export const mswHandlers = [
   http.get("/v1/catalog", () =>

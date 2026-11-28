@@ -1,16 +1,16 @@
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 import { http, HttpResponse } from "msw";
-import { createClient } from "../api/client";
-import type { MeAggregate } from "../api/types";
-import { setTestClient, SessionProvider } from "../auth/session";
-import { server } from "../test/handlers";
-import { makeBuyer, makeCart, makeCartItem, makeMe } from "../test/factories";
+import { createClient } from "@/api/client";
+import type { MeAggregate } from "@/api/types";
+import { setTestClient, SessionProvider } from "@/auth/session";
+import { server } from "@/test/handlers";
+import { makeBuyer, makeCart, makeCartItem, makeMe } from "@/test/factories";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { AdminLayout, SiteLayout } from "./layout";
+import { AdminLayout, SiteLayout } from "@/ui/layout";
 
-function renderSite(path = "/") {
+function renderSite(path = "/"): void {
   render(
     <MemoryRouter initialEntries={[path]}>
       <SessionProvider>
@@ -33,7 +33,7 @@ function mockMe(me: MeAggregate): void {
   setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
 }
 
-function renderGuestSite() {
+function renderGuestSite(): void {
   setTestClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
   renderSite();
 }

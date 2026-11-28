@@ -1,8 +1,8 @@
 import { useMemo } from "react";
-import { createClient } from "../../api/client";
-import type { ApiClient } from "../../api/client";
-import { getTestClient } from "../../auth/session";
-import { loadTokens } from "../../auth/storage";
+import { createClient } from "@/api/client";
+import type { ApiClient } from "@/api/client";
+import { getTestClient } from "@/auth/session";
+import { loadTokens } from "@/auth/storage";
 
 /** Test seam first, production client fallback (mirrors SessionProvider). */
 export function usePrivateClient(): ApiClient {

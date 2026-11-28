@@ -1,4 +1,4 @@
-import { isRecord } from "../api/guards";
+import { isRecord } from "@/api/guards";
 import { http, HttpResponse } from "msw";
 import type { HttpHandler } from "msw";
 import { setupServer } from "msw/node";
@@ -14,7 +14,7 @@ import type {
   Profile,
   Recommendation,
   User,
-} from "../api/types";
+} from "@/api/types";
 import {
   makeAddress,
   makeAdminUser,
@@ -35,7 +35,7 @@ import {
   makeTokens,
   makeUpload,
   makeUserPublic,
-} from "./factories";
+} from "@/test/factories";
 
 function stringField(body: unknown, key: string): string | undefined {
   return isRecord(body) && typeof body[key] === "string" ? body[key] : undefined;

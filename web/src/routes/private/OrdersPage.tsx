@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { listOrders } from "../../api/endpoints";
-import type { OrderWithPayment } from "../../api/types";
-import { Badge, Banner, Empty, Pagination, Skeleton } from "../../ui/components";
-import { formatDate, formatMoney } from "../../ui/format";
-import { usePrivateClient, errorMessage } from "./client";
+import { listOrders } from "@/api/endpoints";
+import type { OrderWithPayment } from "@/api/types";
+import { Badge, Banner, Empty, Pagination, Skeleton } from "@/ui/components";
+import { formatDate, formatMoney } from "@/ui/format";
+import { usePrivateClient, errorMessage } from "@/routes/private/client";
 
 const FALLBACK_PAGE_SIZE = 20;
 

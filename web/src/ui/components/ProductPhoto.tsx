@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { TestId } from "./shared";
+import type { TestId } from "@/ui/components/shared";
 
 const KIND_MONOGRAM: Record<string, string> = {
   wine: "В",

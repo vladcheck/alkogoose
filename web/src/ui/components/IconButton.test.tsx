@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Plus } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
-import { IconButton } from "./IconButton";
+import { IconButton } from "@/ui/components/IconButton";
 
 describe("IconButton", () => {
   it("renders icon with accessible label", () => {

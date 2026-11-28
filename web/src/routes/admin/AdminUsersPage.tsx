@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { ApiError, createClient } from "../../api/client";
-import { adminAssignRole, adminGetUser, adminListUsers } from "../../api/endpoints";
-import type { Page, Profile, Role, User } from "../../api/types";
-import { getTestClient } from "../../auth/session";
-import { loadTokens } from "../../auth/storage";
-import { useToast } from "../../ui/components";
-import { Badge } from "../../ui/components";
-import { Banner } from "../../ui/components";
-import { Button } from "../../ui/components";
-import { Empty } from "../../ui/components";
-import { Modal } from "../../ui/components";
-import { Pagination } from "../../ui/components";
-import { Select } from "../../ui/components";
-import { Skeleton } from "../../ui/components";
-import { Table } from "../../ui/components";
-import { formatDate } from "../../ui/format";
+import { ApiError, createClient } from "@/api/client";
+import type { ApiClient } from "@/api/client";
+import { adminAssignRole, adminGetUser, adminListUsers } from "@/api/endpoints";
+import type { Page, Profile, Role, User } from "@/api/types";
+import { getTestClient } from "@/auth/session";
+import { loadTokens } from "@/auth/storage";
+import { useToast } from "@/ui/components";
+import { Badge } from "@/ui/components";
+import { Banner } from "@/ui/components";
+import { Button } from "@/ui/components";
+import { Empty } from "@/ui/components";
+import { Modal } from "@/ui/components";
+import { Pagination } from "@/ui/components";
+import { Select } from "@/ui/components";
+import { Skeleton } from "@/ui/components";
+import { Table } from "@/ui/components";
+import { formatDate } from "@/ui/format";
 
-function client() {
+function client(): ApiClient {
   return (
     getTestClient() ??
     createClient({
@@ -37,19 +38,20 @@ function apiMessage(err: unknown): string {
 function isRole(value: string): value is Role {
   return value === "buyer" || value === "admin";
 }
+
 export function AdminUsersPage(): ReactNode {
   const [users, setUsers] = useState<User[]>([]);
   const [pageInfo, setPageInfo] = useState<Page | null>(null);
   const [page, setPage] = useState(1);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState("");
-  const [expanded, setExpanded] = useState<Record<string, Profile>>({});
+  const [expanded, setExpanded] = useState<Record<string, Profile | undefined>>({});
   const [expanding, setExpanding] = useState<string | null>(null);
   const [pendingRole, setPendingRole] = useState<{ id: string; role: Role } | null>(null);
   const [roleBusy, setRoleBusy] = useState(false);
   const { push } = useToast();
 
-  const load = useCallback(async (p: number) => {
+  const load = useCallback(async (p: number): Promise<void> => {
     setState("loading");
     try {
       const res = await adminListUsers(client(), p);
@@ -66,7 +68,7 @@ export function AdminUsersPage(): ReactNode {
     void load(page);
   }, [page, load]);
 
-  async function expand(u: User) {
+  async function expand(u: User): Promise<void> {
     if (expanded[u.id]) {
       const { [u.id]: _removed, ...rest } = expanded;
       setExpanded(rest);
@@ -82,13 +84,11 @@ export function AdminUsersPage(): ReactNode {
     }
   }
 
-  async function confirmRole() {
+  async function confirmRole(): Promise<void> {
     if (!pendingRole) return;
     setRoleBusy(true);
     try {
-      const updated = await adminAssignRole(client(), pendingRole.id, {
-        role: pendingRole.role,
-      });
+      const updated = await adminAssignRole(client(), pendingRole.id, { role: pendingRole.role });
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
       setPendingRole(null);
     } catch (e) {
@@ -135,53 +135,52 @@ export function AdminUsersPage(): ReactNode {
                   </>
                 ),
               },
-              {
-                key: "created",
-                header: "Создан",
-                render: (u) => formatDate(u.created_at),
-              },
+              { key: "created", header: "Создан", render: (u) => formatDate(u.created_at) },
               {
                 key: "actions",
                 header: "Действия",
-                render: (u) => (
-                  <>
-                    <Button
-                      variant="ghost"
-                      data-testid="user-expand"
-                      onClick={() => void expand(u)}
-                    >
-                      карточка
-                    </Button>{" "}
-                    <Select
-                      label="роль"
-                      data-testid="role-select"
-                      value={u.roles.includes("admin") ? "admin" : "buyer"}
-                      onChange={(e) => {
-                        const role = e.target.value;
-                        if (isRole(role)) setPendingRole({ id: u.id, role });
-                      }}
-                      options={[
-                        { value: "buyer", label: "buyer" },
-                        { value: "admin", label: "admin" },
-                      ]}
-                    />
-                    {expanded[u.id] ? (
-                      <div data-testid={`user-profile-${u.id}`}>
-                        <p>{expanded[u.id].full_name}</p>
-                        {expanded[u.id].birthdate ? <p>{expanded[u.id].birthdate}</p> : null}
-                        {expanded[u.id].avatar_url ? (
-                          <img src={expanded[u.id].avatar_url} alt="аватар" />
-                        ) : null}
-                        <p>
-                          {expanded[u.id].age_verified
-                            ? "возраст подтверждён"
-                            : "возраст не подтверждён"}
-                        </p>
-                      </div>
-                    ) : null}
-                    {expanding === u.id ? <Skeleton /> : null}
-                  </>
-                ),
+                render: (u): ReactNode => {
+                  const profile = expanded[u.id];
+                  return (
+                    <>
+                      <Button
+                        variant="ghost"
+                        data-testid="user-expand"
+                        onClick={() => void expand(u)}
+                      >
+                        карточка
+                      </Button>{" "}
+                      <Select
+                        label="роль"
+                        data-testid="role-select"
+                        value={u.roles.includes("admin") ? "admin" : "buyer"}
+                        onChange={(e) => {
+                          const role = e.target.value;
+                          if (isRole(role)) setPendingRole({ id: u.id, role });
+                        }}
+                        options={[
+                          { value: "buyer", label: "buyer" },
+                          { value: "admin", label: "admin" },
+                        ]}
+                      />
+                      {profile ? (
+                        <div data-testid={`user-profile-${u.id}`}>
+                          <p>{profile.full_name}</p>
+                          {profile.birthdate ? <p>{profile.birthdate}</p> : null}
+                          {profile.avatar_url ? (
+                            <img src={profile.avatar_url} alt="аватар" />
+                          ) : null}
+                          <p>
+                            {profile.age_verified
+                              ? "возраст подтверждён"
+                              : "возраст не подтверждён"}
+                          </p>
+                        </div>
+                      ) : null}
+                      {expanding === u.id ? <Skeleton /> : null}
+                    </>
+                  );
+                },
               },
             ]}
           />

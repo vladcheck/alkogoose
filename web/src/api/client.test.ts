@@ -1,14 +1,14 @@
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, createClient } from "./client";
-import { server } from "../test/handlers";
+import { ApiError, type ApiClient, createClient } from "@/api/client";
+import { server } from "@/test/handlers";
 
-function authed() {
+function authed(): ApiClient {
   return createClient({
     baseUrl: "/v1",
     getAccess: () => "access-1",
     getRefresh: () => "refresh-1",
-    onUnauthorized: () => {},
+    onUnauthorized: () => undefined,
   });
 }
 
@@ -34,10 +34,10 @@ describe("api client", () => {
       http.get("/v1/plain", () => new HttpResponse("oops", { status: 500 })),
     );
     const client = authed();
-    const err = await client.request("GET", "/missing").catch((e) => e);
+    const err = await client.request("GET", "/missing").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ code: "not_found", message: "нет такого" });
-    const plain = await client.request("GET", "/plain").catch((e) => e);
+    const plain = await client.request("GET", "/plain").catch((e: unknown) => e);
     expect(plain).toBeInstanceOf(ApiError);
     expect(plain).toMatchObject({ message: "HTTP 500" });
   });
@@ -68,7 +68,7 @@ describe("api client", () => {
       baseUrl: "/v1",
       getAccess: () => (hits > 0 && refreshes > 0 ? "access-2" : tokens.access),
       getRefresh: () => "refresh-1",
-      onUnauthorized: () => {},
+      onUnauthorized: () => undefined,
     });
     const [a, b] = await Promise.all([
       client.request<{ ok: boolean }>("GET", "/protected"),
@@ -110,7 +110,7 @@ describe("api client", () => {
 
   it("passes AbortSignal through", async () => {
     server.use(
-      http.get("/v1/slow", ({ request }) => {
+      http.get("/v1/slow", async ({ request }) => {
         const { promise, reject } = Promise.withResolvers<Response>();
         request.signal.addEventListener("abort", () => reject(request.signal.reason));
         return promise;

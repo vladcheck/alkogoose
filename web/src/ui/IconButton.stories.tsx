@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Plus } from "lucide-react";
 import { fn } from "storybook/test";
-import { IconButton } from "./components";
+import { IconButton } from "@/ui/components";
 
 const meta = {
   title: "UI/IconButton",

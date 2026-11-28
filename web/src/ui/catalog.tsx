@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { SquarePlus } from "lucide-react";
-import type { ProductCard } from "../api/types";
-import { Badge, Button, Card, Empty, IconButton, PriceTag, ProductPhoto } from "./components";
+import type { ProductCard } from "@/api/types";
+import { Badge, Button, Card, Empty, IconButton, PriceTag, ProductPhoto } from "@/ui/components";
 
 export const KIND_OPTIONS = [
   { value: "", label: "Все" },

@@ -1,22 +1,22 @@
 import { Route, Routes } from "react-router";
 import type { ReactNode } from "react";
-import { RequireAdmin, RequireAuth } from "./auth/guards";
-import { AdminOrdersPage } from "./routes/admin/AdminOrdersPage";
-import { AdminProductsPage } from "./routes/admin/AdminProductsPage";
-import { AdminUsersPage } from "./routes/admin/AdminUsersPage";
-import { CartPage } from "./routes/private/CartPage";
-import { CheckoutPage } from "./routes/private/CheckoutPage";
-import { OrderPage } from "./routes/private/OrderPage";
-import { OrdersPage } from "./routes/private/OrdersPage";
-import { ProfilePage } from "./routes/private/ProfilePage";
-import { UserProfilePage } from "./routes/private/UserProfilePage";
-import { CatalogPage } from "./routes/public/CatalogPage";
-import { LoginPage } from "./routes/public/LoginPage";
-import { NotFoundPage } from "./routes/public/NotFoundPage";
-import { ProductPage } from "./routes/public/ProductPage";
-import { RegisterPage } from "./routes/public/RegisterPage";
-import { VibePage } from "./routes/public/VibePage";
-import { AdminLayout, SiteLayout } from "./ui/layout";
+import { RequireAdmin, RequireAuth } from "@/auth/guards";
+import { AdminOrdersPage } from "@/routes/admin/AdminOrdersPage";
+import { AdminProductsPage } from "@/routes/admin/AdminProductsPage";
+import { AdminUsersPage } from "@/routes/admin/AdminUsersPage";
+import { CartPage } from "@/routes/private/CartPage";
+import { CheckoutPage } from "@/routes/private/CheckoutPage";
+import { OrderPage } from "@/routes/private/OrderPage";
+import { OrdersPage } from "@/routes/private/OrdersPage";
+import { ProfilePage } from "@/routes/private/ProfilePage";
+import { UserProfilePage } from "@/routes/private/UserProfilePage";
+import { CatalogPage } from "@/routes/public/CatalogPage";
+import { LoginPage } from "@/routes/public/LoginPage";
+import { NotFoundPage } from "@/routes/public/NotFoundPage";
+import { ProductPage } from "@/routes/public/ProductPage";
+import { RegisterPage } from "@/routes/public/RegisterPage";
+import { VibePage } from "@/routes/public/VibePage";
+import { AdminLayout, SiteLayout } from "@/ui/layout";
 
 function admin(Page: () => ReactNode): () => ReactNode {
   return function AdminPage(): ReactNode {

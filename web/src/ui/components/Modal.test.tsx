@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { Modal } from "./Modal";
+import { Modal } from "@/ui/components/Modal";
 
 describe("Modal", () => {
   it("Modal traps focus, closes on esc, returns focus", async () => {
@@ -9,9 +9,13 @@ describe("Modal", () => {
     const onClose = vi.fn<() => void>();
     render(
       <>
-        <button data-testid="outside">снаружи</button>
+        <button type="button" data-testid="outside">
+          снаружи
+        </button>
         <Modal title="Подтверждение" onClose={onClose}>
-          <button data-testid="inner">ок</button>
+          <button type="button" data-testid="inner">
+            ок
+          </button>
         </Modal>
       </>,
     );

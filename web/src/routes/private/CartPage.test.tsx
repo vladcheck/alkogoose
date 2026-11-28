@@ -3,12 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
-import { createClient } from "../../api/client";
-import { setTestClient, SessionProvider } from "../../auth/session";
-import { RequireAuth } from "../../auth/guards";
-import { server } from "../../test/handlers";
-import { makeBuyer, makeCart, makeCartItem, makeMe, makeProductCard } from "../../test/factories";
-import { CartPage } from "./CartPage";
+import { createClient } from "@/api/client";
+import { setTestClient, SessionProvider } from "@/auth/session";
+import { RequireAuth } from "@/auth/guards";
+import { server } from "@/test/handlers";
+import { makeBuyer, makeCart, makeCartItem, makeMe, makeProductCard } from "@/test/factories";
+import { CartPage } from "@/routes/private/CartPage";
 
 function setup(cart = makeCart([makeCartItem("p-1", 2)])): void {
   localStorage.setItem(

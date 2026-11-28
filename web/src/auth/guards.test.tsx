@@ -1,15 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
-import { RequireAdmin, RequireAuth } from "./guards";
-import { SessionProvider } from "./session";
-import { createClient } from "../api/client";
-import { setTestClient } from "./session";
+import { RequireAdmin, RequireAuth } from "@/auth/guards";
+import { SessionProvider } from "@/auth/session";
+import { createClient } from "@/api/client";
+import { setTestClient } from "@/auth/session";
 import { http, HttpResponse } from "msw";
-import { server } from "../test/handlers";
-import { makeAdminUser, makeBuyer, makeMe } from "../test/factories";
+import { server } from "@/test/handlers";
+import { makeAdminUser, makeBuyer, makeMe } from "@/test/factories";
 
-function renderWithSession(status: "guest" | "user" | "admin", path = "/secret") {
+function renderWithSession(status: "guest" | "user" | "admin", path = "/secret"): void {
   const me =
     status === "admin" ? makeMe(makeAdminUser()) : status === "user" ? makeMe(makeBuyer()) : null;
   if (me) {

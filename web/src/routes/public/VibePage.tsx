@@ -1,20 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import type { ApiClient } from "../../api/client";
-import { ApiError, createClient } from "../../api/client";
-import { listOccasions, recommend, sendFeedback } from "../../api/endpoints";
-import type { Occasion, Recommendation } from "../../api/types";
-import { getTestClient, useSession } from "../../auth/session";
-import { loadTokens } from "../../auth/storage";
-import {
-  Banner,
-  Button,
-  Card,
-  IconButton,
-  PriceTag,
-  Skeleton,
-  Textarea,
-} from "../../ui/components";
+import type { ApiClient } from "@/api/client";
+import { ApiError, createClient } from "@/api/client";
+import { listOccasions, recommend, sendFeedback } from "@/api/endpoints";
+import type { Occasion, Recommendation } from "@/api/types";
+import { getTestClient, useSession } from "@/auth/session";
+import { loadTokens } from "@/auth/storage";
+import { Banner, Button, Card, IconButton, PriceTag, Skeleton, Textarea } from "@/ui/components";
 
 const BUDGET_OPTIONS = [
   { value: "", label: "Без лимита" },
@@ -119,7 +111,7 @@ export function VibePage(): ReactNode {
         return undefined;
       })
       .catch(() => undefined);
-    return () => {
+    return (): void => {
       alive = false;
     };
   }, [client]);
@@ -258,7 +250,15 @@ export function VibePage(): ReactNode {
           Подобрать
         </Button>
       </form>
-      {error ? <Banner tone="error" message={error} onRetry={() => void submit()} /> : null}
+      {error ? (
+        <Banner
+          tone="error"
+          message={error}
+          onRetry={async (): Promise<void> => {
+            await submit();
+          }}
+        />
+      ) : null}
       {loading ? <Skeleton data-testid="skeleton-loading" /> : null}
       {results !== null && !loading ? (
         <section data-testid="vibe-results">
@@ -282,7 +282,9 @@ export function VibePage(): ReactNode {
               type="button"
               variant="secondary"
               loading={loading}
-              onClick={() => void refine()}
+              onClick={async (): Promise<void> => {
+                await refine();
+              }}
             >
               Уточнить
             </Button>

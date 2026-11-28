@@ -4,10 +4,10 @@ import type { UserEvent } from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createClient } from "../../api/client";
-import { setTestClient, SessionProvider } from "../../auth/session";
-import { server } from "../../test/handlers";
-import { RegisterPage } from "./RegisterPage";
+import { createClient } from "@/api/client";
+import { setTestClient, SessionProvider } from "@/auth/session";
+import { server } from "@/test/handlers";
+import { RegisterPage } from "@/routes/public/RegisterPage";
 function renderRegister(): void {
   render(
     <MemoryRouter initialEntries={["/register"]}>
@@ -53,7 +53,7 @@ describe("RegisterPage", () => {
   });
 
   it("несовершеннолетний отклоняется на клиенте без запроса", async () => {
-    const post = vi.fn<() => {}>();
+    const post = vi.fn<() => void>();
     server.use(
       http.post("/v1/auth/register", async () => {
         post();
@@ -73,7 +73,7 @@ describe("RegisterPage", () => {
   });
 
   it("ровно 18 лет — регистрация уходит", async () => {
-    const post = vi.fn<() => {}>();
+    const post = vi.fn<() => void>();
     server.use(
       http.post("/v1/auth/register", async () => {
         post();

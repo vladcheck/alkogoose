@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn } from "storybook/test";
-import { makeProductCard } from "../test/factories";
-import { ProductCardGrid } from "./catalog";
+import { makeProductCard } from "@/test/factories";
+import { ProductCardGrid } from "@/ui/catalog";
 
 const meta = {
   title: "UI/ProductCardGrid",

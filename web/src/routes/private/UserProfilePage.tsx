@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { getMe } from "../../api/endpoints";
-import type { Address, MeAggregate, Profile, User } from "../../api/types";
-import { Badge, Banner, Card, Empty, Skeleton } from "../../ui/components";
-import { formatAccountDate } from "../../ui/format";
-import { errorMessage, usePrivateClient } from "./client";
+import { getMe } from "@/api/endpoints";
+import type { Address, MeAggregate, Profile, User } from "@/api/types";
+import { Badge, Banner, Card, Empty, Skeleton } from "@/ui/components";
+import { formatAccountDate } from "@/ui/format";
+import { errorMessage, usePrivateClient } from "@/routes/private/client";
 
 /**
  * Read-only view of the current user's data (everything except secrets).
@@ -157,7 +157,5 @@ export function UserProfilePage(): ReactNode {
     );
   }
 
-  return (
-    <UserProfileView user={data.user} profile={data.profile} addresses={data.addresses ?? []} />
-  );
+  return <UserProfileView user={data.user} profile={data.profile} addresses={data.addresses} />;
 }

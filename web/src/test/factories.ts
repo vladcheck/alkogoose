@@ -17,7 +17,7 @@ import type {
   Upload,
   User,
   UserPublic,
-} from "../api/types";
+} from "@/api/types";
 
 export function makeBuyer(email = "buyer@example.com"): User {
   return {

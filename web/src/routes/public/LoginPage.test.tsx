@@ -2,9 +2,9 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createClient } from "../../api/client";
-import { setTestClient, SessionProvider } from "../../auth/session";
-import { LoginPage } from "./LoginPage";
+import { createClient } from "@/api/client";
+import { setTestClient, SessionProvider } from "@/auth/session";
+import { LoginPage } from "@/routes/public/LoginPage";
 
 function LocationProbe(): React.JSX.Element {
   const loc = useLocation();

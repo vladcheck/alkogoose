@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Table } from "./components";
-import type { Column } from "./components";
+import { Table } from "@/ui/components";
+import type { Column } from "@/ui/components";
 
 interface ProductRow {
   id: string;

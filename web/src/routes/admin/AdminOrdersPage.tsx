@@ -1,18 +1,19 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { ApiError, createClient } from "../../api/client";
-import { adminRefund, adminSetOrderStatus } from "../../api/endpoints";
-import type { Order, OrderStatus, Payment } from "../../api/types";
-import { getTestClient } from "../../auth/session";
-import { loadTokens } from "../../auth/storage";
-import { useToast } from "../../ui/components";
-import { Banner } from "../../ui/components";
-import { Button } from "../../ui/components";
-import { Modal } from "../../ui/components";
-import { Select } from "../../ui/components";
-import { TextInput } from "../../ui/components";
+import { ApiError, createClient } from "@/api/client";
+import type { ApiClient } from "@/api/client";
+import { adminRefund, adminSetOrderStatus } from "@/api/endpoints";
+import type { Order, OrderStatus, Payment } from "@/api/types";
+import { getTestClient } from "@/auth/session";
+import { loadTokens } from "@/auth/storage";
+import { useToast } from "@/ui/components";
+import { Banner } from "@/ui/components";
+import { Button } from "@/ui/components";
+import { Modal } from "@/ui/components";
+import { Select } from "@/ui/components";
+import { TextInput } from "@/ui/components";
 
-function client() {
+function client(): ApiClient {
   return (
     getTestClient() ??
     createClient({
@@ -54,7 +55,7 @@ export function AdminOrdersPage(): ReactNode {
   const [refundConfirm, setRefundConfirm] = useState(false);
   const { push } = useToast();
 
-  async function submitStatus() {
+  async function submitStatus(): Promise<void> {
     if (!orderId.trim()) {
       setError("введите id заказа");
       return;
@@ -73,7 +74,7 @@ export function AdminOrdersPage(): ReactNode {
     }
   }
 
-  async function submitRefund() {
+  async function submitRefund(): Promise<void> {
     if (!orderId.trim()) {
       setError("введите id заказа");
       return;
@@ -85,7 +86,7 @@ export function AdminOrdersPage(): ReactNode {
       const payment = await adminRefund(
         client(),
         orderId.trim(),
-        amount != null && Number.isFinite(amount) ? { amount_minor: amount } : undefined,
+        amount !== undefined && Number.isFinite(amount) ? { amount_minor: amount } : undefined,
       );
       setRefundResult(payment);
       setRefundConfirm(false);

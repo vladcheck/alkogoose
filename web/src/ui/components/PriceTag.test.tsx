@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { PriceTag } from "./PriceTag";
+import { PriceTag } from "@/ui/components/PriceTag";
 
 describe("PriceTag", () => {
   it("PriceTag formats money", () => {

@@ -1,5 +1,5 @@
 import type { ReactNode, TableHTMLAttributes } from "react";
-import type { TestId } from "./shared";
+import type { TestId } from "@/ui/components/shared";
 
 export interface Column<T> {
   key: string;

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { clearCart, getCart, putCart } from "../../api/endpoints";
-import type { Cart } from "../../api/types";
-import { Banner, Button, Empty, IconButton, Modal, PriceTag, Skeleton } from "../../ui/components";
-import { usePrivateClient, errorMessage } from "./client";
+import { clearCart, getCart, putCart } from "@/api/endpoints";
+import type { Cart } from "@/api/types";
+import { Banner, Button, Empty, IconButton, Modal, PriceTag, Skeleton } from "@/ui/components";
+import { usePrivateClient, errorMessage } from "@/routes/private/client";
 
 export function CartPage(): ReactNode {
   const client = usePrivateClient();

@@ -1,17 +1,48 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "react", "react-perf", "import", "vitest", "promise"],
-  "options": { "typeAware": true, "typeCheck": true },
+  "options": {
+    "typeCheck": true,
+    "typeAware": true
+  },
   "categories": {
     "correctness": "error",
-    "suspicious": "error"
+    "suspicious": "error",
+    "restriction": "error",
+    "nursery": "error"
   },
   "rules": {
+    "typescript/explicit-function-return-type": "warn",
+    "oxc/no-async-await": "off",
+    "no-use-before-define": "off",
+    "react/jsx-filename-extension": "off",
+    "react/jsx-no-literals": "off",
     "react/exhaustive-deps": "error",
     "react/rules-of-hooks": "error",
-    "react/refs": "allow",
-    "react/set-state-in-effect": "allow",
-    "react/react-in-jsx-scope": "allow"
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    "react/react-in-jsx-scope": "off",
+    "react/no-multi-comp": "off",
+    "react/only-export-components": "off",
+    "react/forbid-component-props": "off",
+    "react/todo": "off",
+    "import/no-default-export": "off",
+    "vitest/require-test-timeout": "off",
+    "oxc/no-optional-chaining": "off",
+    "oxc/no-rest-spread-properties": "off",
+    "eslint/no-void": "off",
+    "eslint/no-undefined": "off",
+    "eslint/no-bitwise": "off",
+    "eslint/no-undef": "off",
+    "eslint/no-plusplus": "off"
   },
-  "ignorePatterns": ["dist", "node_modules"]
+  "overrides": [
+    {
+      "files": [".storybook/css.d.ts"],
+      "rules": {
+        "import/unambiguous": "off"
+      }
+    }
+  ],
+  "ignorePatterns": ["dist", "node_modules", "public/mockServiceWorker.js"]
 }

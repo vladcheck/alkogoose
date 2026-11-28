@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode } from "react";
-import type { TestId } from "./shared";
+import type { TestId } from "@/ui/components/shared";
 
 export function Badge({
   tone = "info",

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
-import { AdminLayout, SiteLayout } from "./layout";
+import { AdminLayout, SiteLayout } from "@/ui/layout";
 
 const meta = {
   component: SiteLayout,

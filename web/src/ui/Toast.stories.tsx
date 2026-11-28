@@ -1,9 +1,10 @@
-import { Button } from "./components";
+import type { ReactNode } from "react";
+import { Button } from "@/ui/components";
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useToast } from "./components";
+import { useToast } from "@/ui/components";
 
-function ToastHarness() {
+function ToastHarness(): ReactNode {
   const { toasts, push } = useToast();
   return (
     <div>

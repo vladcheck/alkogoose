@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { TextInput } from "./components";
+import { TextInput } from "@/ui/components";
 
 const meta = {
   title: "UI/TextInput",
@@ -8,7 +8,7 @@ const meta = {
     label: "Название",
     placeholder: "Введите название",
     value: "",
-    onChange: () => {},
+    onChange: (): void => undefined,
   },
 } satisfies Meta<typeof TextInput>;
 

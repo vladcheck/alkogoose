@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import type { ReactNode } from "react";
-import { useSession } from "../../auth/session";
-import { Banner, Button, TextInput } from "../../ui/components";
+import { useSession } from "@/auth/session";
+import { Banner, Button, TextInput } from "@/ui/components";
 
 /** True when birthdate (YYYY-MM-DD) is at least 18 years before today. */
 export function isAdult(birthdate: string, today: Date = new Date()): boolean {

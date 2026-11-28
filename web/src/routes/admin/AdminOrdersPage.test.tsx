@@ -3,14 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
-import { createClient } from "../../api/client";
-import { RequireAdmin } from "../../auth/guards";
-import { setTestClient, SessionProvider } from "../../auth/session";
-import { server } from "../../test/handlers";
-import { makeAdminUser, makeBuyer, makeMe } from "../../test/factories";
-import { AdminOrdersPage } from "./AdminOrdersPage";
+import { createClient } from "@/api/client";
+import { RequireAdmin } from "@/auth/guards";
+import { setTestClient, SessionProvider } from "@/auth/session";
+import { server } from "@/test/handlers";
+import { makeAdminUser, makeBuyer, makeMe } from "@/test/factories";
+import { AdminOrdersPage } from "@/routes/admin/AdminOrdersPage";
 
-function renderPage(me = makeMe(makeAdminUser())) {
+function renderPage(me = makeMe(makeAdminUser())): void {
   localStorage.setItem(
     "alkogoose.session.v1",
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
@@ -69,7 +69,7 @@ describe("AdminOrdersPage", () => {
 
   it("показывает загрузку во время запроса", async () => {
     server.use(
-      http.patch("/v1/admin/orders/:id/status", () => new Promise<Response>(() => undefined)),
+      http.patch("/v1/admin/orders/:id/status", async () => new Promise<Response>(() => undefined)),
     );
     const user = userEvent.setup();
     renderPage();

@@ -2,10 +2,10 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { createClient } from "../api/client";
-import { server } from "../test/handlers";
-import { makeBuyer, makeMe } from "../test/factories";
-import { setTestClient, SessionProvider, useSession } from "./session";
+import { createClient } from "@/api/client";
+import { server } from "@/test/handlers";
+import { makeBuyer, makeMe } from "@/test/factories";
+import { setTestClient, SessionProvider, useSession } from "@/auth/session";
 
 import type { JSX } from "react";
 
@@ -30,10 +30,20 @@ function LoginProbe(): JSX.Element {
     <div>
       <span data-testid="status">{s.status}</span>
       <span data-testid="email">{s.user?.email ?? "none"}</span>
-      <button data-testid="login" onClick={() => s.login("buyer@example.com", "password123")}>
+      <button
+        type="button"
+        data-testid="login"
+        onClick={async () => s.login("buyer@example.com", "password123")}
+      >
         login
       </button>
-      <button data-testid="logout" onClick={() => s.logout()}>
+      <button
+        type="button"
+        data-testid="logout"
+        onClick={() => {
+          void s.logout();
+        }}
+      >
         logout
       </button>
     </div>

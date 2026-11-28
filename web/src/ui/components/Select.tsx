@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { ReactNode, SelectHTMLAttributes } from "react";
-import type { FieldProps, TestId } from "./shared";
+import type { FieldProps, TestId } from "@/ui/components/shared";
 
 export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement>, FieldProps {
   options: { value: string; label: string }[];

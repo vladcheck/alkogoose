@@ -1,8 +1,11 @@
+import path from "node:path";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
+const dirname = import.meta.dirname;
 export default defineConfig({
   plugins: [react()],
+  resolve: { alias: { "@": path.join(dirname, "src") } },
   test: {
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],

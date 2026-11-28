@@ -104,7 +104,7 @@ test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel s
   const catalog = await request.get("/v1/catalog?page_size=1", { headers: auth });
   expect(catalog.ok()).toBeTruthy();
   const catalogBody: CatalogPageBody = await catalog.json();
-  const productId = catalogBody.items[0]?.id;
+  const productId = catalogBody.items.length > 0 ? catalogBody.items[0].id : undefined;
   expect(productId).toBeTruthy();
 
   const putCart = await request.put("/v1/cart", {

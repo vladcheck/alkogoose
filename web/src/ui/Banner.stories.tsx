@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Banner } from "./components";
+import { Banner } from "@/ui/components";
 
 const meta = {
   title: "UI/Banner",
@@ -17,7 +17,7 @@ export const Error: Story = {
 };
 
 export const ErrorWithRetry: Story = {
-  args: { tone: "error", onRetry: () => {} },
+  args: { tone: "error", onRetry: (): void => undefined },
 };
 
 export const Info: Story = {

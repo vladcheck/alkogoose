@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { ApiError, createClient } from "../../api/client";
-import { adminCreateProduct, adminListProducts, adminPatchProduct } from "../../api/endpoints";
-import type { Page, Product } from "../../api/types";
-import { getTestClient } from "../../auth/session";
-import { loadTokens } from "../../auth/storage";
-import { useToast } from "../../ui/components";
-import { Banner } from "../../ui/components";
-import { Button } from "../../ui/components";
-import { Empty } from "../../ui/components";
-import { Modal } from "../../ui/components";
-import { Pagination } from "../../ui/components";
-import { Skeleton } from "../../ui/components";
-import { Table } from "../../ui/components";
-import { TextInput } from "../../ui/components";
-import { Select } from "../../ui/components";
-import { formatMoney } from "../../ui/format";
+import { ApiError, createClient } from "@/api/client";
+import type { ApiClient } from "@/api/client";
+import { adminCreateProduct, adminListProducts, adminPatchProduct } from "@/api/endpoints";
+import type { Page, Product } from "@/api/types";
+import { getTestClient } from "@/auth/session";
+import { loadTokens } from "@/auth/storage";
+import { useToast } from "@/ui/components";
+import { Banner } from "@/ui/components";
+import { Button } from "@/ui/components";
+import { Empty } from "@/ui/components";
+import { Modal } from "@/ui/components";
+import { Pagination } from "@/ui/components";
+import { Skeleton } from "@/ui/components";
+import { Table } from "@/ui/components";
+import { TextInput } from "@/ui/components";
+import { Select } from "@/ui/components";
+import { formatMoney } from "@/ui/format";
 
-function client() {
+function client(): ApiClient {
   return (
     getTestClient() ??
     createClient({
@@ -73,9 +74,9 @@ function toForm(p: Product): FormState {
     description: p.description ?? "",
     kind: p.kind,
     brand: p.brand ?? "",
-    abv_bp: p.abv_bp != null ? String(p.abv_bp) : "",
-    volume_ml: p.volume_ml != null ? String(p.volume_ml) : "",
-    vintage_year: p.vintage_year != null ? String(p.vintage_year) : "",
+    abv_bp: p.abv_bp !== undefined ? String(p.abv_bp) : "",
+    volume_ml: p.volume_ml !== undefined ? String(p.volume_ml) : "",
+    vintage_year: p.vintage_year !== undefined ? String(p.vintage_year) : "",
     price_minor: String(p.price.amount_minor),
     currency: p.price.currency,
     tags: (p.tags ?? []).join(", "),
@@ -122,21 +123,21 @@ export function AdminProductsPage(): ReactNode {
     void load(page);
   }, [page, load]);
 
-  function openNew() {
+  function openNew(): void {
     setEditing(null);
     setForm(emptyForm);
     setFormError("");
     setFormOpen(true);
   }
 
-  function openEdit(p: Product) {
+  function openEdit(p: Product): void {
     setEditing(p);
     setForm(toForm(p));
     setFormError("");
     setFormOpen(true);
   }
 
-  async function toggleStock(p: Product) {
+  async function toggleStock(p: Product): Promise<void> {
     try {
       const updated = await adminPatchProduct(client(), p.id, {
         in_stock: !p.in_stock,
@@ -147,13 +148,13 @@ export function AdminProductsPage(): ReactNode {
     }
   }
 
-  async function submit() {
+  async function submit(): Promise<void> {
     if (!form.sku.trim() || !form.name.trim()) {
       setFormError("Заполните sku и название");
       return;
     }
     const priceMinor = num(form.price_minor);
-    if (priceMinor == null) {
+    if (priceMinor === undefined) {
       setFormError("Укажите цену цифрами");
       return;
     }
@@ -205,7 +206,7 @@ export function AdminProductsPage(): ReactNode {
     }
   }
 
-  function set<K extends keyof FormState>(key: K, value: FormState[K]) {
+  function set<K extends keyof FormState>(key: K, value: FormState[K]): void {
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
@@ -294,7 +295,7 @@ export function AdminProductsPage(): ReactNode {
             label="SKU"
             data-testid="product-sku"
             value={form.sku}
-            disabled={editing != null}
+            disabled={editing !== null}
             onChange={(e) => set("sku", e.target.value)}
           />
           <TextInput

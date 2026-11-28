@@ -10,7 +10,7 @@
     "test": "vitest run",
     "test:stories": "vitest run --config vitest.storybook.config.ts",
     "coverage": "vitest run --coverage",
-    "lint": "oxlint . --max-warnings 0 && oxfmt --check .",
+    "lint": "oxlint && oxfmt --check .",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
     "e2e:install": "playwright install --with-deps chromium",

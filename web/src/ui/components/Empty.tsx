@@ -1,7 +1,7 @@
-import { Button } from "./Button";
+import { Button } from "@/ui/components/Button";
 
 import type { HTMLAttributes, ReactNode } from "react";
-import type { TestId } from "./shared";
+import type { TestId } from "@/ui/components/shared";
 
 export function Empty({
   text,

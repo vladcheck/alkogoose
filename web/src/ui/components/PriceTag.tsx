@@ -1,7 +1,7 @@
 import type { HTMLAttributes, ReactNode } from "react";
-import { formatMoney } from "../format";
-import type { Money } from "../../api/types";
-import type { TestId } from "./shared";
+import { formatMoney } from "@/ui/format";
+import type { Money } from "@/api/types";
+import type { TestId } from "@/ui/components/shared";
 
 export function PriceTag({
   money,

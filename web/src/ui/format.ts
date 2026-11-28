@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { ru } from "date-fns/locale/ru";
-import type { Money } from "../api/types";
+import type { Money } from "@/api/types";
 
 export function formatMoney(m: Money): string {
   const major = Math.trunc(m.amount_minor) / 100;

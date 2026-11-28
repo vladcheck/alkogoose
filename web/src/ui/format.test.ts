@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { abv, formatAccountDate, formatDate, formatMoney } from "./format";
+import { abv, formatAccountDate, formatDate, formatMoney } from "@/ui/format";
 
 describe("format", () => {
   it("formatMoney converts minor units without float artifacts", () => {

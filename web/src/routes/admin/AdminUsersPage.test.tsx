@@ -3,14 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
-import { createClient } from "../../api/client";
-import { RequireAdmin } from "../../auth/guards";
-import { setTestClient, SessionProvider } from "../../auth/session";
-import { server } from "../../test/handlers";
-import { makeAdminUser, makeBuyer, makeMe, makePage } from "../../test/factories";
-import { AdminUsersPage } from "./AdminUsersPage";
+import { createClient } from "@/api/client";
+import { RequireAdmin } from "@/auth/guards";
+import { setTestClient, SessionProvider } from "@/auth/session";
+import { server } from "@/test/handlers";
+import { makeAdminUser, makeBuyer, makeMe, makePage } from "@/test/factories";
+import { AdminUsersPage } from "@/routes/admin/AdminUsersPage";
 
-function renderPage(me = makeMe(makeAdminUser())) {
+function renderPage(me = makeMe(makeAdminUser())): void {
   localStorage.setItem(
     "alkogoose.session.v1",
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
@@ -63,7 +63,7 @@ describe("AdminUsersPage", () => {
   });
 
   it("показывает загрузку", async () => {
-    server.use(http.get("/v1/admin/users", () => new Promise<Response>(() => undefined)));
+    server.use(http.get("/v1/admin/users", async () => new Promise<Response>(() => undefined)));
     renderPage();
     expect(await screen.findByTestId("admin-users-loading")).toBeInTheDocument();
   });

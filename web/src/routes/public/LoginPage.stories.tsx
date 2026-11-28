@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
-import { LoginPage } from "./LoginPage";
+import { LoginPage } from "@/routes/public/LoginPage";
 
 const meta = {
   component: LoginPage,

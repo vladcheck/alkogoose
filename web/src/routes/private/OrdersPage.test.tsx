@@ -3,12 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
-import { createClient } from "../../api/client";
-import { RequireAuth } from "../../auth/guards";
-import { setTestClient, SessionProvider } from "../../auth/session";
-import { server } from "../../test/handlers";
-import { makeBuyer, makeMe, makeOrder, makeOrderWithPayment } from "../../test/factories";
-import { OrdersPage } from "./OrdersPage";
+import { createClient } from "@/api/client";
+import { RequireAuth } from "@/auth/guards";
+import { setTestClient, SessionProvider } from "@/auth/session";
+import { server } from "@/test/handlers";
+import { makeBuyer, makeMe, makeOrder, makeOrderWithPayment } from "@/test/factories";
+import { OrdersPage } from "@/routes/private/OrdersPage";
 
 function setup(): void {
   localStorage.setItem(
