@@ -452,6 +452,14 @@ span[data-testid="product-photo-monogram"] {
   line-height: var(--lh-solid);
 }
 
+/* ---- Page box: highest stretchable ancestor — bound it, shrink below ---- */
+div[data-testid="site-layout"] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0 auto;
+}
+
 /* ---- Header / nav (site layout) ---- */
 div[data-testid="site-layout"] > header {
   position: sticky;
@@ -463,6 +471,11 @@ div[data-testid="site-layout"] > header {
   align-items: center;
   gap: var(--sp-6);
   padding: var(--sp-3) var(--sp-6);
+  max-width: 100%;
+  min-width: 0;
+}
+div[data-testid="site-layout"] nav {
+  min-width: 0;
 }
 div[data-testid="site-layout"] nav a {
   color: var(--muted);
@@ -490,6 +503,10 @@ div[data-testid="site-layout"] > main {
     max-width: 100%;
     padding: 0;
   }
+}
+div[data-testid="site-layout"] > footer {
+  max-width: 100%;
+  min-width: 0;
 }
 
 /* ---- Links ---- */

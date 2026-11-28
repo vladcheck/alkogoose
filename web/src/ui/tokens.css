@@ -84,6 +84,11 @@ body {
   font-size: var(--step-body);
   line-height: 1.6;
 }
+#root {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
 
 ::focus-visible {
   outline: var(--bw-strong) solid var(--accent);
