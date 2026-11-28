@@ -39,15 +39,14 @@ test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel s
   await page.getByTestId("register-submit").click();
   await expect(page.getByTestId("catalog-grid")).toBeVisible();
 
-  // Vintage filter UI: set year bounds and confirm the URL syncs.
-  await page.getByTestId("filter-min-vintage").fill("2000");
-  await page.getByTestId("filter-max-vintage").fill("2030");
+  // Year max-slider: set the value directly (fill works on range inputs) and confirm the URL syncs.
+  await page.getByTestId("filter-year").fill("2000");
+  await expect(page.getByTestId("filter-year")).toHaveValue("2000");
   await page.getByTestId("filter-apply").click();
-  await expect(page).toHaveURL(/min_vintage=2000/);
-  await expect(page).toHaveURL(/max_vintage=2030/);
+  await expect(page).toHaveURL(/max_vintage=2000/);
   await page.getByTestId("filter-reset").click();
-  await expect(page.getByTestId("filter-min-vintage")).toHaveValue("");
-  await expect(page).toHaveURL(/^(?!.*min_vintage).*/);
+  await expect(page.getByTestId("filter-year")).toHaveValue("2026");
+  await expect(page).toHaveURL(/^(?!.*max_vintage).*/);
   // Click through to the product on the pristine grid (no filters set).
   await page.goto("/");
   await expect(page.getByTestId("product-card").first()).toBeVisible();
