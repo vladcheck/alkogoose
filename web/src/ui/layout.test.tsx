@@ -57,17 +57,45 @@ describe("SiteLayout", () => {
     expect(screen.getByTestId("nav-me")).toHaveAttribute("href", "/me");
   });
 
-  it("nav-me shows Профиль for users", async () => {
+  it("authed header shows avatar link to profile, no account links", async () => {
     mockMe(makeMe(makeBuyer()));
     renderSite();
-    expect(await screen.findByText("Профиль")).toBeInTheDocument();
+    const avatar = await screen.findByTestId("nav-profile");
+    expect(avatar).toHaveAttribute("href", "/profile");
+    const links = within(screen.getByRole("navigation", { name: "Основная" })).getAllByRole("link");
+    expect(links).toHaveLength(4);
+    expect(screen.queryByTestId("nav-me")).not.toBeInTheDocument();
   });
 
-  it("nav-account links to account for users, hidden for guests", async () => {
+  it("avatar link shows photo when avatar_url present", async () => {
     mockMe(makeMe(makeBuyer()));
     renderSite();
-    expect(await screen.findByTestId("nav-account")).toHaveAttribute("href", "/account");
+    const avatar = await screen.findByTestId("nav-profile");
+    const img = avatar.querySelector("img");
+    expect(img).toHaveAttribute("src", "https://cdn.example/a.png");
   });
+
+  it("avatar link shows initials fallback without avatar_url", async () => {
+    const me = makeMe(makeBuyer());
+    me.profile.avatar_url = undefined;
+    mockMe(me);
+    renderSite();
+    const avatar = await screen.findByTestId("nav-profile");
+    expect(avatar).toHaveTextContent("ИП");
+    expect(within(avatar).queryByRole("img")).not.toBeInTheDocument();
+  });
+
+  it("avatar link shows А fallback for empty full_name", async () => {
+    const me = makeMe(makeBuyer());
+    me.profile.avatar_url = undefined;
+    me.profile.full_name = "";
+    mockMe(me);
+    renderSite();
+    const avatar = await screen.findByTestId("nav-profile");
+    expect(avatar).toHaveTextContent("А");
+    expect(within(avatar).queryByRole("img")).not.toBeInTheDocument();
+  });
+
   it("cart badge shows item count", async () => {
     const me = makeMe(makeBuyer());
     me.cart = makeCart([makeCartItem("p-1", 2), makeCartItem("p-2", 3)]);

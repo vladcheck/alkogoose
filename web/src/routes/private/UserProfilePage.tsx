@@ -61,7 +61,7 @@ export function UserProfileView({
         </div>
       </div>
 
-      <section aria-label="Аккаунт">
+      <section aria-label="Данные">
         <Card data-testid="user-profile-account">
           <h2 data-testid="user-profile-account-title">{profile.full_name || user.email}</h2>
           <p>

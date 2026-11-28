@@ -17,8 +17,17 @@ const FOOTER_LINKS = [
   { testid: "footer-link-help", label: "Помощь" },
 ] as const;
 
+function avatarInitials(fullName: string): string {
+  const parts = fullName.split(/\s+/).filter(Boolean);
+  const initials = parts
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("");
+  return initials || "А";
+}
+
 export function SiteLayout(): ReactNode {
-  const { cart, status } = useSession();
+  const { cart, profile, status } = useSession();
   const count = cart?.items.reduce((n, i) => n + i.qty, 0) ?? 0;
   return (
     <div data-testid="site-layout">
@@ -41,17 +50,36 @@ export function SiteLayout(): ReactNode {
               Войти
             </Link>
           ) : (
-            <>
-              <Link to="/account" data-testid="nav-account">
-                Аккаунт
-              </Link>
-              <Link to="/me" data-testid="nav-me">
-                Профиль
-              </Link>
-              <Link to="/profile" data-testid="nav-profile">
-                Мои данные
-              </Link>
-            </>
+            <Link
+              to="/profile"
+              data-testid="nav-profile"
+              aria-label="Мои данные"
+              style={{ marginLeft: "auto" }}
+            >
+              {profile?.avatar_url ? (
+                <img
+                  src={profile.avatar_url}
+                  alt=""
+                  width={32}
+                  height={32}
+                  style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover" }}
+                />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: "50%",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {avatarInitials(profile?.full_name ?? "")}
+                </span>
+              )}
+            </Link>
           )}
         </nav>
       </header>
