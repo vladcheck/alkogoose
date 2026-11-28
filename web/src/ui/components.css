@@ -705,7 +705,7 @@ div[data-testid="catalog-page"] {
   max-width: 100%;
   min-width: 0;
 }
-div[data-testid="catalog-filters"] {
+[data-testid="catalog-filters"] {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
@@ -723,8 +723,8 @@ div[data-testid="catalog-page"] > h1 {
 /* Unified fields: all filter inputs + the kind select. Fill uses the spec #1A1A1A
    hex — no token matches (--surface ≈ #2a3630 is greenish, --vibe-field-bg is #000).
    Border reuses --vibe-field-border (#333, exact match). Focus uses --accent gold. */
-div[data-testid="catalog-filters"] input,
-div[data-testid="catalog-filters"] select {
+[data-testid="catalog-filters"] input,
+[data-testid="catalog-filters"] select {
   width: 100%;
   background: #1a1a1a;
   border: 1px solid var(--vibe-field-border);
@@ -735,12 +735,13 @@ div[data-testid="catalog-filters"] select {
   box-sizing: border-box;
   transition: border-color var(--dur-normal);
 }
-div[data-testid="catalog-filters"] input:focus,
-div[data-testid="catalog-filters"] select:focus {
+[data-testid="catalog-filters"] input:focus,
+[data-testid="catalog-filters"] select:focus {
   border-color: var(--accent);
   outline: none;
 }
-div[data-testid="catalog-filters"] label {
+[data-testid="catalog-filters"] label,
+[data-testid="catalog-filters"] .filter-group-label {
   display: block;
   font-size: 13px; /* No 13px type step (tiny 12px, small 14px). */
   font-weight: 500;
@@ -749,52 +750,52 @@ div[data-testid="catalog-filters"] label {
   letter-spacing: 0.5px;
   margin-bottom: 6px;
 }
-div[data-testid="catalog-filters"] .filter-field {
+[data-testid="catalog-filters"] .filter-field {
   margin-bottom: var(--sp-5);
 }
-div[data-testid="catalog-filters"] .filter-group {
+[data-testid="catalog-filters"] .filter-group {
   margin-bottom: var(--sp-6);
   border-bottom: 1px solid #2a2a2a; /* No token matches (--border is oklch greenish). */
   padding-bottom: var(--sp-6);
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+[data-testid="catalog-filters"] .filter-group > .filter-row {
+  display: flex;
   gap: 12px;
   align-items: center;
 }
-div[data-testid="catalog-filters"] .filter-group > .filter-field {
+[data-testid="catalog-filters"] .filter-group > .filter-row > input {
   flex: 1;
   width: 100%;
   min-width: 0;
-  margin-bottom: 0;
 }
-div[data-testid="catalog-filters"] .filter-group > .filter-field > input {
-  flex: 1;
-  width: 100%;
-}
-div[data-testid="catalog-filters"] .filter-group > span {
+[data-testid="catalog-filters"] .filter-group > .filter-row > span {
   color: #fff;
 }
 /* Placeholder must pass 4.5:1 on the #1A1A1A field fill: #a0a0a0 measures 6.7:1.
    The UA default (~#757575, 3.8:1) fails, so it is overridden explicitly. */
-div[data-testid="catalog-filters"] input::placeholder {
+[data-testid="catalog-filters"] input::placeholder {
   color: #a0a0a0;
   opacity: 1;
 }
 /* Custom select arrow, same technique as the vibe budget select: currentColor
    cannot propagate into a data-URI image, so the chevron uses fixed #fff. */
-div[data-testid="catalog-filters"] select[data-testid="filter-kind"] {
+[data-testid="catalog-filters"] select[data-testid="filter-kind"] {
   appearance: none;
   padding-right: 40px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
 }
-div[data-testid="catalog-filters"] .filter-actions {
+[data-testid="catalog-filters"] .filter-actions {
   display: flex;
   gap: 12px;
   width: 100%;
   margin-top: 32px;
 }
-div[data-testid="catalog-filters"] .filter-actions > button {
+[data-testid="catalog-filters"] .filter-actions > button {
   flex: 1;
   height: 48px;
   display: flex;

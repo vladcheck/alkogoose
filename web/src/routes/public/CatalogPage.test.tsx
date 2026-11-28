@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { RenderResult } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -173,6 +173,64 @@ describe("CatalogPage", () => {
     expect(decodeURIComponent(seen[seen.length - 1])).toContain("max_price=20000");
     expect(decodeURIComponent(seen[seen.length - 1])).toContain("min_abv=5");
     expect(decodeURIComponent(seen[seen.length - 1])).toContain("max_abv=12");
+  });
+
+  it("пары «от/до»: один общий заголовок и один ряд с обоими полями; поиск — первое поле", async () => {
+    renderCatalog("/");
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    const pairs = [
+      {
+        group: "filter-group-price",
+        row: "filter-row-price",
+        min: "filter-min-price",
+        max: "filter-max-price",
+        title: "Цена (₽)",
+      },
+      {
+        group: "filter-group-abv",
+        row: "filter-row-abv",
+        min: "filter-min-abv",
+        max: "filter-max-abv",
+        title: "Крепость",
+      },
+      {
+        group: "filter-group-vintage",
+        row: "filter-row-vintage",
+        min: "filter-min-vintage",
+        max: "filter-max-vintage",
+        title: "Год",
+      },
+    ];
+    for (const p of pairs) {
+      const groupEl = screen.getByTestId(p.group);
+      // Ряд — единственный flex-контейнер группы, оба поля живут внутри него.
+      expect(groupEl.querySelectorAll(".filter-row")).toHaveLength(1);
+      const rowEl = screen.getByTestId(p.row);
+      expect(rowEl).toContainElement(screen.getByTestId(p.min));
+      expect(rowEl).toContainElement(screen.getByTestId(p.max));
+      // Один видимый заголовок на группу.
+      expect(within(groupEl).getByText(p.title)).toBeInTheDocument();
+    }
+    // Старые подписи «от/до» убраны из видимой разметки (остались только aria-labels).
+    expect(screen.queryByText("Крепость от")).not.toBeInTheDocument();
+    expect(screen.queryByText("Крепость до")).not.toBeInTheDocument();
+    expect(screen.queryByText("Цена от (₽)")).not.toBeInTheDocument();
+    expect(screen.queryByText("Цена до (₽)")).not.toBeInTheDocument();
+    expect(screen.queryByText("Год от")).not.toBeInTheDocument();
+    expect(screen.queryByText("Год до")).not.toBeInTheDocument();
+    // Поиск — первое поле сайдбара.
+    const q = screen.getByTestId("filter-q");
+    for (const id of [
+      "filter-kind",
+      "filter-brand",
+      "filter-group-price",
+      "filter-group-abv",
+      "filter-group-vintage",
+    ]) {
+      expect(
+        q.compareDocumentPosition(screen.getByTestId(id)) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
   });
 
   it("пара года читается из URL, попадает в запрос по «Применить» и сбрасывается", async () => {

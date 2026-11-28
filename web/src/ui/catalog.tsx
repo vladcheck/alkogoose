@@ -75,6 +75,15 @@ export function CatalogFilters({ values, onChange, onReset }: CatalogFiltersProp
       }}
     >
       <div className="filter-field">
+        <label htmlFor="filter-q">Поиск</label>
+        <input
+          id="filter-q"
+          data-testid="filter-q"
+          value={draft.q}
+          onChange={(e) => set("q", e.target.value)}
+        />
+      </div>
+      <div className="filter-field">
         <label htmlFor="filter-kind">Вид</label>
         <select
           id="filter-kind"
@@ -99,8 +108,8 @@ export function CatalogFilters({ values, onChange, onReset }: CatalogFiltersProp
         />
       </div>
       <div className="filter-group" data-testid="filter-group-price">
-        <div className="filter-field">
-          <label htmlFor="filter-min-price">Цена от (₽)</label>
+        <span className="filter-group-label">Цена (₽)</span>
+        <div className="filter-row" data-testid="filter-row-price">
           <input
             id="filter-min-price"
             data-testid="filter-min-price"
@@ -110,10 +119,7 @@ export function CatalogFilters({ values, onChange, onReset }: CatalogFiltersProp
             value={draft.min_price}
             onChange={(e) => set("min_price", e.target.value)}
           />
-        </div>
-        <span aria-hidden="true">—</span>
-        <div className="filter-field">
-          <label htmlFor="filter-max-price">Цена до (₽)</label>
+          <span aria-hidden="true">—</span>
           <input
             id="filter-max-price"
             data-testid="filter-max-price"
@@ -126,8 +132,8 @@ export function CatalogFilters({ values, onChange, onReset }: CatalogFiltersProp
         </div>
       </div>
       <div className="filter-group" data-testid="filter-group-abv">
-        <div className="filter-field">
-          <label htmlFor="filter-min-abv">Крепость от</label>
+        <span className="filter-group-label">Крепость</span>
+        <div className="filter-row" data-testid="filter-row-abv">
           <input
             id="filter-min-abv"
             data-testid="filter-min-abv"
@@ -137,10 +143,7 @@ export function CatalogFilters({ values, onChange, onReset }: CatalogFiltersProp
             value={draft.min_abv}
             onChange={(e) => set("min_abv", e.target.value)}
           />
-        </div>
-        <span aria-hidden="true">—</span>
-        <div className="filter-field">
-          <label htmlFor="filter-max-abv">Крепость до</label>
+          <span aria-hidden="true">—</span>
           <input
             id="filter-max-abv"
             data-testid="filter-max-abv"
@@ -153,8 +156,8 @@ export function CatalogFilters({ values, onChange, onReset }: CatalogFiltersProp
         </div>
       </div>
       <div className="filter-group" data-testid="filter-group-vintage">
-        <div className="filter-field">
-          <label htmlFor="filter-min-vintage">Год от</label>
+        <span className="filter-group-label">Год</span>
+        <div className="filter-row" data-testid="filter-row-vintage">
           <input
             id="filter-min-vintage"
             data-testid="filter-min-vintage"
@@ -164,10 +167,7 @@ export function CatalogFilters({ values, onChange, onReset }: CatalogFiltersProp
             value={draft.min_vintage}
             onChange={(e) => set("min_vintage", e.target.value)}
           />
-        </div>
-        <span aria-hidden="true">—</span>
-        <div className="filter-field">
-          <label htmlFor="filter-max-vintage">Год до</label>
+          <span aria-hidden="true">—</span>
           <input
             id="filter-max-vintage"
             data-testid="filter-max-vintage"
@@ -178,15 +178,6 @@ export function CatalogFilters({ values, onChange, onReset }: CatalogFiltersProp
             onChange={(e) => set("max_vintage", e.target.value)}
           />
         </div>
-      </div>
-      <div className="filter-field">
-        <label htmlFor="filter-q">Поиск</label>
-        <input
-          id="filter-q"
-          data-testid="filter-q"
-          value={draft.q}
-          onChange={(e) => set("q", e.target.value)}
-        />
       </div>
       <div className="filter-actions">
         <Button variant="primary" data-testid="filter-apply" onClick={apply}>
