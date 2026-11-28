@@ -42,6 +42,7 @@ test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel s
   // Vintage filter UI: set year bounds and confirm the URL syncs.
   await page.getByTestId("filter-min-vintage").fill("2000");
   await page.getByTestId("filter-max-vintage").fill("2030");
+  await page.getByTestId("filter-apply").click();
   await expect(page).toHaveURL(/min_vintage=2000/);
   await expect(page).toHaveURL(/max_vintage=2030/);
   await page.getByTestId("filter-reset").click();

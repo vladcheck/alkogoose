@@ -711,6 +711,78 @@ div[data-testid="catalog-filters"] {
   gap: var(--sp-2);
   min-width: 0;
 }
+/* ---- Catalog filters redesign: page-scoped to catalog-page/catalog-filters hooks.
+   Kit/global rules untouched: no kit button/input restyle, no global h1 change. */
+div[data-testid="catalog-page"] > h1 {
+  font-family: var(--font-body);
+  font-size: 28px; /* No 28px type step (h1 34px, h2 26px). */
+  font-weight: var(--fw-bold);
+  color: #fff;
+  margin-bottom: var(--sp-6);
+}
+/* Unified fields: all filter inputs + the kind select. Fill uses the spec #1A1A1A
+   hex — no token matches (--surface ≈ #2a3630 is greenish, --vibe-field-bg is #000).
+   Border reuses --vibe-field-border (#333, exact match). Focus uses --accent gold. */
+div[data-testid="catalog-filters"] input,
+div[data-testid="catalog-filters"] select {
+  width: 100%;
+  background: #1a1a1a;
+  border: 1px solid var(--vibe-field-border);
+  border-radius: 6px; /* No 6px radius token (r-sharp 2px, r-cta 8px). */
+  color: #fff;
+  font-size: var(--step-small);
+  padding: 10px 12px;
+  box-sizing: border-box;
+  transition: border-color var(--dur-normal);
+}
+div[data-testid="catalog-filters"] input:focus,
+div[data-testid="catalog-filters"] select:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+div[data-testid="catalog-filters"] label {
+  display: block;
+  font-size: 13px; /* No 13px type step (tiny 12px, small 14px). */
+  font-weight: 500;
+  color: #a0a0a0; /* No token matches (--muted is oklch gray, --vibe-label is #ccc). */
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
+}
+div[data-testid="catalog-filters"] .filter-field {
+  margin-bottom: var(--sp-5);
+}
+div[data-testid="catalog-filters"] .filter-group {
+  margin-bottom: var(--sp-6);
+  border-bottom: 1px solid #2a2a2a; /* No token matches (--border is oklch greenish). */
+  padding-bottom: var(--sp-6);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+div[data-testid="catalog-filters"] .filter-group > .filter-field {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 0;
+}
+div[data-testid="catalog-filters"] .filter-group > span {
+  color: #fff;
+}
+/* Custom select arrow, same technique as the vibe budget select: currentColor
+   cannot propagate into a data-URI image, so the chevron uses fixed #fff. */
+div[data-testid="catalog-filters"] select[data-testid="filter-kind"] {
+  appearance: none;
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+div[data-testid="catalog-filters"] .filter-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 32px;
+}
 div[data-testid="catalog-grid"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

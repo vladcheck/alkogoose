@@ -11,6 +11,7 @@ test("guest: catalog loads, filters narrow grid, product and vibe work", async (
 
   // Filter to a nonsense brand: grid empties, reset restores.
   await page.getByTestId("filter-brand").fill("no-such-brand-xyz");
+  await page.getByTestId("filter-apply").click();
   await expect(page.getByTestId("catalog-empty")).toBeVisible();
   await page.getByTestId("filter-reset").click();
   await expect(page.getByTestId("catalog-grid")).toBeVisible();

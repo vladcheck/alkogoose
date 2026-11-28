@@ -104,18 +104,34 @@ describe("CatalogPage", () => {
     await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
   });
 
-  it("фильтры читаются из URL и меняют URL", async () => {
+  it("фильтры читаются из URL и меняют URL по «Применить»", async () => {
+    const seen: string[] = [];
+    server.use(
+      http.get("/v1/catalog", ({ request }) => {
+        seen.push(request.url);
+        return HttpResponse.json({
+          items: [makeProductCard("p-1")],
+          page: { page: 1, page_size: 20, total: 1 },
+        });
+      }),
+    );
     const user = userEvent.setup();
     renderCatalog("/?kind=spirits&q=виски");
     await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
     expect(screen.getByTestId("filter-kind")).toHaveValue("spirits");
     expect(screen.getByTestId("filter-q")).toHaveValue("виски");
+    const baseline = seen.length;
     await user.clear(screen.getByTestId("filter-q"));
     await user.type(screen.getByTestId("filter-q"), "ром");
     await waitFor(() => expect(screen.getByTestId("filter-q")).toHaveValue("ром"));
+    // Черновик: ввод не должен вызывать новый запрос, пока не нажат «Применить».
+    expect(seen.length).toBe(baseline);
+    await user.click(screen.getByTestId("filter-apply"));
+    await waitFor(() => expect(seen.length).toBeGreaterThan(baseline));
+    expect(decodeURIComponent(seen[seen.length - 1])).toContain("q=ром");
   });
 
-  it("винтажные фильтры попадают в запрос и сбрасываются", async () => {
+  it("винтажные фильтры попадают в запрос по «Применить» и сбрасываются", async () => {
     const seen: string[] = [];
     server.use(
       http.get("/v1/catalog", ({ request }) => {
@@ -130,8 +146,17 @@ describe("CatalogPage", () => {
     expect(seen[seen.length - 1]).toContain("max_vintage=2022");
     expect(screen.getByTestId("filter-min-vintage")).toHaveValue("2020");
     expect(screen.getByTestId("filter-max-vintage")).toHaveValue("2022");
+    const baseline = seen.length;
+    await user.clear(screen.getByTestId("filter-min-vintage"));
+    await user.type(screen.getByTestId("filter-min-vintage"), "2019");
+    await waitFor(() => expect(screen.getByTestId("filter-min-vintage")).toHaveValue("2019"));
+    expect(seen.length).toBe(baseline);
+    await user.click(screen.getByTestId("filter-apply"));
+    await waitFor(() => expect(seen.length).toBeGreaterThan(baseline));
+    expect(seen[seen.length - 1]).toContain("min_vintage=2019");
     await user.click(screen.getByTestId("filter-reset"));
     await waitFor(() => expect(screen.getByTestId("filter-min-vintage")).toHaveValue(""));
+    expect(screen.getByTestId("filter-max-vintage")).toHaveValue("");
   });
 
   it("каждый вид из фильтра возвращает результаты", async () => {
