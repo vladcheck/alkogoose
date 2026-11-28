@@ -476,10 +476,14 @@ div[data-testid="site-layout"] > header {
   max-width: 100%;
   min-width: 0;
 }
-div[data-testid="site-layout"] nav {
+div[data-testid="site-layout"] > header nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6); /* 24px between header links */
   min-width: 0;
 }
-div[data-testid="site-layout"] nav a {
+div[data-testid="site-layout"] > header nav a {
+  /* --muted on --bg ≈ 5.9:1 (≥4.5:1), so no extra --nav-dim token needed. */
   color: var(--muted);
   text-decoration: none;
   min-height: var(--hit-min);
@@ -488,7 +492,7 @@ div[data-testid="site-layout"] nav a {
   padding: 0 var(--sp-2);
   transition: color var(--dur-fast) var(--ease-out);
 }
-div[data-testid="site-layout"] nav a:hover {
+div[data-testid="site-layout"] > header nav a:hover {
   color: var(--fg);
 }
 
@@ -509,11 +513,14 @@ div[data-testid="site-layout"] > main {
 div[data-testid="site-layout"] > footer {
   max-width: 100%;
   min-width: 0;
-  border-top: var(--bw-line) solid var(--border);
+  /* #333 per spec: --border (≈#2a3630) is not equivalent. */
+  border-top: var(--bw-line) solid #333;
   padding: var(--sp-6);
+  padding-top: 40px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--sp-4) var(--sp-6);
 }
 div[data-testid="site-footer"] > span[data-testid="footer-brand"] {
@@ -524,7 +531,22 @@ div[data-testid="site-footer"] > span[data-testid="footer-brand"] {
 div[data-testid="site-footer"] > nav {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: var(--sp-4); /* 16px within grouped socials/legal navs */
+  min-width: 0;
+}
+div[data-testid="site-footer"] > nav a {
+  /* Restore the muted treatment the old generic `site-layout nav a` rule gave
+     footer anchors; without it they fall through to `a { color: var(--accent) }`. */
+  color: var(--muted);
+  text-decoration: none;
+  min-height: var(--hit-min);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--sp-2);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+div[data-testid="site-footer"] > nav a:hover {
+  color: var(--fg);
 }
 
 /* ---- Links ---- */
@@ -661,5 +683,181 @@ div[data-testid="product-card-actions"] > div[data-testid^="cart-controls-"] {
   *::after {
     animation-duration: 0ms !important;
     transition-duration: 0ms !important;
+  }
+}
+
+/* ---- Cart ---- */
+div[data-testid="cart-page"] {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 40px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+}
+div[data-testid="cart-lines"] {
+  display: flex;
+  flex-direction: column;
+}
+div[data-testid^="cart-line-"] {
+  display: grid;
+  grid-template-columns: 80px 1fr auto auto;
+  grid-template-rows: auto auto;
+  column-gap: var(--sp-4);
+  row-gap: var(--sp-2);
+  align-items: center;
+  border-bottom: 1px solid #333;
+  padding: 16px 0;
+}
+div[data-testid^="cart-line-"] > img {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: 80px;
+  height: 80px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+div[data-testid^="cart-line-"] > span[data-testid^="cart-name-"] {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  color: var(--fg);
+  font-size: 16px;
+  font-weight: 500;
+  background: none;
+}
+div[data-testid^="cart-line-"] > span[data-testid^="cart-name-"] + span[data-testid="price-tag"] {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  justify-self: start;
+}
+div[data-testid^="cart-"] span[data-testid="price-tag"] {
+  background: none;
+  clip-path: none;
+  padding: 0;
+  color: var(--fg);
+  font-weight: var(--fw-bold);
+}
+div[data-testid^="cart-stepper-"] {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  background: #222222;
+  border-radius: 20px;
+  padding: 4px 12px;
+}
+div[data-testid^="cart-stepper-"] > button {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--fg);
+}
+div[data-testid^="cart-stepper-"] > span[data-testid^="cart-qty-"] {
+  min-width: var(--sp-6);
+  text-align: center;
+  color: var(--fg);
+  font-weight: var(--fw-semibold);
+}
+div[data-testid^="cart-line-"] > div[data-testid^="cart-stepper-"] + span[data-testid="price-tag"] {
+  grid-column: 4;
+  grid-row: 1;
+  align-self: end;
+  justify-self: end;
+  white-space: nowrap;
+}
+div[data-testid^="cart-line-"] > button[data-variant="ghost"] {
+  grid-column: 4;
+  grid-row: 2;
+  align-self: start;
+  justify-self: end;
+  background: none;
+  border: none;
+  padding: 0;
+  color: #ff4d4d;
+  font-size: 14px;
+  font-weight: 500;
+}
+div[data-testid^="cart-line-"] > button[data-variant="ghost"]:hover:not(:disabled) {
+  color: #ff4d4d;
+  text-decoration: underline;
+}
+div[data-testid="cart-summary"] {
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-4);
+}
+div[data-testid="cart-summary"] > p {
+  margin: 0;
+  color: var(--muted);
+  align-self: stretch;
+}
+div[data-testid="cart-total"] {
+  font-size: 24px;
+  font-weight: var(--fw-bold);
+  color: var(--fg);
+}
+div[data-testid="cart-total"] span[data-testid="price-tag"] {
+  font-size: 24px;
+}
+div[data-testid="cart-actions"] {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+}
+div[data-testid="cart-actions"] > button[data-testid="cart-clear"] {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--step-small);
+  padding: var(--sp-2) var(--sp-4);
+}
+a[data-testid="cart-checkout"] {
+  display: inline-block;
+  background: #f5a623;
+  color: #000;
+  padding: 16px 32px;
+  border-radius: 8px;
+  font-weight: var(--fw-bold);
+  text-decoration: none;
+}
+a[data-testid="cart-checkout"]:hover {
+  text-decoration: none;
+  filter: brightness(1.08);
+}
+@media (max-width: 639px) {
+  div[data-testid="cart-page"] {
+    padding: 24px;
+  }
+  div[data-testid^="cart-line-"] {
+    grid-template-columns: 80px 1fr;
+  }
+  div[data-testid^="cart-stepper-"] {
+    grid-column: 2;
+    grid-row: auto;
+    justify-self: start;
+  }
+  div[data-testid^="cart-line-"]
+    > div[data-testid^="cart-stepper-"]
+    + span[data-testid="price-tag"] {
+    grid-column: 2;
+    grid-row: auto;
+    justify-self: start;
+  }
+  div[data-testid^="cart-line-"] > button[data-variant="ghost"] {
+    grid-column: 2;
+    grid-row: auto;
+    justify-self: start;
   }
 }

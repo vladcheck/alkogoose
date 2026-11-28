@@ -91,6 +91,23 @@ describe("SiteLayout", () => {
     expect(within(footer).getByTestId("footer-brand")).toHaveTextContent("Алкогусь");
     expect(within(footer).getByTestId("footer-age-badge")).toHaveTextContent("18+");
   });
+  it("footer lays out brand, age badge, socials and legal as siblings in order", async () => {
+    renderGuestSite();
+    const footer = await screen.findByTestId("site-footer");
+    // Layout contract for the flexbox footer (logo | 18+ | socials | legal):
+    // jsdom cannot assert computed flex/gap, so pin the sibling order instead.
+    const sections = within(footer).getAllByTestId(
+      /^(footer-brand|footer-age-badge|footer-social-instagram|footer-link-terms)$/,
+    );
+    expect(sections.map((el) => el.dataset.testid)).toEqual([
+      "footer-brand",
+      "footer-age-badge",
+      "footer-social-instagram",
+      "footer-link-terms",
+    ]);
+    expect(within(footer).getByRole("navigation", { name: "Мы в соцсетях" })).toBeInTheDocument();
+    expect(within(footer).getByRole("navigation", { name: "Дополнительно" })).toBeInTheDocument();
+  });
 
   it("footer renders social stubs with labels", async () => {
     renderGuestSite();

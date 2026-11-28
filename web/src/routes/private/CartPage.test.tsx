@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -126,5 +126,20 @@ describe("CartPage", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByTestId("login-page")).toBeInTheDocument();
+  });
+  it("groups rows, stepper pill and summary card in a centered container", async () => {
+    setup();
+    const page = await screen.findByTestId("cart-page");
+    expect(page).toBeInTheDocument();
+    const stepper = screen.getByTestId("cart-stepper-p-1");
+    expect(stepper).toBeInTheDocument();
+    expect(within(stepper).getByTestId("cart-qty-p-1")).toBeInTheDocument();
+    expect(within(stepper).getByTestId("cart-decr-p-1")).toBeInTheDocument();
+    expect(within(stepper).getByTestId("cart-incr-p-1")).toBeInTheDocument();
+    const summary = screen.getByTestId("cart-summary");
+    expect(summary).toBeInTheDocument();
+    expect(within(summary).getByTestId("cart-total")).toBeInTheDocument();
+    expect(within(summary).getByTestId("cart-clear")).toBeInTheDocument();
+    expect(within(summary).getByTestId("cart-checkout")).toBeInTheDocument();
   });
 });

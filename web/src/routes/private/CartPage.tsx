@@ -78,7 +78,7 @@ export function CartPage(): ReactNode {
   const empty = items.length === 0;
 
   return (
-    <div>
+    <div data-testid="cart-page">
       <h1>Корзина</h1>
       {error ? <Banner tone="error" message={error} /> : null}
       {empty ? (
@@ -96,26 +96,30 @@ export function CartPage(): ReactNode {
             : null;
           return (
             <div key={i.product_id} data-testid={`cart-line-${i.product_id}`}>
-              {i.card?.photo_url ? <img src={i.card.photo_url} alt={name} width={64} /> : null}
-              <span>{name}</span>
+              {i.card?.photo_url ? (
+                <img src={i.card.photo_url} alt={name} width={80} height={80} />
+              ) : null}
+              <span data-testid={`cart-name-${i.product_id}`}>{name}</span>
               {price ? <PriceTag money={price} /> : null}
-              <IconButton
-                label={`Уменьшить ${name}`}
-                data-testid={`cart-decr-${i.product_id}`}
-                disabled={busy || i.qty <= 1}
-                onClick={() => changeQty(i.product_id, -1)}
-              >
-                <span aria-hidden="true">−</span>
-              </IconButton>
-              <span data-testid={`cart-qty-${i.product_id}`}>{i.qty}</span>
-              <IconButton
-                label={`Увеличить ${name}`}
-                data-testid={`cart-incr-${i.product_id}`}
-                disabled={busy}
-                onClick={() => changeQty(i.product_id, 1)}
-              >
-                <span aria-hidden="true">+</span>
-              </IconButton>
+              <div data-testid={`cart-stepper-${i.product_id}`}>
+                <IconButton
+                  label={`Уменьшить ${name}`}
+                  data-testid={`cart-decr-${i.product_id}`}
+                  disabled={busy || i.qty <= 1}
+                  onClick={() => changeQty(i.product_id, -1)}
+                >
+                  <span aria-hidden="true">−</span>
+                </IconButton>
+                <span data-testid={`cart-qty-${i.product_id}`}>{i.qty}</span>
+                <IconButton
+                  label={`Увеличить ${name}`}
+                  data-testid={`cart-incr-${i.product_id}`}
+                  disabled={busy}
+                  onClick={() => changeQty(i.product_id, 1)}
+                >
+                  <span aria-hidden="true">+</span>
+                </IconButton>
+              </div>
               {lineTotal ? <PriceTag money={lineTotal} /> : null}
               <Button
                 variant="ghost"
@@ -129,24 +133,26 @@ export function CartPage(): ReactNode {
           );
         })}
       </div>
-      <div data-testid="cart-total">{cart ? <PriceTag money={cart.total} /> : null}</div>
-      {!empty ? (
-        <Button
-          data-testid="cart-clear"
-          variant="danger"
-          disabled={busy}
-          onClick={() => setConfirming(true)}
-        >
-          Очистить
-        </Button>
-      ) : null}
-      {empty ? (
-        <p>Добавьте товары, чтобы оформить заказ.</p>
-      ) : (
-        <Link to="/checkout" data-testid="cart-checkout">
-          К оформлению
-        </Link>
-      )}
+      <div data-testid="cart-summary">
+        <div data-testid="cart-total">{cart ? <PriceTag money={cart.total} /> : null}</div>
+        {empty ? (
+          <p>Добавьте товары, чтобы оформить заказ.</p>
+        ) : (
+          <div data-testid="cart-actions">
+            <Button
+              data-testid="cart-clear"
+              variant="danger"
+              disabled={busy}
+              onClick={() => setConfirming(true)}
+            >
+              Очистить
+            </Button>
+            <Link to="/checkout" data-testid="cart-checkout">
+              К оформлению
+            </Link>
+          </div>
+        )}
+      </div>
       {confirming ? (
         <Modal title="Очистить корзину?" onClose={() => setConfirming(false)}>
           <p>Все товары будут удалены из корзины.</p>
