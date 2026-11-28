@@ -1,4 +1,4 @@
-.PHONY: proto gen-check swagger lint test build migrate-up migrate-down run ci web-install web-lint web-test web-build web-e2e ci-web
+.PHONY: proto gen-check swagger lint test build migrate-up migrate-down run dev ci web-install web-lint web-test web-build web-e2e ci-web
 
 # Mirrors CI jobs.
 
@@ -31,6 +31,9 @@ migrate-down:
 
 run:
 	go run ./cmd/gateway
+
+dev:
+	./scripts/dev.sh
 
 web-install:
 	cd web && pnpm install --frozen-lockfile

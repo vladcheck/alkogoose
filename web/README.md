@@ -2,13 +2,15 @@
 
 React 19 + Vite 8 + React Router 7 + TS strict.
 
-## Запуск
-
 ```bash
 pnpm install --frozen-lockfile
 pnpm run dev      # dev-сервер, /v1 проксируется на localhost:8080
 pnpm run build    # прод-сборка в dist/
 ```
+
+Проще из корня репозитория: `make dev` — поднимет и gateway
+(`:8080`, seed-данные), и dev-сервер одним процессом; `pnpm run dev`
+сам по себе требует запущенного gateway на `:8080`.
 
 Env: `VITE_API_BASE` (default `/v1`).
 

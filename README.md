@@ -6,10 +6,15 @@ React 19 + Vite SPA in `web/`, served by the gateway from `web/dist`
 (see `internal/gateway/static*.go`).
 
 ```bash
-# dev: gateway on :8080, vite dev with /v1 proxy
-go run ./cmd/gateway
-cd web && pnpm install --frozen-lockfile && pnpm run dev
+# dev: gateway (:8080, seed data) + vite (HMR, /v1 proxied) in one terminal
+make dev
 
+# or run each side manually in two terminals:
+# ALLOW_INSECURE_DEV=1 PORT=8080 go run ./cmd/gateway
+# cd web && pnpm install --frozen-lockfile && pnpm run dev
+```
+
+```bash
 # prod: embedweb build (Docker does this automatically)
 cd web && pnpm run build
 go build -tags embedweb ./...
