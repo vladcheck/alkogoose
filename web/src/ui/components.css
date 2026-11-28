@@ -547,12 +547,6 @@ div[data-testid="site-footer"] > span[data-testid="footer-brand"] {
   letter-spacing: var(--tracking-tight);
   align-self: center;
 }
-/* Spec §7: the 18+ badge rides the logo row. The footer is already
-   align-items:center; this pins the badge explicitly so the taller nav
-   hit-areas (44px) can't offset it when the footer wraps. */
-div[data-testid="site-footer"] > span[data-testid="footer-age-badge"] {
-  align-self: center;
-}
 div[data-testid="site-footer"] > nav {
   display: flex;
   align-items: center;
