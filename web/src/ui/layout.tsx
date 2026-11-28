@@ -33,6 +33,9 @@ export function SiteLayout(): ReactNode {
               <Link to="/me" data-testid="nav-me">
                 Профиль
               </Link>
+              <Link to="/profile" data-testid="nav-profile">
+                Мои данные
+              </Link>
             </>
           )}
         </nav>

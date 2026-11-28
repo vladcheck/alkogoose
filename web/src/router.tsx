@@ -10,6 +10,7 @@ import { CheckoutPage } from "./routes/private/CheckoutPage";
 import { OrderPage } from "./routes/private/OrderPage";
 import { OrdersPage } from "./routes/private/OrdersPage";
 import { ProfilePage } from "./routes/private/ProfilePage";
+import { UserProfilePage } from "./routes/private/UserProfilePage";
 import { CatalogPage } from "./routes/public/CatalogPage";
 import { LoginPage } from "./routes/public/LoginPage";
 import { NotFoundPage } from "./routes/public/NotFoundPage";
@@ -43,8 +44,9 @@ export const routes = [
   { path: "/vibe", element: VibePage },
   { path: "/login", element: LoginPage },
   { path: "/register", element: RegisterPage },
-  { path: "/cart", element: authed(CartPage) },
   { path: "/account", element: authed(AccountPage) },
+  { path: "/cart", element: authed(CartPage) },
+  { path: "/profile", element: authed(UserProfilePage) },
   { path: "/checkout", element: authed(CheckoutPage) },
   { path: "/orders", element: authed(OrdersPage) },
   { path: "/orders/:id", element: authed(OrderPage) },
