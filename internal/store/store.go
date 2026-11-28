@@ -181,6 +181,8 @@ type Store interface {
 	UploadByID(id string) (Upload, error)
 	ConfirmUpload(id string) (Upload, error)
 	DeleteUpload(id string) bool
+	PutUploadBlob(id string, data []byte) error
+	UploadBlob(id string) ([]byte, error)
 	MarkUserAgeVerified(userID string)
 	DeleteUser(userID string) error
 	SeedAdmin(email, hash string) User

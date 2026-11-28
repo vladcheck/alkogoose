@@ -3,6 +3,7 @@ package gateway
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -463,6 +464,108 @@ func TestVibeUploadsWebhook(t *testing.T) {
 		del := doReq(t, s, "DELETE", "/v1/uploads/"+up.UploadID, tok, nil)
 		if del.Code != http.StatusNoContent {
 			t.Fatalf("code=%d", del.Code)
+		}
+	})
+	t.Run("upload blob lifecycle", func(t *testing.T) {
+		putBlob := func(tok, id, ct string, data []byte) *httptest.ResponseRecorder {
+			t.Helper()
+			var body io.Reader
+			if data != nil {
+				body = bytes.NewReader(data)
+			}
+			req := httptest.NewRequest("PUT", "/v1/uploads/"+id+"/blob", body)
+			if ct != "" {
+				req.Header.Set("Content-Type", ct)
+			}
+			if tok != "" {
+				req.Header.Set("Authorization", "Bearer "+tok)
+			}
+			rec := httptest.NewRecorder()
+			s.Handler().ServeHTTP(rec, req)
+			return rec
+		}
+		getBlob := func(tok, id string) *httptest.ResponseRecorder {
+			t.Helper()
+			req := httptest.NewRequest("GET", "/v1/uploads/"+id+"/blob", nil)
+			if tok != "" {
+				req.Header.Set("Authorization", "Bearer "+tok)
+			}
+			rec := httptest.NewRecorder()
+			s.Handler().ServeHTTP(rec, req)
+			return rec
+		}
+		tokB, _ := registerToken(t, s, "blobb@x.t")
+		rec := doReq(t, s, "POST", "/v1/uploads", tok, map[string]any{"filename": "a.png", "content_type": "image/png", "size_bytes": 4})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		var up struct {
+			UploadID string `json:"upload_id"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &up)
+		if got := getBlob("", up.UploadID); got.Code != http.StatusNotFound {
+			t.Fatalf("GET before PUT=%d, want 404", got.Code)
+		}
+		if got := getBlob("", "nope"); got.Code != http.StatusNotFound {
+			t.Fatalf("GET unknown=%d, want 404", got.Code)
+		}
+		if got := putBlob("", up.UploadID, "image/png", []byte{1, 2, 3, 4}); got.Code != http.StatusUnauthorized {
+			t.Fatalf("PUT unauth=%d, want 401", got.Code)
+		}
+		if got := putBlob(tok, "nope", "image/png", []byte{1}); got.Code != http.StatusNotFound {
+			t.Fatalf("PUT unknown=%d, want 404", got.Code)
+		}
+		if got := putBlob(tokB, up.UploadID, "image/png", []byte{1}); got.Code != http.StatusNotFound {
+			t.Fatalf("PUT other user=%d, want 404", got.Code)
+		}
+		if got := putBlob(tok, up.UploadID, "text/plain", []byte("hi")); got.Code != http.StatusBadRequest {
+			t.Fatalf("PUT wrong type=%d, want 400", got.Code)
+		}
+		if got := putBlob(tok, up.UploadID, "image/jpeg", []byte{1}); got.Code != http.StatusBadRequest {
+			t.Fatalf("PUT mismatched type=%d, want 400", got.Code)
+		}
+		if got := putBlob(tok, up.UploadID, "image/png", bytes.Repeat([]byte{7}, (5<<20)+1)); got.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("PUT oversize=%d, want 413", got.Code)
+		}
+		want := []byte{1, 2, 3, 4}
+		put := putBlob(tok, up.UploadID, "image/png", want)
+		if put.Code != http.StatusOK {
+			t.Fatalf("PUT code=%d body=%s", put.Code, put.Body.String())
+		}
+		var confirmed struct {
+			MediaID string `json:"media_id"`
+			URL     string `json:"url"`
+		}
+		if err := json.Unmarshal(put.Body.Bytes(), &confirmed); err != nil {
+			t.Fatal(err)
+		}
+		if confirmed.MediaID != up.UploadID || confirmed.URL != "/v1/uploads/"+up.UploadID+"/blob" {
+			t.Fatalf("PUT shape=%+v", confirmed)
+		}
+		got := getBlob("", up.UploadID)
+		if got.Code != http.StatusOK {
+			t.Fatalf("GET code=%d body=%s", got.Code, got.Body.String())
+		}
+		if got.Header().Get("Content-Type") != "image/png" {
+			t.Fatalf("GET content-type=%q", got.Header().Get("Content-Type"))
+		}
+		if !bytes.Equal(got.Body.Bytes(), want) {
+			t.Fatal("GET bytes differ")
+		}
+		conf := doReq(t, s, "POST", "/v1/uploads/"+up.UploadID+"/confirm", tok, nil)
+		if conf.Code != http.StatusOK {
+			t.Fatalf("confirm code=%d body=%s", conf.Code, conf.Body.String())
+		}
+		got2 := getBlob("", up.UploadID)
+		if got2.Code != http.StatusOK || !bytes.Equal(got2.Body.Bytes(), want) {
+			t.Fatalf("GET after confirm code=%d", got2.Code)
+		}
+		del := doReq(t, s, "DELETE", "/v1/uploads/"+up.UploadID, tok, nil)
+		if del.Code != http.StatusNoContent {
+			t.Fatalf("delete code=%d", del.Code)
+		}
+		if got := getBlob("", up.UploadID); got.Code != http.StatusNotFound {
+			t.Fatalf("GET after delete=%d, want 404", got.Code)
 		}
 	})
 	t.Run("webhook bad sig 401 + good 200", func(t *testing.T) {

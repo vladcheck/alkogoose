@@ -25,6 +25,7 @@ type Memory struct {
 	payments  map[string]*Payment
 	payByOrd  map[string]string
 	uploads   map[string]*Upload
+	blobs     map[string][]byte
 	occasions []Occasion
 	feedback  []Feedback
 }
@@ -43,6 +44,7 @@ func NewMemory() *Memory {
 		payments:  make(map[string]*Payment),
 		payByOrd:  make(map[string]string),
 		uploads:   make(map[string]*Upload),
+		blobs:     make(map[string][]byte),
 		occasions: []Occasion{
 			{Slug: "date", Title: "Romantic date"},
 			{Slug: "party", Title: "Party with friends"},
@@ -530,7 +532,31 @@ func (m *Memory) DeleteUpload(id string) bool {
 		return false
 	}
 	delete(m.uploads, id)
+	delete(m.blobs, id)
 	return true
+}
+
+func (m *Memory) PutUploadBlob(id string, data []byte) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.uploads[id]; !ok {
+		return ErrNotFound
+	}
+	m.blobs[id] = append([]byte(nil), data...)
+	return nil
+}
+
+func (m *Memory) UploadBlob(id string) ([]byte, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if _, ok := m.uploads[id]; !ok {
+		return nil, ErrNotFound
+	}
+	b, ok := m.blobs[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return append([]byte(nil), b...), nil
 }
 
 func (m *Memory) MarkUserAgeVerified(userID string) {

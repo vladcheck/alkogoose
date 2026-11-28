@@ -106,6 +106,8 @@ func (s *Server) routes() {
 	m.Handle("POST /v1/uploads", authn(http.HandlerFunc(s.handleUploadCreate)))
 	m.Handle("DELETE /v1/uploads/{id}", authn(http.HandlerFunc(s.handleUploadDelete)))
 	m.Handle("POST /v1/uploads/{id}/confirm", authn(http.HandlerFunc(s.handleUploadConfirm)))
+	m.Handle("PUT /v1/uploads/{id}/blob", authn(http.HandlerFunc(s.handleUploadBlobPut)))
+	m.HandleFunc("GET /v1/uploads/{id}/blob", s.handleUploadBlobGet)
 
 	// Admin.
 	admin := func(h http.HandlerFunc) http.Handler { return s.Auth.RequireRole("admin", h) }
