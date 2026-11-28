@@ -224,19 +224,23 @@ export function ProductCardGrid({
     <div data-testid="catalog-grid">
       {items.map((p) => (
         <Card key={p.id} data-testid="product-card">
-          <Link
-            to={`/product/${p.id}`}
-            data-testid="product-card-link"
-            aria-label={`${p.name}, ${p.kind}`}
-          >
-            <ProductPhoto kind={p.kind} name={p.name} url={p.photo_url} />
-            <h3>{p.name}</h3>
-          </Link>
+          {/**
+           * Content: image + text only (photo link + title). Price, chip and controls live in the actions row
+           * / image corner.
+           */}
+          <div data-testid={`product-card-content-${p.id}`}>
+            <Link
+              to={`/product/${p.id}`}
+              data-testid="product-card-link"
+              aria-label={`${p.name}, ${p.kind}`}
+            >
+              <ProductPhoto kind={p.kind} name={p.name} url={p.photo_url} />
+              <h3>{p.name}</h3>
+            </Link>
+            <Badge tone="success">В наличии</Badge>
+          </div>
           <div data-testid="product-card-actions">
-            <div>
-              <PriceTag money={p.price} />
-              <Badge tone="success">В наличии</Badge>
-            </div>
+            <PriceTag money={p.price} />
             <div data-testid={`cart-controls-${p.id}`}>
               {(quantities[p.id] ?? 0) > 0 && (
                 <>

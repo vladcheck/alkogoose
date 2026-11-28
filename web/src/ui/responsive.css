@@ -89,18 +89,119 @@
     min-height: var(--hit-min);
   }
 
-  /* ---- Catalog: filters stack full-width above the single-column grid.
-     The aside carries inline width/position styles, so !important is the only
-     CSS-only way to reflow it (no component change, desktop untouched). ---- */
-  div[data-testid="site-layout"] [data-testid="catalog-page"] > div {
-    flex-direction: column;
+  /* ---- Catalog (phones): the inline sidebar is replaced by a slide-in filter
+     drawer; the grid keeps a 2-column floor with scaled-down cards. Desktop is
+     untouched: the opener is desktop-hidden via its `hidden` attribute (zero
+     desktop CSS — this block only overrides it), the inline aside keeps its
+     desktop geometry, and every rule below lives in this breakpoint. ---- */
+  /* Opener: visible only here, above the grid next to pagination-top. */
+  div[data-testid="site-layout"] [data-testid="catalog-filter-button"] {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
+    margin-bottom: var(--sp-4);
+    min-height: var(--hit-min);
+    background: transparent;
+    border: var(--bw-line) solid var(--border);
+    border-radius: var(--r-sharp);
+    color: var(--fg);
+    font-size: var(--step-small);
+    padding: var(--sp-2) var(--sp-3);
+    cursor: pointer;
   }
-  div[data-testid="site-layout"] aside[data-testid="catalog-filters"] {
+  /* Inline sidebar off — the drawer (a separate overlay subtree) replaces it.
+     Direct-child selector: the drawer's own aside nests deeper, so it stays. */
+  div[data-testid="site-layout"]
+    [data-testid="catalog-page"]
+    > div
+    > aside[data-testid="catalog-filters"] {
+    display: none;
+  }
+  /* Drawer: fixed full-height overlay; the panel slides in from the left. */
+  div[data-testid="site-layout"] [data-testid="catalog-filter-drawer"] {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+  }
+  div[data-testid="site-layout"] [data-testid="catalog-filter-drawer"] .catalog-filter-backdrop {
+    position: absolute;
+    inset: 0;
+    background: var(--scrim);
+    opacity: 0;
+    transition: opacity var(--dur-normal) var(--ease-out);
+  }
+  div[data-testid="site-layout"]
+    [data-testid="catalog-filter-drawer"].is-open
+    .catalog-filter-backdrop {
+    opacity: 1;
+  }
+  div[data-testid="site-layout"] [data-testid="catalog-filter-drawer"] .catalog-filter-panel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100dvh;
+    width: 300px;
+    max-width: 85vw;
+    overflow-y: auto;
+    background: var(--surface);
+    border-right: var(--bw-line) solid var(--border);
+    padding: var(--sp-4);
+    transform: translateX(-100%);
+    transition: transform var(--dur-normal) var(--ease-out);
+  }
+  div[data-testid="site-layout"]
+    [data-testid="catalog-filter-drawer"].is-open
+    .catalog-filter-panel {
+    transform: translateX(0);
+  }
+  div[data-testid="site-layout"] [data-testid="catalog-filter-drawer"] .catalog-filter-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: var(--sp-4);
+    font-size: var(--step-h3);
+    font-weight: var(--fw-semibold);
+  }
+  div[data-testid="site-layout"] [data-testid="catalog-filter-drawer"] .catalog-filter-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--hit-min);
+    min-height: var(--hit-min);
+    background: transparent;
+    border: none;
+    color: var(--fg);
+    cursor: pointer;
+  }
+  /* The drawer's own aside drops its desktop 240px/sticky geometry. */
+  div[data-testid="site-layout"]
+    [data-testid="catalog-filter-drawer"]
+    aside[data-testid="catalog-filters"] {
     width: 100% !important;
     max-width: 100%;
     position: static !important;
     top: auto !important;
     align-self: stretch !important;
+  }
+  /* Grid: minimum 2 columns at phone widths. The page is full-bleed here, so a
+     320px viewport yields 2 × 156px tracks at an 8px gap — above the card floor. */
+  div[data-testid="site-layout"] div[data-testid="catalog-grid"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2);
+  }
+  /* Cards scale down to fit 150px tracks: tighter padding, smaller title and
+     price, stacked actions. Steppers are resized in the override below. */
+  div[data-testid="site-layout"] div[data-testid="product-card"] {
+    min-width: 150px;
+    padding: var(--sp-2);
+  }
+  div[data-testid="site-layout"] div[data-testid="product-card"] h3 {
+    font-size: var(--step-small);
+    margin: var(--sp-2) 0 var(--sp-1);
+  }
+  div[data-testid="site-layout"] div[data-testid="product-card-actions"] {
+    flex-direction: column;
+    align-items: stretch;
   }
   div[data-testid="site-layout"] [data-testid="catalog-filters"] input,
   div[data-testid="site-layout"] [data-testid="catalog-filters"] select {
@@ -117,6 +218,20 @@
   div[data-testid="site-layout"] [data-testid^="cart-controls-"] > button[data-icon="true"] {
     min-width: var(--hit-min);
     min-height: var(--hit-min);
+  }
+  /* 2-col phone cards: compact steppers so minus/count/plus/trash fit a ~138px
+     content box (overrides the 44px restore above, scoped to product cards). */
+  div[data-testid="site-layout"]
+    div[data-testid="product-card-actions"]
+    > div[data-testid^="cart-controls-"] {
+    flex-wrap: wrap;
+  }
+  div[data-testid="site-layout"]
+    div[data-testid="product-card-actions"]
+    > div[data-testid^="cart-controls-"]
+    > button[data-icon="true"] {
+    min-width: 32px;
+    min-height: 32px;
   }
 
   /* ---- Product: purchase row wraps, CTA goes full-width, meta wraps ---- */

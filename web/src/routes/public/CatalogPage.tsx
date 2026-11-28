@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { ReactNode } from "react";
+import { SlidersHorizontal, X } from "lucide-react";
 import type { ApiClient } from "@/api/client";
 import { ApiError, createClient } from "@/api/client";
 import { getCart, listCatalog, putCart } from "@/api/endpoints";
@@ -40,7 +41,80 @@ function useApi(): ApiClient {
   );
 }
 
+/**
+ * Phone-only slide-in filter drawer (rendered only while open; the desktop sidebar stays
+ * untouched). Reuses the same CatalogFilters — the URL stays the single source of truth, so drawer
+ * and sidebar drafts resync via values.
+ */
+function CatalogFilterDrawer({
+  values,
+  onApply,
+  onReset,
+  onClose,
+}: {
+  values: CatalogFilterValues;
+  onApply: (patch: Record<string, string>) => void;
+  onReset: () => void;
+  onClose: () => void;
+}): ReactNode {
+  const [shown, setShown] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    // Next frame so the panel mounts off-canvas (translateX(-100%)) and the
+    // is-open flip runs the CSS slide transition instead of jumping.
+    const frame = requestAnimationFrame(() => setShown(true));
+    closeRef.current?.focus();
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    function onKey(event: KeyboardEvent): void {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKey);
+    return (): void => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      data-testid="catalog-filter-drawer"
+      className={shown ? "catalog-filter-drawer is-open" : "catalog-filter-drawer"}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Фильтры"
+    >
+      <div
+        data-testid="catalog-filter-backdrop"
+        className="catalog-filter-backdrop"
+        onClick={onClose}
+      />
+      <div className="catalog-filter-panel">
+        <div className="catalog-filter-head">
+          <span>Фильтры</span>
+          <button
+            ref={closeRef}
+            type="button"
+            data-testid="catalog-filter-close"
+            className="catalog-filter-close"
+            aria-label="Закрыть фильтры"
+            onClick={onClose}
+          >
+            <X size={20} aria-hidden="true" />
+          </button>
+        </div>
+        <CatalogFilters values={values} onChange={onApply} onReset={onReset} />
+      </div>
+    </div>
+  );
+}
+
 export function CatalogPage(): ReactNode {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const filterButtonRef = useRef<HTMLButtonElement>(null);
+  const wasDrawerOpenRef = useRef(false);
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const client = useApi();
@@ -224,12 +298,44 @@ export function CatalogPage(): ReactNode {
     setParams({});
   }
 
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+
+  // Any commit from the drawer (Apply or Reset) closes it: the committed
+  // result is visible immediately on the small screen.
+  function applyAndClose(patch: Record<string, string>): void {
+    setFilter(patch);
+    setDrawerOpen(false);
+  }
+
+  function resetAndClose(): void {
+    resetFilters();
+    setDrawerOpen(false);
+  }
+
+  // Focus returns to the opener when the drawer unmounts (initial mount excluded).
+  useEffect(() => {
+    if (wasDrawerOpenRef.current && !drawerOpen) filterButtonRef.current?.focus();
+    wasDrawerOpenRef.current = drawerOpen;
+  }, [drawerOpen]);
+
   return (
     <div data-testid="catalog-page">
       <h1>Каталог</h1>
       <div style={{ display: "flex", gap: "var(--sp-6)", flexWrap: "wrap" }}>
         <CatalogFilters values={filters} onChange={setFilter} onReset={resetFilters} />
         <section style={{ flex: "1 1 0", minWidth: 0 }}>
+          <button
+            hidden
+            ref={filterButtonRef}
+            type="button"
+            data-testid="catalog-filter-button"
+            className="catalog-filter-button"
+            aria-haspopup="dialog"
+            onClick={() => setDrawerOpen(true)}
+          >
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            Фильтры
+          </button>
           {error ? (
             <Banner tone="error" message={error} onRetry={() => void load(false)} />
           ) : items === null ? (
@@ -274,6 +380,14 @@ export function CatalogPage(): ReactNode {
           )}
         </section>
       </div>
+      {drawerOpen ? (
+        <CatalogFilterDrawer
+          values={filters}
+          onApply={applyAndClose}
+          onReset={resetAndClose}
+          onClose={closeDrawer}
+        />
+      ) : null}
     </div>
   );
 }

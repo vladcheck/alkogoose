@@ -11,6 +11,8 @@ import { setTestClient, SessionProvider } from "@/auth/session";
 import { server } from "@/test/handlers";
 import { CATALOG_POLL_MS, CatalogPage } from "@/routes/public/CatalogPage";
 import { KIND_OPTIONS } from "@/ui/catalog";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 /** Stateful /v1/cart overrides: GET serves the local cart, PUT replaces it (mirrors handlers). */
 function seedCart(qty: number): void {
@@ -487,5 +489,163 @@ describe("CatalogPage live refresh", () => {
       await vi.advanceTimersByTimeAsync(CATALOG_POLL_MS * 2);
     });
     expect(seen.length).toBe(1);
+  });
+});
+
+describe("CatalogPage filter drawer (phones)", () => {
+  beforeEach(() => {
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
+  });
+
+  it("показывает кнопку «Фильтры» с иконкой-фильтром", async () => {
+    renderCatalog("/");
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    const button = screen.getByTestId("catalog-filter-button");
+    expect(button).toHaveTextContent("Фильтры");
+    expect(button.querySelector("svg")).not.toBeNull();
+  });
+
+  it("кнопка открывает drawer слева с теми же фильтрами", async () => {
+    renderCatalog("/");
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("catalog-filter-button"));
+    const drawer = await screen.findByRole("dialog", { name: "Фильтры" });
+    expect(drawer).toHaveAttribute("data-testid", "catalog-filter-drawer");
+    expect(drawer).toHaveAttribute("aria-modal", "true");
+    expect(within(drawer).getByTestId("filter-q")).toBeInTheDocument();
+    expect(within(drawer).getByTestId("filter-apply")).toBeInTheDocument();
+  });
+
+  it("«Применить» в drawer обновляет URL и закрывает drawer", async () => {
+    const seen: string[] = [];
+    server.use(
+      http.get("/v1/catalog", ({ request }) => {
+        seen.push(request.url);
+        return HttpResponse.json({
+          items: [makeProductCard("p-1")],
+          page: { page: 1, page_size: 20, total: 1 },
+        });
+      }),
+    );
+    renderCatalog("/");
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("catalog-filter-button"));
+    const drawer = await screen.findByTestId("catalog-filter-drawer");
+    const baseline = seen.length;
+    fireEvent.change(within(drawer).getByTestId("filter-q"), { target: { value: "ром" } });
+    fireEvent.click(within(drawer).getByTestId("filter-apply"));
+    await waitFor(() => expect(seen.length).toBeGreaterThan(baseline));
+    expect(decodeURIComponent(seen[seen.length - 1])).toContain("q=ром");
+    expect(screen.queryByTestId("catalog-filter-drawer")).not.toBeInTheDocument();
+  });
+
+  it("«Сбросить» в drawer очищает URL и закрывает drawer", async () => {
+    renderCatalog("/?kind=spirits&q=виски");
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("catalog-filter-button"));
+    const drawer = await screen.findByTestId("catalog-filter-drawer");
+    fireEvent.click(within(drawer).getByTestId("filter-reset"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("catalog-filter-drawer")).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(screen.getByTestId("filter-q")).toHaveValue(""));
+    expect(screen.getByTestId("filter-kind")).toHaveValue("");
+  });
+
+  it("Escape закрывает drawer и возвращает фокус на кнопку", async () => {
+    renderCatalog("/");
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("catalog-filter-button"));
+    await screen.findByTestId("catalog-filter-drawer");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByTestId("catalog-filter-drawer")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("catalog-filter-button")).toHaveFocus();
+  });
+
+  it("клик по backdrop закрывает drawer", async () => {
+    renderCatalog("/");
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("catalog-filter-button"));
+    await screen.findByTestId("catalog-filter-drawer");
+    fireEvent.click(screen.getByTestId("catalog-filter-backdrop"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("catalog-filter-drawer")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("фокус уходит в drawer, скролл страницы блокируется и восстанавливается", async () => {
+    renderCatalog("/");
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("catalog-filter-button"));
+    const drawer = await screen.findByTestId("catalog-filter-drawer");
+    expect(within(drawer).getByTestId("catalog-filter-close")).toHaveFocus();
+    expect(document.body.style.overflow).toBe("hidden");
+    fireEvent.click(within(drawer).getByTestId("catalog-filter-close"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("catalog-filter-drawer")).not.toBeInTheDocument(),
+    );
+    expect(document.body.style.overflow).not.toBe("hidden");
+    expect(screen.getByTestId("catalog-filter-button")).toHaveFocus();
+  });
+});
+
+describe("ProductCard two-div structure", () => {
+  beforeEach(() => {
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
+  });
+
+  it("card has exactly two child divs: content (image + text) and actions", async () => {
+    renderCatalog("/");
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    const card = screen.getAllByTestId("product-card")[0];
+    const kids = Array.from(card.children).filter(
+      (el): el is HTMLElement => el instanceof HTMLElement && el.tagName === "DIV",
+    );
+    expect(kids).toHaveLength(2);
+    const [content, actions] = kids;
+    if (!content || !actions) throw new Error("expected content + actions divs");
+    expect(content.getAttribute("data-testid")).toBe("product-card-content-p-1");
+    expect(within(content).getByTestId("product-card-link")).toBeInTheDocument();
+    expect(content.querySelector("h3")).not.toBeNull();
+    expect(content.querySelector("img, [data-testid='product-photo-fallback']")).not.toBeNull();
+    // Chip lives in content, next to the image — not in the actions row.
+    expect(within(content).getByText("В наличии")).toBeInTheDocument();
+    expect(actions.getAttribute("data-testid")).toBe("product-card-actions");
+    expect(within(actions).getByTestId("price-tag")).toBeInTheDocument();
+    expect(within(actions).getByTestId("cart-controls-p-1")).toBeInTheDocument();
+    expect(within(actions).queryByText("В наличии")).toBeNull();
+  });
+
+  it("card CSS: flex-vertical space-between, absolute corner chip, x2/3 price, nowrap row", async () => {
+    const css = readFileSync(join(import.meta.dirname, "..", "..", "ui", "components.css"), "utf8");
+    const cardBlocks = css.match(/div\[data-testid="product-card"\]\s*\{[^}]*\}/g) ?? [];
+    expect(
+      cardBlocks.some(
+        (block) => block.includes("flex-direction: column") && block.includes("space-between"),
+      ),
+    ).toBe(true);
+    expect(css).toMatch(/product-card-content-[^}]*position:\s*relative/);
+    const chipBlocks =
+      css.match(/div\[data-testid="product-card"\]\s*span\[data-testid="badge"\]\s*\{[^}]*\}/g) ??
+      [];
+    expect(chipBlocks).toHaveLength(1);
+    const [chip] = chipBlocks;
+    if (!chip) throw new Error("expected card chip rule");
+    // Layering: pinned inside the image corner, above the photo.
+    expect(chip).toMatch(/position:\s*absolute/);
+    expect(chip).toMatch(/z-index:\s*1/);
+    expect(chip).toMatch(/top:\s*var\(--sp-2\)/);
+    expect(chip).toMatch(/right:\s*var\(--sp-2\)/);
+    // Size: x2/3 of the success-tone font/padding, no outside overhang.
+    expect(chip).toContain("calc(var(--step-tiny) * 2 / 3)");
+    expect(chip).toContain("calc(var(--sp-1-5) * 2 / 3)");
+    expect(chip).not.toContain("translate(50%");
+    // Solid: baked-opaque success hue, no translucent wash.
+    expect(chip).toContain("color-mix");
+    expect(chip).not.toContain("rgba");
+    expect(css).toContain("calc(var(--step-body) * 2 / 3)");
+    expect(css).toMatch(/product-card-actions[^}]*flex-wrap:\s*nowrap/);
   });
 });

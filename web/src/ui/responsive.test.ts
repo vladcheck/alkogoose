@@ -18,6 +18,10 @@ const HOOKS = [
   "site-layout",
   "catalog-page",
   "catalog-filters",
+  "catalog-filter-button",
+  "catalog-filter-drawer",
+  "catalog-grid",
+  "product-card",
   "pagination",
   "product-meta",
   "product-purchase",
@@ -57,5 +61,18 @@ describe("phone responsive sheet", () => {
     const before = css.slice(0, css.indexOf("@media"));
     expect(before).not.toContain("--sp-");
     expect(before).not.toContain("--step-");
+  });
+});
+
+describe("phone catalog grid", () => {
+  it("keeps a two-column floor so 150px cards fit a 320px viewport", () => {
+    expect(css).toMatch(/\[data-testid="catalog-grid"\][\s\S]*?repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+    expect(css).toContain("product-card");
+  });
+
+  it("drawer replaces the inline sidebar instead of duplicating it", () => {
+    expect(css).toContain("catalog-filter-button");
+    expect(css).toContain("catalog-filter-drawer");
+    expect(css).toContain("translateX(-100%)");
   });
 });
