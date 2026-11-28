@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { ApiError, createClient } from "../../api/client";
 import { adminAssignRole, adminGetUser, adminListUsers } from "../../api/endpoints";
 import type { Page, Profile, Role, User } from "../../api/types";
-import { __getClient } from "../../auth/session";
+import { getTestClient } from "../../auth/session";
 import { loadTokens } from "../../auth/storage";
 import { useToast } from "../../ui/components";
 import { Badge } from "../../ui/components";
@@ -19,7 +19,7 @@ import { formatDate } from "../../ui/format";
 
 function client() {
   return (
-    __getClient() ??
+    getTestClient() ??
     createClient({
       baseUrl: import.meta.env["VITE_API_BASE"] ?? "/v1",
       getAccess: () => loadTokens()?.access_token ?? null,
@@ -34,6 +34,9 @@ function apiMessage(err: unknown): string {
   return "Неизвестная ошибка";
 }
 
+function isRole(value: string): value is Role {
+  return value === "buyer" || value === "admin";
+}
 export function AdminUsersPage(): ReactNode {
   const [users, setUsers] = useState<User[]>([]);
   const [pageInfo, setPageInfo] = useState<Page | null>(null);
@@ -46,7 +49,7 @@ export function AdminUsersPage(): ReactNode {
   const [roleBusy, setRoleBusy] = useState(false);
   const { push } = useToast();
 
-  async function load(p: number) {
+  const load = useCallback(async (p: number) => {
     setState("loading");
     try {
       const res = await adminListUsers(client(), p);
@@ -57,16 +60,15 @@ export function AdminUsersPage(): ReactNode {
       setError(apiMessage(e));
       setState("error");
     }
-  }
+  }, []);
 
   useEffect(() => {
     void load(page);
-  }, [page]);
+  }, [page, load]);
 
   async function expand(u: User) {
     if (expanded[u.id]) {
       const { [u.id]: _removed, ...rest } = expanded;
-      void _removed;
       setExpanded(rest);
       return;
     }
@@ -154,12 +156,10 @@ export function AdminUsersPage(): ReactNode {
                       label="роль"
                       data-testid="role-select"
                       value={u.roles.includes("admin") ? "admin" : "buyer"}
-                      onChange={(e) =>
-                        setPendingRole({
-                          id: u.id,
-                          role: (e.target as HTMLSelectElement).value as Role,
-                        })
-                      }
+                      onChange={(e) => {
+                        const role = e.target.value;
+                        if (isRole(role)) setPendingRole({ id: u.id, role });
+                      }}
                       options={[
                         { value: "buyer", label: "buyer" },
                         { value: "admin", label: "admin" },
@@ -190,7 +190,9 @@ export function AdminUsersPage(): ReactNode {
               page={pageInfo.page}
               pageSize={pageInfo.page_size}
               total={pageInfo.total}
-              onChange={setPage as never}
+              onChange={(p) => {
+                if (typeof p === "number") setPage(p);
+              }}
             />
           ) : null}
         </>

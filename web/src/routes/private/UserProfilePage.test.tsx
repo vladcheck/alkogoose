@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "../../api/client";
 import { RequireAuth } from "../../auth/guards";
-import { __setClient, SessionProvider } from "../../auth/session";
+import { setTestClient, SessionProvider } from "../../auth/session";
 import { server } from "../../test/handlers";
 import { makeAddress, makeBuyer, makeMe, makeProfile } from "../../test/factories";
 import { UserProfilePage, UserProfileView } from "./UserProfilePage";
@@ -17,7 +17,7 @@ function authedClient(): void {
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
   server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
+  setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
 }
 
 function renderProfile(path = "/profile"): void {
@@ -43,7 +43,7 @@ function renderProfile(path = "/profile"): void {
 describe("UserProfilePage", () => {
   beforeEach(() => {
     localStorage.clear();
-    __setClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
   });
 
   it("гость перенаправляется на вход", async () => {

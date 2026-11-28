@@ -23,7 +23,7 @@ export function LoginPage(): ReactNode {
     setBusy(true);
     try {
       await login(email.trim(), password);
-      navigate(params.get("next") ?? "/", { replace: true });
+      await navigate(params.get("next") ?? "/", { replace: true });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Не удалось войти");
     } finally {

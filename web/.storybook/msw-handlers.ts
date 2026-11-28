@@ -1,4 +1,5 @@
 import { http, HttpResponse } from "msw";
+import { isRecord } from "../src/api/guards";
 import { makeMe, makePage, makeProductCard } from "../src/test/factories";
 
 export const mswHandlers = [
@@ -6,8 +7,9 @@ export const mswHandlers = [
     HttpResponse.json({ items: [makeProductCard("p-1")], page: makePage(1, 20, 1) }),
   ),
   http.post("/v1/auth/login", async ({ request }) => {
-    const body = (await request.json()) as { email?: string; password?: string };
-    if (body.email === "bad@example.com") {
+    const body: unknown = await request.json();
+    const email = isRecord(body) && typeof body["email"] === "string" ? body["email"] : undefined;
+    if (email === "bad@example.com") {
       return HttpResponse.json(
         { code: "unauthorized", message: "bad credentials" },
         { status: 401 },

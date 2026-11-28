@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { clearCart, getCart, putCart } from "../../api/endpoints";
@@ -14,19 +14,18 @@ export function CartPage(): ReactNode {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  async function load(): Promise<void> {
+  const load = useCallback(async (): Promise<void> => {
     setError(null);
     try {
       setCart(await getCart(client));
     } catch (e) {
       setError(errorMessage(e));
     }
-  }
+  }, [client]);
 
   useEffect(() => {
     void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [load]);
 
   async function putItems(items: { product_id: string; qty: number }[]): Promise<void> {
     setBusy(true);

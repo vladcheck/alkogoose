@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useParams } from "react-router";
 import { cancelOrder, getOrder, payOrder } from "../../api/endpoints";
@@ -21,18 +21,20 @@ export function OrderPage(): ReactNode {
   const [busy, setBusy] = useState(false);
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
 
-  async function load(orderId: string): Promise<void> {
-    try {
-      setOrder(await getOrder(client, orderId));
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
+  const load = useCallback(
+    async (orderId: string): Promise<void> => {
+      try {
+        setOrder(await getOrder(client, orderId));
+      } catch (e) {
+        setError(errorMessage(e));
+      }
+    },
+    [client],
+  );
 
   useEffect(() => {
     void load(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, load]);
 
   async function pay(): Promise<void> {
     setBusy(true);

@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "../../api/client";
-import { __setClient, SessionProvider } from "../../auth/session";
+import { setTestClient, SessionProvider } from "../../auth/session";
 import { server } from "../../test/handlers";
 import { makeProductDetail } from "../../test/factories";
 import { ProductPage } from "./ProductPage";
@@ -24,7 +24,7 @@ function renderProduct(id = "p-1"): void {
 
 describe("ProductPage", () => {
   beforeEach(() => {
-    __setClient(
+    setTestClient(
       createClient({
         baseUrl: "/v1",
         getAccess: () => "t",
@@ -76,7 +76,7 @@ describe("ProductPage", () => {
   });
 
   it("гость редиректится на логин при добавлении", async () => {
-    __setClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
     const user = userEvent.setup();
     renderProduct();
     await waitFor(() => expect(screen.getByTestId("product-detail")).toBeInTheDocument());

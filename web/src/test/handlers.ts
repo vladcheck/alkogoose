@@ -1,3 +1,4 @@
+import { isRecord } from "../api/guards";
 import { http, HttpResponse } from "msw";
 import type { HttpHandler } from "msw";
 import { setupServer } from "msw/node";
@@ -36,6 +37,63 @@ import {
   makeUserPublic,
 } from "./factories";
 
+function stringField(body: unknown, key: string): string | undefined {
+  return isRecord(body) && typeof body[key] === "string" ? body[key] : undefined;
+}
+
+function isCartItem(value: unknown): value is { product_id: string; qty: number } {
+  return (
+    isRecord(value) && typeof value["product_id"] === "string" && typeof value["qty"] === "number"
+  );
+}
+
+function isOrderStatus(value: unknown): value is Order["status"] {
+  return (
+    value === "created" ||
+    value === "payment_pending" ||
+    value === "paid" ||
+    value === "delivering" ||
+    value === "delivered" ||
+    value === "cancelled"
+  );
+}
+
+function isRole(value: unknown): value is "buyer" | "admin" {
+  return value === "buyer" || value === "admin";
+}
+
+function isMoney(value: unknown): value is { amount_minor: number; currency: string } {
+  return (
+    isRecord(value) &&
+    typeof value["amount_minor"] === "number" &&
+    typeof value["currency"] === "string"
+  );
+}
+
+function isStringArray(value: unknown): value is string[] {
+  if (!Array.isArray(value)) return false;
+  for (const item of value) {
+    const entry: unknown = item;
+    if (typeof entry !== "string") return false;
+  }
+  return true;
+}
+
+function productPatchFrom(body: Record<string, unknown>): Partial<Product> {
+  const patch: Partial<Product> = {};
+  if (typeof body["name"] === "string") patch.name = body["name"];
+  if (typeof body["description"] === "string") patch.description = body["description"];
+  if (typeof body["brand"] === "string") patch.brand = body["brand"];
+  if (typeof body["abv_bp"] === "number") patch.abv_bp = body["abv_bp"];
+  if (typeof body["volume_ml"] === "number") patch.volume_ml = body["volume_ml"];
+  if (typeof body["vintage_year"] === "number") patch.vintage_year = body["vintage_year"];
+  if (typeof body["in_stock"] === "boolean") patch.in_stock = body["in_stock"];
+  if (isMoney(body["price"])) patch.price = body["price"];
+  if (isStringArray(body["tags"])) patch.tags = body["tags"];
+  if (isStringArray(body["photo_urls"])) patch.photo_urls = body["photo_urls"];
+  return patch;
+}
+
 export interface ServerState {
   me: MeAggregate;
   adminUser: { user: User; profile: Profile };
@@ -67,38 +125,44 @@ export function defaultState(): ServerState {
 export function buildHandlers(state: ServerState): HttpHandler[] {
   return [
     http.post("/v1/auth/register", async ({ request }) => {
-      const body = (await request.json()) as { email: string };
-      if (!body.email) {
+      const body: unknown = await request.json();
+      const email = stringField(body, "email");
+      if (!email) {
         return HttpResponse.json(
           { code: "bad_request", message: "email required" },
           { status: 400 },
         );
       }
-      return HttpResponse.json(makeTokens(makeBuyer(body.email)), { status: 201 });
+      return HttpResponse.json(makeTokens(makeBuyer(email)), { status: 201 });
     }),
     http.post("/v1/auth/login", async ({ request }) => {
-      const body = (await request.json()) as { email: string; password: string };
-      if (body.email === "bad@example.com") {
+      const body: unknown = await request.json();
+      const email = stringField(body, "email");
+      if (email === "bad@example.com") {
         return HttpResponse.json(
           { code: "unauthorized", message: "bad credentials" },
           { status: 401 },
         );
       }
-      return HttpResponse.json(makeTokens(makeBuyer(body.email)));
+      return HttpResponse.json(makeTokens(makeBuyer(email)));
     }),
     http.post("/v1/auth/refresh", async () => HttpResponse.json(makeTokens(state.me.user).refresh)),
     http.post("/v1/auth/logout", () => new HttpResponse(null, { status: 204 })),
     http.get("/v1/me", () => HttpResponse.json(state.me)),
     http.patch("/v1/me", async ({ request }) => {
-      const body = (await request.json()) as { full_name?: string };
+      const body: unknown = await request.json();
+      const fullName = stringField(body, "full_name");
       return HttpResponse.json({
         ...state.me.profile,
-        ...(body.full_name ? { full_name: body.full_name } : {}),
+        ...(fullName ? { full_name: fullName } : {}),
       });
     }),
     http.post("/v1/me/addresses", async ({ request }) => {
-      const body = (await request.json()) as { label: string; line: string };
-      const addr: Address = makeAddress("a-new", body);
+      const body: unknown = await request.json();
+      const addr: Address = makeAddress("a-new", {
+        label: stringField(body, "label"),
+        line: stringField(body, "line"),
+      });
       return HttpResponse.json(addr, { status: 201 });
     }),
     http.delete("/v1/me/addresses/:id", () => new HttpResponse(null, { status: 204 })),
@@ -122,8 +186,16 @@ export function buildHandlers(state: ServerState): HttpHandler[] {
     ),
     http.get("/v1/cart", () => HttpResponse.json(state.cart)),
     http.put("/v1/cart", async ({ request }) => {
-      const body = (await request.json()) as { items: { product_id: string; qty: number }[] };
-      state.cart = makeCart(body.items.map((i) => ({ ...i, card: makeProductCard(i.product_id) })));
+      const body: unknown = await request.json();
+      const rawItems: unknown = isRecord(body) ? body["items"] : undefined;
+      const items: { product_id: string; qty: number }[] = [];
+      if (Array.isArray(rawItems)) {
+        for (const rawItem of rawItems) {
+          const item: unknown = rawItem;
+          if (isCartItem(item)) items.push(item);
+        }
+      }
+      state.cart = makeCart(items.map((i) => ({ ...i, card: makeProductCard(i.product_id) })));
       return HttpResponse.json(state.cart);
     }),
     http.delete("/v1/cart", () => {
@@ -139,8 +211,14 @@ export function buildHandlers(state: ServerState): HttpHandler[] {
     ),
     http.get("/v1/vibe/occasions", () => HttpResponse.json({ occasions: state.occasions })),
     http.post("/v1/orders", async ({ request }) => {
-      const body = (await request.json()) as { address_line: string; slot: string };
-      return HttpResponse.json(makeOrder("o-new", body), { status: 201 });
+      const body: unknown = await request.json();
+      return HttpResponse.json(
+        makeOrder("o-new", {
+          address_line: stringField(body, "address_line"),
+          slot: stringField(body, "slot"),
+        }),
+        { status: 201 },
+      );
     }),
     http.get("/v1/orders", () =>
       HttpResponse.json({ orders: state.orders, page: makePage(1, 20, state.orders.length) }),
@@ -166,8 +244,9 @@ export function buildHandlers(state: ServerState): HttpHandler[] {
       });
     }),
     http.post("/v1/admin/users/:id/roles", async ({ request }) => {
-      const body = (await request.json()) as { role: "buyer" | "admin" };
-      return HttpResponse.json({ ...state.adminUser.user, roles: [body.role] });
+      const body: unknown = await request.json();
+      const role = isRecord(body) && isRole(body["role"]) ? body["role"] : "buyer";
+      return HttpResponse.json({ ...state.adminUser.user, roles: [role] });
     }),
     http.post("/v1/admin/products", () => HttpResponse.json(makeProduct("p-new"), { status: 201 })),
     http.get("/v1/admin/products", () =>
@@ -177,12 +256,14 @@ export function buildHandlers(state: ServerState): HttpHandler[] {
       HttpResponse.json(makeProduct(String(params["id"]))),
     ),
     http.patch("/v1/admin/products/:id", async ({ params, request }) => {
-      const body = (await request.json()) as Partial<Product>;
-      return HttpResponse.json({ ...makeProduct(String(params["id"])), ...body });
+      const body: unknown = await request.json();
+      const patch = isRecord(body) ? productPatchFrom(body) : {};
+      return HttpResponse.json({ ...makeProduct(String(params["id"])), ...patch });
     }),
     http.patch("/v1/admin/orders/:id/status", async ({ params, request }) => {
-      const body = (await request.json()) as { status: Order["status"] };
-      return HttpResponse.json(makeOrder(String(params["id"]), undefined, body.status));
+      const body: unknown = await request.json();
+      const status = isRecord(body) && isOrderStatus(body["status"]) ? body["status"] : "created";
+      return HttpResponse.json(makeOrder(String(params["id"]), undefined, status));
     }),
     http.post("/v1/admin/orders/:id/refund", ({ params }) =>
       HttpResponse.json(makePayment("pay-1", String(params["id"]), "refunded")),

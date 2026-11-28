@@ -1,3 +1,4 @@
+import { isRecord } from "./guards";
 import type { ApiError as ApiErrorType, RefreshTokens } from "./types";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -49,10 +50,12 @@ async function parseError(res: Response): Promise<ApiError> {
   let message = `HTTP ${res.status}`;
   let detail: unknown;
   try {
-    const data = (await res.json()) as { code?: string; message?: string };
+    const data: unknown = await res.json();
     detail = data;
-    if (typeof data.code === "string") code = data.code;
-    if (typeof data.message === "string") message = data.message;
+    if (isRecord(data)) {
+      if (typeof data["code"] === "string") code = data["code"];
+      if (typeof data["message"] === "string") message = data["message"];
+    }
   } catch {
     // keep fallback
   }
@@ -77,7 +80,15 @@ export function createClient(options: ClientOptions): ApiClient {
           body: JSON.stringify({ refresh_token: refreshToken }),
         });
         if (!res.ok) throw await parseError(res);
-        return (await res.json()) as RefreshTokens;
+        const data: unknown = await res.json();
+        if (
+          isRecord(data) &&
+          typeof data["access_token"] === "string" &&
+          typeof data["refresh_token"] === "string"
+        ) {
+          return { access_token: data["access_token"], refresh_token: data["refresh_token"] };
+        }
+        throw new ApiError(res.status, "invalid_response", "Invalid refresh response", data);
       })();
       refreshPromise = p;
       try {
@@ -90,12 +101,12 @@ export function createClient(options: ClientOptions): ApiClient {
     await refreshPromise;
   }
 
-  async function rawRequest<T>(
+  async function rawRequest(
     method: HttpMethod,
     path: string,
     opts: RequestOptions | undefined,
     token: string | null,
-  ): Promise<T> {
+  ): Promise<unknown> {
     const headers: Record<string, string> = {};
     if (token) headers["Authorization"] = `Bearer ${token}`;
     const isRaw = opts?.raw !== undefined;
@@ -110,17 +121,23 @@ export function createClient(options: ClientOptions): ApiClient {
       body: isRaw ? opts?.raw : opts?.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal: opts?.signal,
     });
-    if (res.status === 204) return undefined as T;
+    if (res.status === 204) return undefined;
     if (!res.ok) throw await parseError(res);
     const text = await res.text();
-    if (!text) return undefined as T;
-    return JSON.parse(text) as T;
+    if (!text) return undefined;
+    const data: unknown = JSON.parse(text);
+    return data;
   }
 
-  async function request<T>(method: HttpMethod, path: string, opts?: RequestOptions): Promise<T> {
+  async function request<T>(method: HttpMethod, path: string, opts?: RequestOptions): Promise<T>;
+  async function request(
+    method: HttpMethod,
+    path: string,
+    opts?: RequestOptions,
+  ): Promise<unknown> {
     const isAuthPath = path.startsWith("/auth/");
     try {
-      return await rawRequest<T>(method, path, opts, getAccess());
+      return await rawRequest(method, path, opts, getAccess());
     } catch (err) {
       if (err instanceof ApiError && err.status === 401 && !isAuthPath) {
         try {
@@ -130,7 +147,7 @@ export function createClient(options: ClientOptions): ApiClient {
           throw err;
         }
         try {
-          return await rawRequest<T>(method, path, opts, getAccess());
+          return await rawRequest(method, path, opts, getAccess());
         } catch (retryErr) {
           if (retryErr instanceof ApiError && retryErr.status === 401) {
             onUnauthorized?.();

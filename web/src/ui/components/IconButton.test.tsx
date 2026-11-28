@@ -16,7 +16,7 @@ describe("IconButton", () => {
 
   it("fires click when enabled", async () => {
     const user = userEvent.setup();
-    const onClick = vi.fn();
+    const onClick = vi.fn<() => void>();
     render(
       <IconButton label="Добавить" onClick={onClick} data-testid="add">
         <Plus size={20} aria-hidden="true" />
@@ -28,7 +28,7 @@ describe("IconButton", () => {
 
   it("blocks click when disabled", async () => {
     const user = userEvent.setup();
-    const onClick = vi.fn();
+    const onClick = vi.fn<() => void>();
     render(
       <IconButton label="Добавить" disabled onClick={onClick} data-testid="add">
         <Plus size={20} aria-hidden="true" />
@@ -40,7 +40,7 @@ describe("IconButton", () => {
   });
 
   it("shows loading spinner, aria-busy, disabled", () => {
-    const onClick = vi.fn();
+    const onClick = vi.fn<() => void>();
     render(
       <IconButton label="Добавить" loading onClick={onClick} data-testid="add">
         <Plus size={20} aria-hidden="true" />

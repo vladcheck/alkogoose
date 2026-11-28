@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 import { createClient } from "../../api/client";
 import { RequireAdmin } from "../../auth/guards";
-import { __setClient, SessionProvider } from "../../auth/session";
+import { setTestClient, SessionProvider } from "../../auth/session";
 import { server } from "../../test/handlers";
 import { makeAdminUser, makeBuyer, makeMe, makePage } from "../../test/factories";
 import { AdminUsersPage } from "./AdminUsersPage";
@@ -16,7 +16,7 @@ function renderPage(me = makeMe(makeAdminUser())) {
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
   server.use(http.get("/v1/me", () => HttpResponse.json(me)));
-  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
+  setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
   render(
     <MemoryRouter initialEntries={["/admin/users"]}>
       <SessionProvider>

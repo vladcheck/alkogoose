@@ -194,7 +194,7 @@ export function ProductCardGrid({
               <IconButton
                 label={`Добавить ${p.name} в корзину`}
                 data-testid={`add-to-cart-${p.id}`}
-                disabled={pendingIds[p.id] === true}
+                disabled={pendingIds[p.id]}
                 onClick={() => onAdd(p.id)}
               >
                 <SquarePlus size={20} aria-hidden="true" />

@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import type { ReactNode } from "react";
 import type { ApiClient } from "../../api/client";
 import { ApiError, createClient } from "../../api/client";
 import { getCart, getProduct, putCart } from "../../api/endpoints";
 import type { ProductDetail } from "../../api/types";
-import { __getClient, useSession } from "../../auth/session";
+import { getTestClient, useSession } from "../../auth/session";
 import { loadTokens } from "../../auth/storage";
 import { abv } from "../../ui/format";
 import {
@@ -22,7 +22,7 @@ import { NotFoundPage } from "./NotFoundPage";
 function useApi(): ApiClient {
   return useMemo(
     () =>
-      __getClient() ??
+      getTestClient() ??
       createClient({
         baseUrl: "/v1",
         getAccess: () => loadTokens()?.access_token ?? null,
@@ -42,30 +42,26 @@ export function ProductPage(): ReactNode {
   const [error, setError] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
   const [toast, setToast] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
 
-  useEffect(() => {
-    let alive = true;
+  const load = useCallback(async (): Promise<void> => {
     setProduct(null);
     setNotFound(false);
     setError(null);
-    getProduct(client, id)
-      .then((p) => {
-        if (alive) setProduct(p);
-      })
-      .catch((err: unknown) => {
-        if (!alive) return;
-        if (err instanceof ApiError && err.status === 404) setNotFound(true);
-        else setError(err instanceof ApiError ? err.message : "Не удалось загрузить товар");
-      });
-    return () => {
-      alive = false;
-    };
-  }, [client, id, attempt]);
+    try {
+      setProduct(await getProduct(client, id));
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 404) setNotFound(true);
+      else setError(err instanceof ApiError ? err.message : "Не удалось загрузить товар");
+    }
+  }, [client, id]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   async function addToCart(): Promise<void> {
     if (status === "guest" || status === "loading") {
-      navigate(`/login?next=${encodeURIComponent(`/product/${id}`)}`);
+      await navigate(`/login?next=${encodeURIComponent(`/product/${id}`)}`);
       return;
     }
     const cart = await getCart(client);
@@ -85,7 +81,7 @@ export function ProductPage(): ReactNode {
   if (error)
     return (
       <div>
-        <Banner tone="error" message={error} onRetry={() => setAttempt((n) => n + 1)} />
+        <Banner tone="error" message={error} onRetry={() => void load()} />
         <Link to="/">Назад в каталог</Link>
       </div>
     );

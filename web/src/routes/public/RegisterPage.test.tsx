@@ -5,7 +5,7 @@ import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "../../api/client";
-import { __setClient, SessionProvider } from "../../auth/session";
+import { setTestClient, SessionProvider } from "../../auth/session";
 import { server } from "../../test/handlers";
 import { RegisterPage } from "./RegisterPage";
 function renderRegister(): void {
@@ -30,7 +30,7 @@ async function fillValid(user: UserEvent): Promise<void> {
 
 describe("RegisterPage", () => {
   beforeEach(() => {
-    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "t", getRefresh: () => "r" }));
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "t", getRefresh: () => "r" }));
   });
 
   it("успешная регистрация ведёт на главную", async () => {
@@ -53,7 +53,7 @@ describe("RegisterPage", () => {
   });
 
   it("несовершеннолетний отклоняется на клиенте без запроса", async () => {
-    const post = vi.fn();
+    const post = vi.fn<() => {}>();
     server.use(
       http.post("/v1/auth/register", async () => {
         post();
@@ -73,7 +73,7 @@ describe("RegisterPage", () => {
   });
 
   it("ровно 18 лет — регистрация уходит", async () => {
-    const post = vi.fn();
+    const post = vi.fn<() => {}>();
     server.use(
       http.post("/v1/auth/register", async () => {
         post();

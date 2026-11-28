@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 import { createClient } from "../../api/client";
 import { RequireAuth } from "../../auth/guards";
-import { __setClient, SessionProvider } from "../../auth/session";
+import { setTestClient, SessionProvider } from "../../auth/session";
 import { server } from "../../test/handlers";
 import {
   makeAddress,
@@ -23,7 +23,7 @@ function authed(): void {
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
   server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
+  setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
 }
 
 function renderProfile(path = "/me"): void {

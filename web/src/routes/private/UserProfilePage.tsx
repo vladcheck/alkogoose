@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { getMe } from "../../api/endpoints";
@@ -132,7 +132,7 @@ export function UserProfilePage(): ReactNode {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  async function load(): Promise<void> {
+  const load = useCallback(async (): Promise<void> => {
     setLoading(true);
     setError(null);
     try {
@@ -142,12 +142,11 @@ export function UserProfilePage(): ReactNode {
     } finally {
       setLoading(false);
     }
-  }
+  }, [client]);
 
   useEffect(() => {
     void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [load]);
 
   if (loading) return <Skeleton data-testid="user-profile-loading" />;
   if (error || !data) {

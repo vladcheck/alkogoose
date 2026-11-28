@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 import { createClient } from "../../api/client";
 import { RequireAuth } from "../../auth/guards";
-import { __setClient, SessionProvider } from "../../auth/session";
+import { setTestClient, SessionProvider } from "../../auth/session";
 import { server } from "../../test/handlers";
 import { makeBuyer, makeMe, makeOrder, makeOrderWithPayment } from "../../test/factories";
 import { OrdersPage } from "./OrdersPage";
@@ -16,7 +16,7 @@ function setup(): void {
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
   server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
+  setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
   render(
     <MemoryRouter initialEntries={["/orders"]}>
       <SessionProvider>
@@ -50,7 +50,7 @@ describe("OrdersPage", () => {
       JSON.stringify({ access_token: "a", refresh_token: "r" }),
     );
     server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
     server.use(
       http.get("/v1/orders", () =>
         HttpResponse.json({ orders: [], page: { page: 1, page_size: 20, total: 0 } }),
@@ -82,7 +82,7 @@ describe("OrdersPage", () => {
       JSON.stringify({ access_token: "a", refresh_token: "r" }),
     );
     server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
     server.use(
       http.get("/v1/orders", () =>
         HttpResponse.json({ code: "internal", message: "сбой" }, { status: 500 }),
@@ -114,7 +114,7 @@ describe("OrdersPage", () => {
       JSON.stringify({ access_token: "a", refresh_token: "r" }),
     );
     server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
     server.use(
       http.get("/v1/orders", ({ request }) => {
         const url = new URL(request.url);

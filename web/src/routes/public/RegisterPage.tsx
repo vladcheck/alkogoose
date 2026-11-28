@@ -8,7 +8,10 @@ import { Banner, Button, TextInput } from "../../ui/components";
 export function isAdult(birthdate: string, today: Date = new Date()): boolean {
   const parts = birthdate.split("-").map(Number);
   if (parts.length !== 3 || parts.some((n) => !Number.isInteger(n))) return false;
-  const [y, m, d] = parts as [number, number, number];
+  const y = parts.at(0);
+  const m = parts.at(1);
+  const d = parts.at(2);
+  if (y === undefined || m === undefined || d === undefined) return false;
   const birth = new Date(y, m - 1, d);
   if (birth.getFullYear() !== y || birth.getMonth() !== m - 1 || birth.getDate() !== d) {
     return false;
@@ -49,7 +52,7 @@ export function RegisterPage(): ReactNode {
         full_name: name.trim(),
         birthdate,
       });
-      navigate("/", { replace: true });
+      await navigate("/", { replace: true });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Не удалось создать аккаунт");
     } finally {

@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "../../api/client";
-import { __setClient, SessionProvider } from "../../auth/session";
+import { setTestClient, SessionProvider } from "../../auth/session";
 import { server } from "../../test/handlers";
 import { VibePage } from "./VibePage";
 
@@ -22,7 +22,7 @@ function renderVibe(): void {
 
 describe("VibePage", () => {
   beforeEach(() => {
-    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "t", getRefresh: () => "r" }));
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "t", getRefresh: () => "r" }));
   });
 
   it("рекомендации с оценкой и поводом", async () => {
@@ -82,6 +82,6 @@ describe("VibePage", () => {
     await user.type(screen.getByTestId("vibe-followup"), "послаще");
     await user.click(screen.getByRole("button", { name: "Уточнить" }));
     await waitFor(() => expect(screen.getByTestId("vibe-results")).toBeInTheDocument());
-    expect((screen.getByTestId("vibe-text") as HTMLTextAreaElement).value).toContain("послаще");
+    expect(screen.getByTestId<HTMLTextAreaElement>("vibe-text").value).toContain("послаще");
   });
 });

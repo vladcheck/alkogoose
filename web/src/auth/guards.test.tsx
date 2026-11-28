@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { RequireAdmin, RequireAuth } from "./guards";
 import { SessionProvider } from "./session";
 import { createClient } from "../api/client";
-import { __setClient } from "./session";
+import { setTestClient } from "./session";
 import { http, HttpResponse } from "msw";
 import { server } from "../test/handlers";
 import { makeAdminUser, makeBuyer, makeMe } from "../test/factories";
@@ -19,7 +19,7 @@ function renderWithSession(status: "guest" | "user" | "admin", path = "/secret")
     );
     server.use(http.get("/v1/me", () => HttpResponse.json(me)));
   }
-  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
+  setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
   render(
     <MemoryRouter initialEntries={[path]}>
       <SessionProvider>

@@ -6,7 +6,7 @@ import { Modal } from "./Modal";
 describe("Modal", () => {
   it("Modal traps focus, closes on esc, returns focus", async () => {
     const user = userEvent.setup();
-    const onClose = vi.fn();
+    const onClose = vi.fn<() => void>();
     render(
       <>
         <button data-testid="outside">снаружи</button>

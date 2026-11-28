@@ -5,43 +5,55 @@ import { describe, expect, it } from "vitest";
 import { createClient } from "../api/client";
 import { server } from "../test/handlers";
 import { makeBuyer, makeMe } from "../test/factories";
-import { __setClient, SessionProvider, useSession } from "./session";
+import { setTestClient, SessionProvider, useSession } from "./session";
 
 import type { JSX } from "react";
 
+function StatusProbe(): JSX.Element {
+  const s = useSession();
+  return <span data-testid="status">{s.status}</span>;
+}
+
+function UserProbe(): JSX.Element {
+  const s = useSession();
+  return (
+    <div>
+      <span data-testid="status">{s.status}</span>
+      <span data-testid="email">{s.user?.email}</span>
+    </div>
+  );
+}
+
+function LoginProbe(): JSX.Element {
+  const s = useSession();
+  return (
+    <div>
+      <span data-testid="status">{s.status}</span>
+      <span data-testid="email">{s.user?.email ?? "none"}</span>
+      <button data-testid="login" onClick={() => s.login("buyer@example.com", "password123")}>
+        login
+      </button>
+      <button data-testid="logout" onClick={() => s.logout()}>
+        logout
+      </button>
+    </div>
+  );
+}
+
 function probe(): void {
-  function Probe(): JSX.Element {
-    const s = useSession();
-    return (
-      <div>
-        <span data-testid="status">{s.status}</span>
-        <span data-testid="email">{s.user?.email ?? "none"}</span>
-        <button data-testid="login" onClick={() => s.login("buyer@example.com", "password123")}>
-          login
-        </button>
-        <button data-testid="logout" onClick={() => s.logout()}>
-          logout
-        </button>
-      </div>
-    );
-  }
-  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "t", getRefresh: () => "r" }));
+  setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "t", getRefresh: () => "r" }));
   render(
     <SessionProvider>
-      <Probe />
+      <LoginProbe />
     </SessionProvider>,
   );
 }
 
 describe("session", () => {
   it("boots to guest without tokens", async () => {
-    function Probe(): React.JSX.Element {
-      const s = useSession();
-      return <span data-testid="status">{s.status}</span>;
-    }
     render(
       <SessionProvider>
-        <Probe />
+        <StatusProbe />
       </SessionProvider>,
     );
     await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("guest"));
@@ -53,19 +65,10 @@ describe("session", () => {
       JSON.stringify({ access_token: "a", refresh_token: "r" }),
     );
     server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
-    function Probe(): React.JSX.Element {
-      const s = useSession();
-      return (
-        <div>
-          <span data-testid="status">{s.status}</span>
-          <span data-testid="email">{s.user?.email}</span>
-        </div>
-      );
-    }
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
     render(
       <SessionProvider>
-        <Probe />
+        <UserProbe />
       </SessionProvider>,
     );
     await waitFor(() => expect(screen.getByTestId("status")).toHaveTextContent("user"));

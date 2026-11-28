@@ -1,13 +1,13 @@
 import { useMemo } from "react";
 import { createClient } from "../../api/client";
 import type { ApiClient } from "../../api/client";
-import { __getClient } from "../../auth/session";
+import { getTestClient } from "../../auth/session";
 import { loadTokens } from "../../auth/storage";
 
 /** Test seam first, production client fallback (mirrors SessionProvider). */
 export function usePrivateClient(): ApiClient {
   return useMemo<ApiClient>(() => {
-    const injected = __getClient();
+    const injected = getTestClient();
     if (injected) return injected;
     return createClient({
       baseUrl: import.meta.env["VITE_API_BASE"] ?? "/v1",

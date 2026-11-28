@@ -16,7 +16,6 @@ export function TextInput({
   const showError = touched && error ? error : undefined;
   const { ["data-testid"]: _tid, ...inputRest } = rest as InputHTMLAttributes<HTMLInputElement> &
     TestId & { "data-testid"?: string };
-  void _tid;
   return (
     <div>
       <label htmlFor={inputId}>{label}</label>

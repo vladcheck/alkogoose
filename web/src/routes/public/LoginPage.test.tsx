@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "../../api/client";
-import { __setClient, SessionProvider } from "../../auth/session";
+import { setTestClient, SessionProvider } from "../../auth/session";
 import { LoginPage } from "./LoginPage";
 
 function LocationProbe(): React.JSX.Element {
@@ -28,7 +28,7 @@ function renderLogin(route = "/login"): void {
 
 describe("LoginPage", () => {
   beforeEach(() => {
-    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "t", getRefresh: () => "r" }));
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "t", getRefresh: () => "r" }));
   });
 
   it("успешный вход ведёт на главную", async () => {

@@ -1,3 +1,5 @@
+import { isRecord } from "../api/guards";
+
 export interface StoredTokens {
   access_token: string;
   refresh_token: string;
@@ -9,11 +11,15 @@ export function loadTokens(): StoredTokens | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<StoredTokens>;
-    if (typeof parsed.access_token === "string" && typeof parsed.refresh_token === "string") {
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      isRecord(parsed) &&
+      typeof parsed["access_token"] === "string" &&
+      typeof parsed["refresh_token"] === "string"
+    ) {
       return {
-        access_token: parsed.access_token,
-        refresh_token: parsed.refresh_token,
+        access_token: parsed["access_token"],
+        refresh_token: parsed["refresh_token"],
       };
     }
     return null;

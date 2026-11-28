@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ChangeEvent, ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { listOrders } from "../../api/endpoints";
@@ -18,29 +18,31 @@ export function OrdersPage(): ReactNode {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  async function load(p: number): Promise<void> {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await listOrders(client, p);
-      setOrders(res.orders);
-      setPage(res.page.page);
-      setPageSize(res.page.page_size);
-      setTotal(res.page.total);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setLoading(false);
-    }
-  }
+  const load = useCallback(
+    async (p: number): Promise<void> => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await listOrders(client, p);
+        setOrders(res.orders);
+        setPage(res.page.page);
+        setPageSize(res.page.page_size);
+        setTotal(res.page.total);
+      } catch (e) {
+        setError(errorMessage(e));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [client],
+  );
   function changePage(p: number): void {
     void load(p);
   }
 
   useEffect(() => {
-    void changePage(1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    void load(1);
+  }, [load]);
 
   if (loading) return <Skeleton />;
   if (error) return <Banner tone="error" message={error} onRetry={() => void load(page)} />;

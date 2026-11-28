@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useDropzone } from "react-dropzone";
+import type { NavigateFunction } from "react-router";
 import type { FileRejection } from "react-dropzone";
 import {
   addAddress,
@@ -27,14 +28,28 @@ async function readFileBytes(file: File): Promise<ArrayBuffer> {
   if (typeof file.arrayBuffer === "function") return file.arrayBuffer();
   const { promise, resolve, reject } = Promise.withResolvers<ArrayBuffer>();
   const reader = new FileReader();
-  reader.onload = () => {
-    if (reader.result instanceof ArrayBuffer) resolve(reader.result);
-    else reject(new Error("Не удалось прочитать файл"));
-  };
-  reader.onerror = () => reject(reader.error ?? new Error("Не удалось прочитать файл"));
+  reader.addEventListener(
+    "load",
+    () => {
+      if (reader.result instanceof ArrayBuffer) resolve(reader.result);
+      else reject(new Error("Не удалось прочитать файл"));
+    },
+    { once: true },
+  );
+  reader.addEventListener(
+    "error",
+    () => reject(reader.error ?? new Error("Не удалось прочитать файл")),
+    { once: true },
+  );
   reader.readAsArrayBuffer(file);
   return promise;
 }
+/** After account deletion the guard may unmount this page first; land on `/` once logout resolves. */
+function navigateHomeOnce(startedAt: number, navigate: NavigateFunction): void {
+  if (Date.now() - startedAt > 2000) return;
+  void navigate("/", { replace: true });
+}
+
 /** Saved addresses come from `GET /v1/me` (`MeAggregate.addresses`). */
 export function ProfilePage(): ReactNode {
   const client = usePrivateClient();
@@ -57,7 +72,7 @@ export function ProfilePage(): ReactNode {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
-  async function load(): Promise<void> {
+  const load = useCallback(async (): Promise<void> => {
     try {
       const me = await getMe(client);
       setFullName(me.profile.full_name);
@@ -69,12 +84,11 @@ export function ProfilePage(): ReactNode {
     } finally {
       setLoading(false);
     }
-  }
+  }, [client]);
 
   useEffect(() => {
     void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [load]);
 
   async function saveProfile(e: React.FormEvent): Promise<void> {
     e.preventDefault();
@@ -192,7 +206,7 @@ export function ProfilePage(): ReactNode {
 
   async function logout(): Promise<void> {
     await session.logout();
-    navigate("/");
+    await navigate("/");
   }
 
   async function deleteAccount(): Promise<void> {
@@ -211,11 +225,8 @@ export function ProfilePage(): ReactNode {
         () => true,
       );
       void logoutDone.then(() => {
-        const tick = (): void => {
-          if (Date.now() - startedAt > 2000) return;
-          navigate("/", { replace: true });
-        };
-        setTimeout(tick, 50);
+        setTimeout(() => navigateHomeOnce(startedAt, navigate), 50);
+        return undefined;
       });
       await logoutDone;
     } catch (err) {

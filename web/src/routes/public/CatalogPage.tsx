@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import type { ReactNode } from "react";
+import type { ChangeEvent, ReactNode } from "react";
 import type { ApiClient } from "../../api/client";
 import { ApiError, createClient } from "../../api/client";
 import { getCart, listCatalog, putCart } from "../../api/endpoints";
 import type { ProductCard } from "../../api/types";
-import { __getClient, useSession } from "../../auth/session";
+import { getTestClient, useSession } from "../../auth/session";
 import { loadTokens } from "../../auth/storage";
 import { Banner, Pagination, Skeleton } from "../../ui/components";
 import type { CatalogFilterValues } from "../../ui/catalog";
@@ -18,7 +18,7 @@ export const CATALOG_POLL_MS = 20_000;
 function useApi(): ApiClient {
   return useMemo(
     () =>
-      __getClient() ??
+      getTestClient() ??
       createClient({
         baseUrl: "/v1",
         getAccess: () => loadTokens()?.access_token ?? null,
@@ -36,10 +36,8 @@ export function CatalogPage(): ReactNode {
   const [items, setItems] = useState<ProductCard[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [pendingIds, setPendingIds] = useState<Record<string, boolean>>({});
-  const queryKey = params.toString();
 
   const filters: CatalogFilterValues & { page: number } = useMemo(
     () => ({
@@ -57,10 +55,12 @@ export function CatalogPage(): ReactNode {
     [params],
   );
 
-  useEffect(() => {
-    let alive = true;
+  const fetchIdRef = useRef(0);
 
-    async function load(silent: boolean): Promise<void> {
+  const load = useCallback(
+    async (silent: boolean): Promise<void> => {
+      const fetchId = fetchIdRef.current + 1;
+      fetchIdRef.current = fetchId;
       if (!silent) {
         setItems(null);
         setError(null);
@@ -80,18 +80,21 @@ export function CatalogPage(): ReactNode {
       if (filters.q) query["q"] = filters.q;
       try {
         const res = await listCatalog(client, query);
-        if (!alive) return;
+        if (fetchIdRef.current !== fetchId) return;
         setItems(res.items);
         setTotal(res.page.total);
         setError(null);
       } catch (err: unknown) {
-        if (!alive) return;
+        if (fetchIdRef.current !== fetchId) return;
         // Background refetches must not wipe good data with an error banner.
         if (silent) return;
         setError(err instanceof ApiError ? err.message : "Не удалось загрузить каталог");
       }
-    }
+    },
+    [client, filters],
+  );
 
+  useEffect(() => {
     void load(false);
     const timer = setInterval(() => {
       if (document.hidden) return;
@@ -104,26 +107,27 @@ export function CatalogPage(): ReactNode {
     document.addEventListener("visibilitychange", refetchWhenVisible);
     window.addEventListener("focus", refetchWhenVisible);
     return () => {
-      alive = false;
+      fetchIdRef.current += 1;
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refetchWhenVisible);
       window.removeEventListener("focus", refetchWhenVisible);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, queryKey, attempt]);
+  }, [load]);
   useEffect(() => {
-    if (status !== "user" && status !== "admin") return;
+    if (status !== "user" && status !== "admin") return undefined;
     let alive = true;
-    getCart(client)
-      .then((cart) => {
+    async function loadQuantities(): Promise<void> {
+      try {
+        const cart = await getCart(client);
         if (!alive) return;
         const next: Record<string, number> = {};
         for (const item of cart.items) next[item.product_id] = item.qty;
         setQuantities(next);
-      })
-      .catch(() => {
+      } catch {
         // quantities stay at last known values
-      });
+      }
+    }
+    void loadQuantities();
     return () => {
       alive = false;
     };
@@ -131,7 +135,7 @@ export function CatalogPage(): ReactNode {
 
   async function addOne(productId: string): Promise<void> {
     if (status === "guest" || status === "loading") {
-      navigate("/login?next=/");
+      await navigate("/login?next=/");
       return;
     }
     setPendingIds((prev) => ({ ...prev, [productId]: true }));
@@ -177,7 +181,7 @@ export function CatalogPage(): ReactNode {
         <CatalogFilters values={filters} onChange={setFilter} onReset={resetFilters} />
         <section style={{ flex: "1 1 0", minWidth: 0 }}>
           {error ? (
-            <Banner tone="error" message={error} onRetry={() => setAttempt((n) => n + 1)} />
+            <Banner tone="error" message={error} onRetry={() => void load(false)} />
           ) : items === null ? (
             <div>
               {Array.from({ length: 6 }).map((_, i) => (
@@ -203,7 +207,8 @@ export function CatalogPage(): ReactNode {
                 page={filters.page}
                 pageSize={PAGE_SIZE}
                 total={total}
-                onChange={(page) => {
+                onChange={(page: number | ChangeEvent<HTMLDivElement>) => {
+                  if (typeof page !== "number") return;
                   const next = new URLSearchParams(params);
                   next.set("page", String(page));
                   setParams(next);

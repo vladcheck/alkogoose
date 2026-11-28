@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 import { createClient } from "../../api/client";
-import { __setClient, SessionProvider } from "../../auth/session";
+import { setTestClient, SessionProvider } from "../../auth/session";
 import { RequireAuth } from "../../auth/guards";
 import { server } from "../../test/handlers";
 import { makeBuyer, makeCart, makeCartItem, makeMe, makeProductCard } from "../../test/factories";
@@ -16,7 +16,7 @@ function setup(cart = makeCart([makeCartItem("p-1", 2)])): void {
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
   server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
+  setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
   server.use(http.get("/v1/cart", () => HttpResponse.json(cart)));
   render(
     <MemoryRouter initialEntries={["/cart"]}>
@@ -66,7 +66,7 @@ describe("CartPage", () => {
       JSON.stringify({ access_token: "a", refresh_token: "r" }),
     );
     server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
-    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
     render(
       <MemoryRouter initialEntries={["/cart"]}>
         <SessionProvider>

@@ -3,7 +3,9 @@ import { MemoryRouter } from "react-router";
 import { mswLoader } from "msw-storybook-addon/csf3";
 import { SessionProvider } from "../src/auth/session";
 import { mswHandlers } from "./msw-handlers";
+// oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies global tokens in Storybook
 import "../src/ui/tokens.css";
+// oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies global component styles in Storybook
 import "../src/ui/components.css";
 
 const preview: Preview = {

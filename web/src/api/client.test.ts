@@ -36,10 +36,10 @@ describe("api client", () => {
     const client = authed();
     const err = await client.request("GET", "/missing").catch((e) => e);
     expect(err).toBeInstanceOf(ApiError);
-    expect((err as ApiError).code).toBe("not_found");
-    expect((err as ApiError).message).toBe("нет такого");
+    expect(err).toMatchObject({ code: "not_found", message: "нет такого" });
     const plain = await client.request("GET", "/plain").catch((e) => e);
-    expect((plain as ApiError).message).toBe("HTTP 500");
+    expect(plain).toBeInstanceOf(ApiError);
+    expect(plain).toMatchObject({ message: "HTTP 500" });
   });
 
   it("returns undefined on 204", async () => {
@@ -80,7 +80,7 @@ describe("api client", () => {
   });
 
   it("calls onUnauthorized when refresh fails, does not retry auth paths", async () => {
-    const onUnauthorized = vi.fn();
+    const onUnauthorized = vi.fn<() => void>();
     server.use(
       http.post("/v1/auth/login", () =>
         HttpResponse.json({ code: "unauthorized", message: "expired" }, { status: 401 }),
@@ -118,7 +118,7 @@ describe("api client", () => {
     );
     const c = new AbortController();
     const p = authed().request("GET", "/slow", { signal: c.signal });
-    c.abort();
-    await expect(p).rejects.toThrow();
+    c.abort(new Error("torn down"));
+    await expect(p).rejects.toThrow("torn down");
   });
 });

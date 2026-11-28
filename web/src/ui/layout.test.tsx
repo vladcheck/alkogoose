@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { http, HttpResponse } from "msw";
 import { createClient } from "../api/client";
 import type { MeAggregate } from "../api/types";
-import { __setClient, SessionProvider } from "../auth/session";
+import { setTestClient, SessionProvider } from "../auth/session";
 import { server } from "../test/handlers";
 import { makeBuyer, makeCart, makeCartItem, makeMe } from "../test/factories";
 import { render, screen, within } from "@testing-library/react";
@@ -30,11 +30,11 @@ function mockMe(me: MeAggregate): void {
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
   server.use(http.get("/v1/me", () => HttpResponse.json(me)));
-  __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
+  setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
 }
 
 function renderGuestSite() {
-  __setClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
+  setTestClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
   renderSite();
 }
 

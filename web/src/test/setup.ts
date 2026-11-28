@@ -1,3 +1,4 @@
+// oxlint-disable-next-line import/no-unassigned-import -- side-effect import registers jest-dom matchers
 import "@testing-library/jest-dom/vitest";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { cleanup } from "@testing-library/react";
@@ -10,7 +11,7 @@ function ensureLocalStorage(): void {
     value: {
       getItem: (k: string): string | null => store.get(k) ?? null,
       setItem: (k: string, v: string): void => {
-        store.set(k, String(v));
+        store.set(k, v);
       },
       removeItem: (k: string): void => {
         store.delete(k);

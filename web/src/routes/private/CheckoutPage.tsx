@@ -15,6 +15,18 @@ function sleep(ms: number): Promise<unknown> {
   return promise;
 }
 
+/**
+ * Slot hint from a 409 `slot_busy` response (`detail.suggested_slot`).
+ * Reads one documented field through a type guard instead of asserting.
+ */
+function extractSuggestedSlot(e: ApiError): string | undefined {
+  const detail: unknown = e.detail;
+  if (typeof detail !== "object" || detail === null) return undefined;
+  if (!("suggested_slot" in detail)) return undefined;
+  const slot: unknown = detail.suggested_slot;
+  return typeof slot === "string" ? slot : undefined;
+}
+
 /** Saved addresses come from `GET /v1/me` (`MeAggregate.addresses`). */
 export function CheckoutPage(): ReactNode {
   const client = usePrivateClient();
@@ -37,19 +49,36 @@ export function CheckoutPage(): ReactNode {
   const [suggestedSlot, setSuggestedSlot] = useState<string | null>(null);
 
   useEffect(() => {
-    getCart(client)
-      .then(setCart)
-      .catch((e: unknown) => setError(errorMessage(e)))
-      .finally(() => setLoading(false));
-    getMe(client)
-      .then((me) => {
+    let alive = true;
+    async function loadCart(): Promise<void> {
+      try {
+        const fresh = await getCart(client);
+        if (!alive) return;
+        setCart(fresh);
+      } catch (e: unknown) {
+        if (!alive) return;
+        setError(errorMessage(e));
+      } finally {
+        if (alive) setLoading(false);
+      }
+    }
+    async function loadAddresses(): Promise<void> {
+      try {
+        const me = await getMe(client);
+        if (!alive) return;
         const saved = me.addresses ?? [];
         setAddresses(saved);
         setAddressId((prev) => prev || saved.find((a) => a.is_default)?.id || saved[0]?.id || "");
-      })
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+      } catch {
+        // without saved addresses the user enters one manually
+      }
+    }
+    void loadCart();
+    void loadAddresses();
+    return () => {
+      alive = false;
+    };
+  }, [client]);
 
   if (loading) return <Skeleton />;
   if (!cart) return <Banner tone="error" message={error ?? "Неизвестная ошибка"} />;
@@ -113,11 +142,6 @@ export function CheckoutPage(): ReactNode {
     }
   }
 
-  function extractSuggestedSlot(e: ApiError): string | undefined {
-    const detail = e.detail as { suggested_slot?: unknown } | undefined;
-    return typeof detail?.suggested_slot === "string" ? detail.suggested_slot : undefined;
-  }
-
   async function pay(): Promise<void> {
     if (!orderId) return;
     setPaying(true);
@@ -139,7 +163,7 @@ export function CheckoutPage(): ReactNode {
       for (let i = 0; i < 3; i++) {
         const o = await getOrder(client, orderId);
         if (o.status === "paid") {
-          navigate(`/orders/${orderId}`);
+          await navigate(`/orders/${orderId}`);
           return;
         }
         if (i < 2) await sleep(1000);

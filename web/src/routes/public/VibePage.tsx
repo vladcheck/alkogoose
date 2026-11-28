@@ -4,7 +4,7 @@ import type { ApiClient } from "../../api/client";
 import { ApiError, createClient } from "../../api/client";
 import { listOccasions, recommend, sendFeedback } from "../../api/endpoints";
 import type { Occasion, Recommendation } from "../../api/types";
-import { __getClient, useSession } from "../../auth/session";
+import { getTestClient, useSession } from "../../auth/session";
 import { loadTokens } from "../../auth/storage";
 import {
   Banner,
@@ -30,7 +30,7 @@ const BUDGET_VALUE: Record<string, number> = { low: 100000, mid: 500000, high: 1
 function useApi(): ApiClient {
   return useMemo(
     () =>
-      __getClient() ??
+      getTestClient() ??
       createClient({
         baseUrl: "/v1",
         getAccess: () => loadTokens()?.access_token ?? null,
@@ -92,6 +92,10 @@ function VibeCard({ rec }: { rec: Recommendation }): ReactNode {
   );
 }
 
+function toggle(list: string[], v: string, set: (l: string[]) => void): void {
+  set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+}
+
 export function VibePage(): ReactNode {
   const client = useApi();
   const [occasions, setOccasions] = useState<Occasion[]>([]);
@@ -110,7 +114,9 @@ export function VibePage(): ReactNode {
     let alive = true;
     listOccasions(client)
       .then((res) => {
-        if (alive) setOccasions(res.occasions);
+        if (!alive) return undefined;
+        setOccasions(res.occasions);
+        return undefined;
       })
       .catch(() => undefined);
     return () => {
@@ -168,10 +174,6 @@ export function VibePage(): ReactNode {
     } finally {
       setLoading(false);
     }
-  }
-
-  function toggle(list: string[], v: string, set: (l: string[]) => void): void {
-    set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   }
 
   return (

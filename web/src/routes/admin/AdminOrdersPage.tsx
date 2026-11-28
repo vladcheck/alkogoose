@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { ApiError, createClient } from "../../api/client";
 import { adminRefund, adminSetOrderStatus } from "../../api/endpoints";
 import type { Order, OrderStatus, Payment } from "../../api/types";
-import { __getClient } from "../../auth/session";
+import { getTestClient } from "../../auth/session";
 import { loadTokens } from "../../auth/storage";
 import { useToast } from "../../ui/components";
 import { Banner } from "../../ui/components";
@@ -14,7 +14,7 @@ import { TextInput } from "../../ui/components";
 
 function client() {
   return (
-    __getClient() ??
+    getTestClient() ??
     createClient({
       baseUrl: import.meta.env["VITE_API_BASE"] ?? "/v1",
       getAccess: () => loadTokens()?.access_token ?? null,
@@ -37,6 +37,10 @@ const STATUSES: OrderStatus[] = [
   "delivered",
   "cancelled",
 ];
+
+function isOrderStatus(value: string): value is OrderStatus {
+  return STATUSES.some((s) => s === value);
+}
 
 export function AdminOrdersPage(): ReactNode {
   const [orderId, setOrderId] = useState("");
@@ -102,7 +106,7 @@ export function AdminOrdersPage(): ReactNode {
         data-testid="order-id-input"
         value={orderId}
         onChange={(e) => {
-          setOrderId((e.target as HTMLInputElement).value);
+          setOrderId(e.target.value);
           setRefundAmount("");
         }}
       />
@@ -110,7 +114,10 @@ export function AdminOrdersPage(): ReactNode {
         label="Статус"
         data-testid="status-select"
         value={status}
-        onChange={(e) => setStatus((e.target as HTMLSelectElement).value as OrderStatus)}
+        onChange={(e) => {
+          const next = e.target.value;
+          if (isOrderStatus(next)) setStatus(next);
+        }}
         options={STATUSES.map((s) => ({ value: s, label: s }))}
       />
       <Button data-testid="status-submit" loading={statusBusy} onClick={() => void submitStatus()}>
@@ -122,7 +129,7 @@ export function AdminOrdersPage(): ReactNode {
           data-testid="refund-amount"
           value={refundAmount}
           inputMode="numeric"
-          onChange={(e) => setRefundAmount((e.target as HTMLInputElement).value)}
+          onChange={(e) => setRefundAmount(e.target.value)}
         />
         <Button variant="danger" data-testid="refund-submit" onClick={() => setRefundConfirm(true)}>
           Вернуть деньги

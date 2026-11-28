@@ -6,7 +6,7 @@ import { Pagination } from "./Pagination";
 describe("Pagination", () => {
   it("Pagination disables edges and calls onChange", async () => {
     const user = userEvent.setup();
-    const onChange = vi.fn();
+    const onChange = vi.fn<() => {}>();
     render(<Pagination page={1} pageSize={20} total={60} onChange={onChange} />);
     expect(screen.getByTestId("pagination-prev")).toBeDisabled();
     await user.click(screen.getByTestId("pagination-next"));

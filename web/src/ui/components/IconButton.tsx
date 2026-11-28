@@ -26,7 +26,6 @@ export function IconButton({
   ...rest
 }: IconButtonProps & TestId): ReactNode {
   const { ["data-testid"]: testId, ["aria-label"]: _ignoredLabel, ...buttonRest } = rest;
-  void _ignoredLabel;
   return (
     <button
       type="button"

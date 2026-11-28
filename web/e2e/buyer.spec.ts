@@ -12,6 +12,17 @@ interface OrderCreated {
   id: string;
 }
 
+interface SlotBusyBody {
+  code: string;
+  suggested_slot: string;
+}
+
+function isSlotBusyBody(value: unknown): value is SlotBusyBody {
+  if (typeof value !== "object" || value === null) return false;
+  if (!("code" in value) || !("suggested_slot" in value)) return false;
+  return typeof value.code === "string" && typeof value.suggested_slot === "string";
+}
+
 interface SessionTokens {
   access_token: string;
 }
@@ -117,9 +128,10 @@ test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel s
     data: { address_line: "ул. Тестовая, 1", slot: "14:00–16:00" },
   });
   expect(busyRes.status()).toBe(409);
-  const busyBody = (await busyRes.json()) as { code: string; suggested_slot: string };
-  expect(busyBody.code).toBe("slot_busy");
-  expect(busyBody.suggested_slot).toBeTruthy();
+  const busyJson: unknown = await busyRes.json();
+  if (!isSlotBusyBody(busyJson)) throw new Error("expected slot_busy error body");
+  expect(busyJson.code).toBe("slot_busy");
+  expect(busyJson.suggested_slot).toBeTruthy();
 
   // Vintage filter round-trips through the catalog API.
   const vintage = await request.get("/v1/catalog?min_vintage=2015&max_vintage=2015", {

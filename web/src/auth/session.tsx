@@ -36,11 +36,11 @@ const SessionContext = createContext<SessionValue | null>(null);
 let testClient: ApiClient | null = null;
 
 /** Test seam: zones/MSW tests inject a client pointed at the mock server. */
-export function __setClient(client: ApiClient | null): void {
+export function setTestClient(client: ApiClient | null): void {
   testClient = client;
 }
 
-export function __getClient(): ApiClient | null {
+export function getTestClient(): ApiClient | null {
   return testClient;
 }
 

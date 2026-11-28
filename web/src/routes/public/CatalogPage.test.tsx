@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "../../api/client";
 import { makeCart, makeProductCard } from "../../test/factories";
-import { __setClient, SessionProvider } from "../../auth/session";
+import { setTestClient, SessionProvider } from "../../auth/session";
 import { server } from "../../test/handlers";
 import { CATALOG_POLL_MS, CatalogPage } from "./CatalogPage";
 import { KIND_OPTIONS } from "../../ui/catalog";
@@ -26,7 +26,7 @@ function renderCatalog(route = "/"): RenderResult {
 
 describe("CatalogPage", () => {
   beforeEach(() => {
-    __setClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
   });
 
   it("показывает карточки товара", async () => {
@@ -66,7 +66,7 @@ describe("CatalogPage", () => {
       "alkogoose.session.v1",
       JSON.stringify({ access_token: "a", refresh_token: "r" }),
     );
-    __setClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
     server.use(http.get("/v1/cart", () => HttpResponse.json(makeCart([]))));
     const user = userEvent.setup();
     renderCatalog();
@@ -157,37 +157,39 @@ describe("CatalogPage", () => {
   });
 });
 
-describe("CatalogPage live refresh", () => {
-  const catalogBody = (): {
-    items: unknown[];
-    page: { page: number; page_size: number; total: number };
-  } => ({
+function catalogBody(): {
+  items: unknown[];
+  page: { page: number; page_size: number; total: number };
+} {
+  return {
     items: [],
     page: { page: 1, page_size: 20, total: 0 },
-  });
+  };
+}
 
+async function renderAndSettle(seen: string[]): Promise<RenderResult> {
+  server.use(
+    http.get("/v1/catalog", ({ request }) => {
+      seen.push(request.url);
+      return HttpResponse.json(catalogBody());
+    }),
+  );
+  const view = renderCatalog();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  return view;
+}
+
+describe("CatalogPage live refresh", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    __setClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
   });
 
   afterEach(() => {
     vi.useRealTimers();
   });
-
-  async function renderAndSettle(seen: string[]): Promise<RenderResult> {
-    server.use(
-      http.get("/v1/catalog", ({ request }) => {
-        seen.push(request.url);
-        return HttpResponse.json(catalogBody());
-      }),
-    );
-    const view = renderCatalog();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    return view;
-  }
 
   it("initial fetch happens on mount", async () => {
     const seen: string[] = [];
