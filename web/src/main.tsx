@@ -7,6 +7,8 @@ import { SessionProvider } from "@/auth/session";
 import "@/ui/tokens.css";
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies global component styles
 import "@/ui/components.css";
+// oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies the single phone breakpoint sheet
+import "@/ui/responsive.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root not found");

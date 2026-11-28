@@ -1,0 +1,274 @@
+/* Phone adaptation (200–500px viewports): the ONLY viewport rule in the app.
+   Everything below lives inside one `@media (max-width: 600px)` block, so the
+   default (desktop) values above stay pixel-identical — no desktop restyle.
+   Strategy: redefine existing spacing/type tokens for the narrow viewport, then
+   flip flex/grid direction and collapse multi-column layouts to one column.
+   Pre-existing viewport rules (catalog grid min-width steps, the ≤639px cart
+   and ≤768px product collapses) are left untouched: this block complements
+   them instead of duplicating their breakpoints. */
+@media (max-width: 600px) {
+  :root {
+    /* Type steps shrink one notch; body/small stay readable at 16/14px. */
+    --step-display: 34px;
+    --step-h1: 26px;
+    --step-h2: 22px;
+    --step-h3: 18px;
+    --step-product-title: 28px;
+    --step-product-price: 30px;
+    --step-profile-title: 20px;
+    /* Large airy gaps collapse; small gaps (tap-target padding) are kept. */
+    --sp-6: 16px;
+    --sp-8: 24px;
+    --sp-12: 24px;
+    --sp-16: 32px;
+  }
+
+  /* ---- Header / footer chrome: wrap instead of colliding at 360px ---- */
+  div[data-testid="site-layout"] > header {
+    flex-wrap: wrap;
+    row-gap: var(--sp-2);
+    column-gap: var(--sp-4);
+    padding: var(--sp-2) var(--sp-4);
+  }
+  div[data-testid="site-layout"] > header nav {
+    flex-wrap: wrap;
+    row-gap: var(--sp-1);
+    column-gap: var(--sp-3);
+  }
+  div[data-testid="site-layout"] > footer {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: var(--sp-6) var(--sp-4);
+  }
+
+  /* ---- Bare-root pages (login, register, orders list, admin tables):
+     main is full-bleed (padding 0) below 639px and these roots bring no
+     gutter of their own, so give them one. Hooked pages (catalog, cart,
+     product, vibe, profile, checkout, not-found) keep their own padding. */
+  div[data-testid="site-layout"] > main > div:not([data-testid]):not([class]) {
+    padding: var(--sp-4);
+  }
+  div[data-testid="site-layout"]
+    > main
+    > div:not([data-testid]):not([class])
+    form
+    button[type="submit"] {
+    width: 100%;
+  }
+  div[data-testid="admin-layout"] > div:not([data-testid]):not([class]) {
+    padding: var(--sp-4);
+  }
+
+  /* ---- Order detail + admin lookup: hooked roots with no own padding ---- */
+  div[data-testid="site-layout"] [data-testid="order-detail"],
+  div[data-testid="admin-layout"] [data-testid="admin-order-lookup"] {
+    padding: var(--sp-4);
+  }
+  div[data-testid="site-layout"] [data-testid="order-detail"] a {
+    overflow-wrap: anywhere;
+  }
+
+  /* ---- Tables (admin lists, order items): scroll sideways, never push
+     the page wider than the viewport ---- */
+  div[data-testid="site-layout"] table,
+  div[data-testid="admin-layout"] table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  /* ---- Pagination: wrap + 44px targets ---- */
+  div[data-testid="site-layout"] nav[data-testid="pagination"],
+  div[data-testid="site-layout"] nav[data-testid="pagination-top"] {
+    flex-wrap: wrap;
+    row-gap: var(--sp-2);
+  }
+  div[data-testid="site-layout"] nav[data-testid="pagination"] button,
+  div[data-testid="site-layout"] nav[data-testid="pagination-top"] button {
+    min-width: var(--hit-min);
+    min-height: var(--hit-min);
+  }
+
+  /* ---- Catalog: filters stack full-width above the single-column grid.
+     The aside carries inline width/position styles, so !important is the only
+     CSS-only way to reflow it (no component change, desktop untouched). ---- */
+  div[data-testid="site-layout"] [data-testid="catalog-page"] > div {
+    flex-direction: column;
+  }
+  div[data-testid="site-layout"] aside[data-testid="catalog-filters"] {
+    width: 100% !important;
+    max-width: 100%;
+    position: static !important;
+    top: auto !important;
+    align-self: stretch !important;
+  }
+  div[data-testid="site-layout"] [data-testid="catalog-filters"] input,
+  div[data-testid="site-layout"] [data-testid="catalog-filters"] select {
+    padding-top: var(--sp-3);
+    padding-bottom: var(--sp-3);
+  }
+  div[data-testid="site-layout"] [data-testid="catalog-filters"] .filter-actions {
+    flex-wrap: wrap;
+  }
+  div[data-testid="site-layout"] [data-testid="catalog-filters"] .filter-actions > button {
+    flex: 1 1 140px;
+  }
+  /* Card steppers ship at 2/3 hit size; restore full 44px targets on phones. */
+  div[data-testid="site-layout"] [data-testid^="cart-controls-"] > button[data-icon="true"] {
+    min-width: var(--hit-min);
+    min-height: var(--hit-min);
+  }
+
+  /* ---- Product: purchase row wraps, CTA goes full-width, meta wraps ---- */
+  div[data-testid="site-layout"] p[data-testid="product-meta"] {
+    flex-wrap: wrap;
+    row-gap: var(--sp-1);
+  }
+  div[data-testid="site-layout"] div[data-testid="product-price-block"] {
+    flex-wrap: wrap;
+  }
+  div[data-testid="site-layout"] div[data-testid="product-purchase"] {
+    flex-wrap: wrap;
+  }
+  div[data-testid="site-layout"]
+    div[data-testid="product-purchase"]
+    button[data-testid="add-to-cart"] {
+    flex: 1 1 200px;
+    max-width: none;
+    padding-left: var(--sp-6);
+    padding-right: var(--sp-6);
+  }
+  div[data-testid="site-layout"] div[data-testid="product-details"] {
+    grid-template-columns: 1fr;
+  }
+  div[data-testid="site-layout"] div[data-testid="product-layout"] h1 {
+    overflow-wrap: anywhere;
+  }
+
+  /* ---- Cart: 24px stepper buttons become 44px targets, summary stretches ---- */
+  div[data-testid="site-layout"] div[data-testid^="cart-stepper-"] > button {
+    min-width: var(--hit-min);
+    min-height: var(--hit-min);
+  }
+  div[data-testid="site-layout"] div[data-testid^="cart-line-"] > button[data-variant="ghost"] {
+    min-height: var(--hit-min);
+    padding-top: var(--sp-2);
+    padding-bottom: var(--sp-2);
+  }
+  div[data-testid="site-layout"] div[data-testid^="cart-line-"] > span[data-testid^="cart-name-"] {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  div[data-testid="site-layout"] div[data-testid="cart-summary"] {
+    align-items: stretch;
+    padding: var(--sp-4);
+  }
+  div[data-testid="site-layout"] div[data-testid="cart-actions"] {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  div[data-testid="site-layout"] a[data-testid="cart-checkout"] {
+    text-align: center;
+  }
+
+  /* ---- Checkout (800px container): address + pay rows stack ---- */
+  div[data-testid="site-layout"] div.checkout-page {
+    padding: var(--sp-6) var(--sp-4);
+  }
+  div[data-testid="site-layout"] div.checkout-page h1.checkout-title {
+    font-size: 26px;
+  }
+  div[data-testid="site-layout"] div.checkout-page .checkout-form,
+  div[data-testid="site-layout"] div.checkout-page .order-summary {
+    padding: var(--sp-4);
+  }
+  div[data-testid="site-layout"] div.checkout-page .checkout-address-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  div[data-testid="site-layout"] div.checkout-page .checkout-address-toggle {
+    width: 100%;
+  }
+  div[data-testid="site-layout"] div.checkout-page .checkout-line {
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+  div[data-testid="site-layout"] div.checkout-page .checkout-pay-row {
+    flex-direction: column;
+  }
+  div[data-testid="site-layout"] div.checkout-page .checkout-order-id {
+    overflow-wrap: anywhere;
+  }
+
+  /* ---- Vibe: card padding shrinks, kinds collapse to one column,
+     price field goes full-width, refine stacks ---- */
+  div[data-testid="site-layout"] div[data-testid="vibe-page"] {
+    padding: var(--sp-4);
+  }
+  div[data-testid="site-layout"] div[data-testid="vibe-page"] fieldset[data-testid="vibe-kinds"] {
+    grid-template-columns: 1fr;
+  }
+  div[data-testid="site-layout"] div[data-testid="vibe-page"] input[data-testid="vibe-max-price"] {
+    width: 100%;
+    max-width: none;
+  }
+  div[data-testid="site-layout"] div[data-testid="vibe-page"] label.vibe-check-row {
+    padding-top: var(--sp-3);
+    padding-bottom: var(--sp-3);
+  }
+  div[data-testid="site-layout"] div[data-testid="vibe-page"] button[data-testid="vibe-submit"] {
+    margin-top: var(--sp-6);
+  }
+  div[data-testid="site-layout"] div[data-testid="vibe-refine"] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+  }
+
+  /* ---- Profile: header wraps, label/value rows stack, literals shrink ---- */
+  div[data-testid="site-layout"] div[data-testid="user-profile-page"] {
+    padding: var(--sp-6) var(--sp-4);
+  }
+  div[data-testid="site-layout"] div[data-testid="user-profile-page"] > section {
+    margin-top: var(--sp-8);
+  }
+  div[data-testid="site-layout"] div[data-testid="user-profile-header"] {
+    flex-wrap: wrap;
+    gap: var(--sp-4);
+    margin-top: var(--sp-6);
+  }
+  div[data-testid="site-layout"] div[data-testid="user-profile-id"] {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  div[data-testid="site-layout"] div[data-testid="user-profile-row-fullname"],
+  div[data-testid="site-layout"] div[data-testid="user-profile-row-birthdate"],
+  div[data-testid="site-layout"] div[data-testid="user-profile-row-age"] {
+    grid-template-columns: 1fr;
+    gap: var(--sp-1);
+  }
+  div[data-testid="site-layout"] section[data-testid="user-profile-addresses"] li {
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+
+  /* ---- Empty states: keep the 44px target on small buttons ---- */
+  div[data-testid="site-layout"] div[data-testid="empty"] button,
+  div[data-testid="site-layout"] div[data-testid="catalog-empty"] button {
+    min-height: var(--hit-min);
+  }
+
+  /* ---- Modal / toast: fit 200px viewports ---- */
+  div[data-testid="modal-overlay"] > div[role="dialog"] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    padding: var(--sp-4);
+  }
+  div[data-testid="modal-overlay"] > div[role="dialog"] button {
+    width: 100%;
+  }
+  ul[data-testid="toast-list"] {
+    left: var(--sp-4);
+  }
+}
