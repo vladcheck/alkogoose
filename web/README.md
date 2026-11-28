@@ -12,6 +12,13 @@ pnpm run build    # прод-сборка в dist/
 (`:8080`, seed-данные), и dev-сервер одним процессом; `pnpm run dev`
 сам по себе требует запущенного gateway на `:8080`.
 
+Из Docker (корень репозитория): `docker compose --profile frontend up
+frontend storybook swagger` — vite dev-сервер (:5173, HMR, `/v1`
+проксируется на `http://gateway:8080` через `VITE_API_TARGET`), storybook
+(:6006), swagger-ui (:8081, читает `api/swagger.yaml` при каждой
+загрузке страницы). Исходники примонтированы (bind mounts), пересборка
+образов после правок не нужна.
+
 Env: `VITE_API_BASE` (default `/v1`).
 
 ## Проверки

@@ -15,6 +15,15 @@ make dev
 ```
 
 ```bash
+# docker dev flow (frontend profile): vite HMR :5173, storybook :6006,
+# swagger-ui :8081 (api/swagger.yaml), gateway api :8080.
+# sources are bind-mounted, so edits reflect without rebuilds.
+docker compose --profile frontend up frontend storybook swagger
+# vite proxies /v1 to http://gateway:8080 inside compose
+# (local `pnpm dev` still defaults to http://localhost:8080 via VITE_API_TARGET)
+```
+
+```bash
 # prod: embedweb build (Docker does this automatically)
 cd web && pnpm run build
 go build -tags embedweb ./...
