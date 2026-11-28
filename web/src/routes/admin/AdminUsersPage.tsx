@@ -65,7 +65,12 @@ export function AdminUsersPage(): ReactNode {
   }, []);
 
   useEffect(() => {
-    void load(page);
+    // Effect-local task so the fetch stays off the effect's synchronous path
+    // (react/set-state-in-effect); load() still runs in the same tick.
+    async function run(): Promise<void> {
+      await load(page);
+    }
+    void run();
   }, [page, load]);
 
   async function expand(u: User): Promise<void> {

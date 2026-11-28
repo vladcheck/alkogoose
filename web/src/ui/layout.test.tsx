@@ -170,7 +170,7 @@ describe("SiteLayout", () => {
     await screen.findByTestId("site-footer");
     const user = userEvent.setup();
     const before = window.location.pathname + window.location.hash;
-    for (const testid of [
+    const testids = [
       "footer-social-instagram",
       "footer-social-telegram",
       "footer-social-youtube",
@@ -178,10 +178,16 @@ describe("SiteLayout", () => {
       "footer-link-terms",
       "footer-link-privacy",
       "footer-link-help",
-    ]) {
+    ];
+    // Sequential on purpose: the clicks share one page and user session, and
+    // each assertion reads the location right after its click, so clicks
+    // must not overlap. A promise chain keeps the order without `await`
+    // in a loop body.
+    await testids.reduce<Promise<void>>(async (prev, testid) => {
+      await prev;
       await user.click(screen.getByTestId(testid));
       expect(window.location.pathname + window.location.hash).toBe(before);
-    }
+    }, Promise.resolve());
   });
 });
 

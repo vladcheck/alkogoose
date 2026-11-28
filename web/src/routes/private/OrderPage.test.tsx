@@ -97,6 +97,77 @@ describe("OrderPage", () => {
     expect(await screen.findByText("https://pay.example/p/pay-1")).toBeInTheDocument();
     await user.click(screen.getByText("Я оплатил"));
   });
+
+  it("stops polling once the order is paid", { timeout: 15000 }, async () => {
+    const user = userEvent.setup();
+    setup("o-1");
+    await screen.findByTestId("order-detail");
+    let polls = 0;
+    server.use(
+      http.post("/v1/orders/o-1/pay", () =>
+        HttpResponse.json({
+          payment: {
+            id: "pay-1",
+            order_id: "o-1",
+            provider: "stub",
+            status: "pending",
+            amount: { amount_minor: 299900, currency: "RUB" },
+            created_at: "2026-11-03T00:00:00Z",
+          },
+          payment_url: "https://pay.example/p/pay-1",
+        }),
+      ),
+      http.get("/v1/orders/o-1", () => {
+        polls += 1;
+        return HttpResponse.json(
+          polls < 2
+            ? makeOrderWithPayment("o-1")
+            : { ...makeOrderWithPayment("o-1"), status: "paid" },
+        );
+      }),
+    );
+    await user.click(screen.getByTestId("order-pay"));
+    expect(await screen.findByText("https://pay.example/p/pay-1")).toBeInTheDocument();
+    await user.click(screen.getByText("Я оплатил"));
+    expect(await screen.findByText("paid", undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(polls).toBe(2);
+  });
+
+  it("gives up after three unpaid polls", { timeout: 15000 }, async () => {
+    const user = userEvent.setup();
+    setup("o-1");
+    await screen.findByTestId("order-detail");
+    let polls = 0;
+    server.use(
+      http.post("/v1/orders/o-1/pay", () =>
+        HttpResponse.json({
+          payment: {
+            id: "pay-1",
+            order_id: "o-1",
+            provider: "stub",
+            status: "pending",
+            amount: { amount_minor: 299900, currency: "RUB" },
+            created_at: "2026-11-03T00:00:00Z",
+          },
+          payment_url: "https://pay.example/p/pay-1",
+        }),
+      ),
+      http.get("/v1/orders/o-1", () => {
+        polls += 1;
+        return HttpResponse.json(makeOrderWithPayment("o-1"));
+      }),
+    );
+    await user.click(screen.getByTestId("order-pay"));
+    expect(await screen.findByText("https://pay.example/p/pay-1")).toBeInTheDocument();
+    await user.click(screen.getByText("Я оплатил"));
+    expect(
+      await screen.findByText("Оплата пока не подтверждена, попробуйте позже", undefined, {
+        timeout: 5000,
+      }),
+    ).toBeInTheDocument();
+    expect(polls).toBe(3);
+  });
+
   it("cancels after confirm modal", async () => {
     const user = userEvent.setup();
     setup("o-1");

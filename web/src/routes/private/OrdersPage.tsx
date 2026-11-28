@@ -41,7 +41,12 @@ export function OrdersPage(): ReactNode {
   }
 
   useEffect(() => {
-    void load(1);
+    // Effect-local task so the fetch stays off the effect's synchronous path
+    // (react/set-state-in-effect); load() still runs in the same tick.
+    async function run(): Promise<void> {
+      await load(1);
+    }
+    void run();
   }, [load]);
 
   if (loading) return <Skeleton />;

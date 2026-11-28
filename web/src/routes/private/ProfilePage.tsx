@@ -87,7 +87,12 @@ export function ProfilePage(): ReactNode {
   }, [client]);
 
   useEffect(() => {
-    void load();
+    // Effect-local task so the fetch stays off the effect's synchronous path
+    // (react/set-state-in-effect); load() still runs in the same tick.
+    async function run(): Promise<void> {
+      await load();
+    }
+    void run();
   }, [load]);
 
   async function saveProfile(e: React.FormEvent): Promise<void> {

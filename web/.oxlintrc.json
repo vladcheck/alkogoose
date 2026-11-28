@@ -1,6 +1,16 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "react", "react-perf", "import", "vitest", "promise"],
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc",
+    "react",
+    "react-perf",
+    "import",
+    "vitest",
+    "promise",
+    "eslint"
+  ],
   "options": {
     "typeCheck": true,
     "typeAware": true
@@ -23,10 +33,12 @@
     "react/only-export-components": "off",
     "react/forbid-component-props": "off",
     "react/todo": "off",
+    "react/no-array-index-key": "error",
     "import/no-default-export": "off",
     "vitest/require-test-timeout": "off",
     "oxc/no-optional-chaining": "off",
     "oxc/no-rest-spread-properties": "off",
+    "eslint/no-await-in-loop": "error",
     "eslint/no-void": "off",
     "eslint/no-undefined": "off",
     "eslint/no-bitwise": "off",

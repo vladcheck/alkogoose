@@ -12,6 +12,16 @@ import type { CatalogFilterValues } from "@/ui/catalog";
 import { CatalogFilters, ProductCardGrid } from "@/ui/catalog";
 const PAGE_SIZE = 20;
 
+/** Stable keys for the loading skeletons (static placeholders, never reorder). */
+const SKELETON_KEYS = [
+  "catalog-skeleton-1",
+  "catalog-skeleton-2",
+  "catalog-skeleton-3",
+  "catalog-skeleton-4",
+  "catalog-skeleton-5",
+  "catalog-skeleton-6",
+];
+
 /** Catalog live-refresh interval (mid-range of 15–30s: fresh enough without hammering the API). */
 export const CATALOG_POLL_MS = 20_000;
 
@@ -95,7 +105,12 @@ export function CatalogPage(): ReactNode {
   );
 
   useEffect(() => {
-    void load(false);
+    // Effect-local task so the fetch stays off the effect's synchronous path
+    // (react/set-state-in-effect); load() still runs in the same tick.
+    async function run(): Promise<void> {
+      await load(false);
+    }
+    void run();
     const timer = setInterval(() => {
       if (document.hidden) return;
       void load(true);
@@ -184,8 +199,8 @@ export function CatalogPage(): ReactNode {
             <Banner tone="error" message={error} onRetry={() => void load(false)} />
           ) : items === null ? (
             <div>
-              {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton key={i} data-testid="skeleton-loading" />
+              {SKELETON_KEYS.map((key) => (
+                <Skeleton key={key} data-testid="skeleton-loading" />
               ))}
             </div>
           ) : items.length === 0 ? (

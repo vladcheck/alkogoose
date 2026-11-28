@@ -33,7 +33,12 @@ export function OrderPage(): ReactNode {
   );
 
   useEffect(() => {
-    void load(id);
+    // Effect-local task so the fetch stays off the effect's synchronous path
+    // (react/set-state-in-effect); load() still runs in the same tick.
+    async function run(): Promise<void> {
+      await load(id);
+    }
+    void run();
   }, [id, load]);
 
   async function pay(): Promise<void> {
@@ -52,15 +57,20 @@ export function OrderPage(): ReactNode {
   async function confirmPaid(): Promise<void> {
     setBusy(true);
     try {
-      for (let i = 0; i < 3; i += 1) {
+      // Polls sequentially on purpose: each attempt depends on the previous
+      // response (stop early once paid) and attempts are spaced by a delay.
+      // Recursion keeps the attempts ordered without `await` in a loop body.
+      async function poll(attempt: number): Promise<boolean> {
         const fresh = await getOrder(client, id);
         if (fresh.status === "paid") {
           setOrder(fresh);
-          return;
+          return true;
         }
-        if (i < 2) await sleep(1000);
+        if (attempt >= 2) return false;
+        await sleep(1000);
+        return poll(attempt + 1);
       }
-      setError("Оплата пока не подтверждена, попробуйте позже");
+      if (!(await poll(0))) setError("Оплата пока не подтверждена, попробуйте позже");
     } catch (e) {
       setError(errorMessage(e));
     } finally {

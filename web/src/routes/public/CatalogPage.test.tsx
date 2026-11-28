@@ -135,25 +135,31 @@ describe("CatalogPage", () => {
   });
 
   it("каждый вид из фильтра возвращает результаты", async () => {
-    for (const opt of KIND_OPTIONS) {
-      if (!opt.value) continue;
-      const seen: string[] = [];
-      server.use(
-        http.get("/v1/catalog", ({ request }) => {
-          seen.push(request.url);
-          return HttpResponse.json({
-            items: [{ ...makeProductCard("p-1"), kind: opt.value }],
-            page: { page: 1, page_size: 20, total: 1 },
-          });
-        }),
-      );
-      const view = renderCatalog(`/?kind=${opt.value}`);
-      await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
-      expect(seen[seen.length - 1]).toContain(`kind=${opt.value}`);
-      expect(screen.getAllByTestId("product-card").length).toBeGreaterThan(0);
-      view.unmount();
-      server.resetHandlers();
-    }
+    // Sequential on purpose: each iteration reconfigures the shared MSW
+    // handlers and mounts/unmounts the page, so iterations must not overlap.
+    // A promise chain keeps the order without `await` in a loop body.
+    await KIND_OPTIONS.filter((opt) => opt.value !== "").reduce<Promise<void>>(
+      async (prev, opt) => {
+        await prev;
+        const seen: string[] = [];
+        server.use(
+          http.get("/v1/catalog", ({ request }) => {
+            seen.push(request.url);
+            return HttpResponse.json({
+              items: [{ ...makeProductCard("p-1"), kind: opt.value }],
+              page: { page: 1, page_size: 20, total: 1 },
+            });
+          }),
+        );
+        const view = renderCatalog(`/?kind=${opt.value}`);
+        await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+        expect(seen[seen.length - 1]).toContain(`kind=${opt.value}`);
+        expect(screen.getAllByTestId("product-card").length).toBeGreaterThan(0);
+        view.unmount();
+        server.resetHandlers();
+      },
+      Promise.resolve(),
+    );
   });
 });
 

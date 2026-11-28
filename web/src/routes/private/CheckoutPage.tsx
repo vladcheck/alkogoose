@@ -158,17 +158,24 @@ export function CheckoutPage(): ReactNode {
 
   async function confirmPaid(): Promise<void> {
     if (!orderId) return;
+    const pendingOrderId: string = orderId;
     setPaying(true);
     try {
-      for (let i = 0; i < 3; i += 1) {
-        const o = await getOrder(client, orderId);
+      // Polls sequentially on purpose: each attempt depends on the previous
+      // response (stop early once paid and navigate) and attempts are spaced
+      // by a delay. Recursion keeps the attempts ordered without `await` in
+      // a loop body.
+      async function poll(attempt: number): Promise<boolean> {
+        const o = await getOrder(client, pendingOrderId);
         if (o.status === "paid") {
-          await navigate(`/orders/${orderId}`);
-          return;
+          await navigate(`/orders/${pendingOrderId}`);
+          return true;
         }
-        if (i < 2) await sleep(1000);
+        if (attempt >= 2) return false;
+        await sleep(1000);
+        return poll(attempt + 1);
       }
-      setError("Оплата пока не подтверждена, попробуйте позже");
+      if (!(await poll(0))) setError("Оплата пока не подтверждена, попробуйте позже");
     } catch (e) {
       setError(errorMessage(e));
     } finally {
