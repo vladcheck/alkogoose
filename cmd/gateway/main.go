@@ -62,11 +62,17 @@ func seedStore(st *store.Memory) {
 		PriceMinor: 349900, Currency: "RUB", InStock: true, Tags: []string{"oak", "aged", "gift"},
 		PhotoURLs: []string{"/img/whiskey.jpg"},
 	})
+	st.SeedCatalog()
 	if os.Getenv("SEED_ADMIN") != "0" {
 		hash, err := auth.HashPassword("admin123")
 		if err != nil {
 			return
 		}
 		st.SeedAdmin("admin@alkogoose.local", hash)
+		buyerHash, err := auth.HashPassword("buyer123")
+		if err != nil {
+			return
+		}
+		st.SeedUsers(hash, buyerHash)
 	}
 }
