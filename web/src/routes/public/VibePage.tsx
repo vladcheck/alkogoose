@@ -17,6 +17,26 @@ const BUDGET_OPTIONS = [
 
 const KIND_OPTIONS = ["wine", "beer", "spirits", "liqueur", "champagne", "cider"];
 
+// Display-only labels; values sent to the backend stay slugs.
+// Duplicated from ui/catalog.tsx KIND_OPTIONS (wording kept identical) instead of
+// importing it: the catalog shape is {value,label} for a select, while the vibe
+// page renders checkboxes and needs a plain slug→label lookup.
+const KIND_LABELS: Record<string, string> = {
+  wine: "Вино",
+  beer: "Пиво",
+  spirits: "Крепкий алкоголь",
+  liqueur: "Ликёр",
+  champagne: "Шампанское",
+  cider: "Сидр",
+};
+// Backend occasion titles may be English; label the slugs the API/fixtures know
+// (see makeOccasions) in Russian. Unknown slugs fall back to the raw slug so the
+// row is never blank.
+const OCCASION_LABELS: Record<string, string> = {
+  dinner: "Ужин",
+  party: "Вечеринка",
+};
+
 const BUDGET_VALUE: Record<string, number> = { low: 100000, mid: 500000, high: 1500000 };
 
 function useApi(): ApiClient {
@@ -207,7 +227,7 @@ export function VibePage(): ReactNode {
                 checked={occasionTags.includes(o.slug)}
                 onChange={() => toggle(occasionTags, o.slug, setOccasionTags)}
               />
-              <span>{o.title}</span>
+              <span>{OCCASION_LABELS[o.slug] ?? o.slug}</span>
             </label>
           ))}
         </fieldset>
@@ -236,7 +256,7 @@ export function VibePage(): ReactNode {
                 checked={kinds.includes(k)}
                 onChange={() => toggle(kinds, k, setKinds)}
               />
-              <span>{k}</span>
+              <span>{KIND_LABELS[k] ?? k}</span>
             </label>
           ))}
         </fieldset>

@@ -416,7 +416,7 @@ func TestVibeUploadsWebhook(t *testing.T) {
 		if len(out.Items) == 0 {
 			t.Fatal("expected matches")
 		}
-		rec2 := doReq(t, s, "POST", "/v1/vibe/recommendations", "", map[string]string{"vibe_text": "zzzzqqqqxxxx"})
+		rec2 := doReq(t, s, "POST", "/v1/vibe/recommendations", "", map[string]any{"vibe_text": "zzzzqqqqxxxx", "preferred_kinds": []string{"no-such-kind"}})
 		var out2 struct {
 			Items []any  `json:"items"`
 			Hint  string `json:"hint"`

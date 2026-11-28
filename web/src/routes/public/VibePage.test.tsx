@@ -1,9 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "@/api/client";
+import { isRecord } from "@/api/guards";
 import { setTestClient, SessionProvider } from "@/auth/session";
 import { server } from "@/test/handlers";
 import { VibePage } from "@/routes/public/VibePage";
@@ -89,6 +90,48 @@ describe("VibePage", () => {
     expect(await screen.findByTestId("vibe-page")).toBeInTheDocument();
     expect(await screen.findByTestId("vibe-kind-row-wine")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("vibe-occasion-row-dinner")).toBeInTheDocument());
+  });
+
+  it("виды напитков подписаны по-русски", async () => {
+    renderVibe();
+    const kinds = await screen.findByTestId("vibe-kinds");
+    for (const label of ["Вино", "Пиво", "Крепкий алкоголь", "Ликёр", "Шампанское", "Сидр"]) {
+      expect(within(kinds).getByText(label)).toBeInTheDocument();
+    }
+  });
+
+  it("поводы подписаны по-русски, в запросе уходят слаги", async () => {
+    let body: unknown;
+    server.use(
+      http.post("/v1/vibe/recommendations", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ items: [], request_id: "req-1" });
+      }),
+    );
+    const user = userEvent.setup();
+    renderVibe();
+    const occasion = await screen.findByTestId("vibe-occasion");
+    expect(within(occasion).getByText("Ужин")).toBeInTheDocument();
+    expect(within(occasion).getByText("Вечеринка")).toBeInTheDocument();
+    await user.type(screen.getByTestId("vibe-text"), "вечер");
+    await user.click(screen.getByTestId("vibe-occasion-dinner"));
+    await user.click(screen.getByTestId("vibe-kind-spirits"));
+    await user.click(screen.getByRole("button", { name: "Подобрать" }));
+    await waitFor(() => expect(screen.getByTestId("vibe-empty-hint")).toBeInTheDocument());
+    if (!isRecord(body)) throw new Error("expected recommend request body");
+    expect(body["occasion_tags"]).toEqual(["dinner"]);
+    expect(body["preferred_kinds"]).toEqual(["spirits"]);
+  });
+
+  it("неизвестный повод показывает слаг, а не пустоту", async () => {
+    server.use(
+      http.get("/v1/vibe/occasions", () =>
+        HttpResponse.json({ occasions: [{ slug: "afterparty", title: "Afterparty" }] }),
+      ),
+    );
+    renderVibe();
+    const row = await screen.findByTestId("vibe-occasion-row-afterparty");
+    expect(row).toHaveTextContent("afterparty");
   });
 
   it("price label и placeholder по спеке", async () => {

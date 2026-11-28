@@ -58,10 +58,28 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 				hits = append(hits, wd)
 			}
 		}
-		if len(hits) == 0 {
-			continue
+		score := 0.1
+		loweredTags := make([]string, len(p.Tags))
+		for i, tg := range p.Tags {
+			loweredTags[i] = strings.ToLower(tg)
 		}
-		ranked = append(ranked, scored{p: p, score: float64(len(hits)) / float64(max(len(words), 1)), hits: hits})
+		loweredDesc := strings.ToLower(p.Description)
+		for _, ot := range body.OccasionTags {
+			lot := strings.ToLower(strings.TrimSpace(ot))
+			if lot == "" {
+				continue
+			}
+			if slices.Contains(loweredTags, lot) || strings.Contains(loweredDesc, lot) {
+				score += 0.3
+				break
+			}
+		}
+		textBonus := 0.1 * float64(len(hits))
+		if textBonus > 0.5 {
+			textBonus = 0.5
+		}
+		score += textBonus
+		ranked = append(ranked, scored{p: p, score: score, hits: hits})
 	}
 	slices.SortFunc(ranked, func(a, b scored) int {
 		if a.score != b.score {
@@ -77,9 +95,24 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]any, 0, len(ranked))
 	for _, sc := range ranked {
-		reason := "matches " + strings.Join(sc.hits, ", ")
+		reason := ""
+		if len(sc.hits) > 0 {
+			reason = "matches " + strings.Join(sc.hits, ", ")
+		}
 		if len(body.OccasionTags) > 0 {
-			reason += " for " + strings.Join(body.OccasionTags, ", ")
+			if reason != "" {
+				reason += " "
+			}
+			reason += "for " + strings.Join(body.OccasionTags, ", ")
+		}
+		if len(body.PreferredKind) > 0 {
+			if reason != "" {
+				reason += " "
+			}
+			reason += "kind " + sc.p.Kind
+		}
+		if reason == "" {
+			reason = "popular pick"
 		}
 		items = append(items, map[string]any{
 			"card": toCard(sc.p), "score": sc.score, "reason": reason,
