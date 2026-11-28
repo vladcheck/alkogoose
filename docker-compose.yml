@@ -29,21 +29,6 @@ services:
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       PORT: "8080"
 
-  frontend:
-    profiles: ["frontend"]
-    image: node:26-alpine
-    working_dir: /web
-    volumes:
-      - ./web:/web
-      - web-node-modules:/web/node_modules
-    environment:
-      VITE_API_TARGET: http://gateway:8080
-    command: sh -c "npm install -g pnpm@12.23.0 && pnpm install --frozen-lockfile && pnpm run dev -- --host 0.0.0.0 --port 5173"
-    ports:
-      - "5173:5173"
-    depends_on:
-      - gateway
-
   storybook:
     profiles: ["frontend"]
     image: node:26-alpine
@@ -67,5 +52,4 @@ services:
 
 volumes:
   pgdata:
-  web-node-modules:
   storybook-node-modules:
