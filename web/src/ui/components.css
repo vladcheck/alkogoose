@@ -507,6 +507,37 @@ div[data-testid="site-layout"] > main {
 div[data-testid="site-layout"] > footer {
   max-width: 100%;
   min-width: 0;
+  border-top: var(--bw-line) solid var(--border);
+  padding: var(--sp-6);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4) var(--sp-6);
+}
+div[data-testid="site-footer"] > span[data-testid="footer-brand"] {
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  letter-spacing: var(--tracking-tight);
+}
+div[data-testid="site-footer"] > nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+div[data-testid="site-footer"] > nav button {
+  background: transparent;
+  border: none;
+  padding: 0 var(--sp-2);
+  min-height: var(--hit-min);
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+div[data-testid="site-footer"] > nav button:hover {
+  color: var(--fg);
 }
 
 /* ---- Links ---- */

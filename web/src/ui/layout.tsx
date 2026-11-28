@@ -1,6 +1,20 @@
 import { Link, Outlet } from "react-router";
 import type { ReactNode } from "react";
+import { AtSign, Clapperboard, Globe, Send } from "lucide-react";
 import { useSession } from "../auth/session";
+
+const FOOTER_SOCIALS = [
+  { name: "instagram", label: "Мы в Instagram (скоро)", Icon: AtSign },
+  { name: "telegram", label: "Мы в Telegram (скоро)", Icon: Send },
+  { name: "youtube", label: "Мы в YouTube (скоро)", Icon: Clapperboard },
+  { name: "vk", label: "Мы во VK (скоро)", Icon: Globe },
+] as const;
+
+const FOOTER_LINKS = [
+  { testid: "footer-link-terms", label: "Условия использования" },
+  { testid: "footer-link-privacy", label: "Условия обработки персональных данных" },
+  { testid: "footer-link-help", label: "Помощь" },
+] as const;
 
 export function SiteLayout(): ReactNode {
   const { cart, status } = useSession();
@@ -43,8 +57,30 @@ export function SiteLayout(): ReactNode {
       <main>
         <Outlet />
       </main>
-      <footer>
-        <small>Алкогусь · 18+</small>
+      <footer data-testid="site-footer">
+        <span data-testid="footer-brand">Алкогусь</span>
+        <span data-tone="warning" data-testid="footer-age-badge">
+          18+
+        </span>
+        <nav aria-label="Мы в соцсетях">
+          {FOOTER_SOCIALS.map(({ name, label, Icon }) => (
+            <button
+              key={name}
+              type="button"
+              data-testid={`footer-social-${name}`}
+              aria-label={label}
+            >
+              <Icon size={18} aria-hidden="true" />
+            </button>
+          ))}
+        </nav>
+        <nav aria-label="Дополнительно">
+          {FOOTER_LINKS.map(({ testid, label }) => (
+            <button key={testid} type="button" data-testid={testid}>
+              {label}
+            </button>
+          ))}
+        </nav>
       </footer>
     </div>
   );

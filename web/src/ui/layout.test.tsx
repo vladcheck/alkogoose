@@ -1,4 +1,3 @@
-import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 import { http, HttpResponse } from "msw";
@@ -7,6 +6,8 @@ import type { MeAggregate } from "../api/types";
 import { __setClient, SessionProvider } from "../auth/session";
 import { server } from "../test/handlers";
 import { makeBuyer, makeCart, makeCartItem, makeMe } from "../test/factories";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { AdminLayout, SiteLayout } from "./layout";
 
 function renderSite(path = "/") {
@@ -46,7 +47,7 @@ describe("SiteLayout", () => {
     expect(screen.getByTestId("nav-catalog")).toHaveTextContent("Каталог");
     expect(screen.getByTestId("nav-vibe")).toHaveTextContent("Вайб");
     expect(screen.getByTestId("nav-cart")).toBeInTheDocument();
-    expect(screen.getByText("Алкогусь · 18+")).toBeInTheDocument();
+    expect(screen.getByTestId("site-footer")).toBeInTheDocument();
     expect(await screen.findByTestId("page")).toBeInTheDocument();
   });
 
@@ -82,6 +83,58 @@ describe("SiteLayout", () => {
     renderSite();
     expect(await screen.findByTestId("nav-cart")).toHaveTextContent("Корзина");
     expect(screen.getByTestId("nav-cart")).not.toHaveTextContent("(");
+  });
+
+  it("footer keeps brand and 18+ age mark", async () => {
+    renderGuestSite();
+    const footer = await screen.findByTestId("site-footer");
+    expect(within(footer).getByTestId("footer-brand")).toHaveTextContent("Алкогусь");
+    expect(within(footer).getByTestId("footer-age-badge")).toHaveTextContent("18+");
+  });
+
+  it("footer renders social stubs with labels", async () => {
+    renderGuestSite();
+    const footer = await screen.findByTestId("site-footer");
+    for (const name of ["instagram", "telegram", "youtube", "vk"]) {
+      const stub = within(footer).getByTestId(`footer-social-${name}`);
+      expect(stub).toBeInTheDocument();
+      expect(stub).toHaveAttribute("aria-label", expect.stringContaining("(скоро)"));
+    }
+    expect(within(footer).getByLabelText("Мы в Instagram (скоро)")).toBeInTheDocument();
+    expect(within(footer).getByLabelText("Мы в Telegram (скоро)")).toBeInTheDocument();
+    expect(within(footer).getByLabelText("Мы в YouTube (скоро)")).toBeInTheDocument();
+    expect(within(footer).getByLabelText("Мы во VK (скоро)")).toBeInTheDocument();
+  });
+
+  it("footer renders three stub links", async () => {
+    renderGuestSite();
+    const footer = await screen.findByTestId("site-footer");
+    expect(within(footer).getByTestId("footer-link-terms")).toHaveTextContent(
+      "Условия использования",
+    );
+    expect(within(footer).getByTestId("footer-link-privacy")).toHaveTextContent(
+      "Условия обработки персональных данных",
+    );
+    expect(within(footer).getByTestId("footer-link-help")).toHaveTextContent("Помощь");
+  });
+
+  it("footer stubs do not navigate on click", async () => {
+    renderGuestSite();
+    await screen.findByTestId("site-footer");
+    const user = userEvent.setup();
+    const before = window.location.pathname + window.location.hash;
+    for (const testid of [
+      "footer-social-instagram",
+      "footer-social-telegram",
+      "footer-social-youtube",
+      "footer-social-vk",
+      "footer-link-terms",
+      "footer-link-privacy",
+      "footer-link-help",
+    ]) {
+      await user.click(screen.getByTestId(testid));
+      expect(window.location.pathname + window.location.hash).toBe(before);
+    }
   });
 });
 
