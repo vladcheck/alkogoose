@@ -4,7 +4,7 @@
 #   PORT            listen port (default 8080)
 #   JWT_SECRET      HS256 signing secret (required; ALLOW_INSECURE_DEV=1 permits dev default)
 #   WEBHOOK_SECRET  HMAC secret for POST /v1/webhooks/payment
-#   DATABASE_URL    reserved for future Postgres wiring (MVP uses in-memory store)
+#   DATABASE_URL    empty = in-memory store; set = durable Postgres store (run `make migrate-up` first)
 #   SEED_ADMIN      1 seeds admin@alkogoose.local / admin123 (default 1)
 
 FROM node:26-alpine AS webbuild

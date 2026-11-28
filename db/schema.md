@@ -49,4 +49,10 @@ Enums are stored as `TEXT` with `CHECK` constraints (no native PG enums, to keep
 - `PaymentStatus` → `payments.status`: `pending`, `succeeded`, `failed`, `refunded`, `partially_refunded`
 - `media.status` (no proto enum yet): `pending`, `confirmed`
 
-Money: `BIGINT` minor units + `CHAR(3)` currency (`RUB` default). PKs: `UUID DEFAULT gen_random_uuid()` (`pgcrypto`).
+## 0002 delta (db/migrations/0002_uploads_blob)
+- `media.bytes BYTEA NULL` — upload blobs (NULL = no bytes yet).
+- `profiles.age_verified BOOLEAN`, `profiles.avatar_url TEXT` — profile fields missing in 0001.
+- `products.photo_urls TEXT[]` — catalog photo URL strings (static `/img` paths and `/v1/uploads/<id>/blob`).
+- `orders.user_id` FK dropped — `DeleteUser` hard-deletes the account while order history survives (Memory parity).
+- `users` gains a case-insensitive `lower(email)` unique index (Memory matches e-mail case-insensitively).
+- `media.object_key` UNIQUE dropped — it is a client filename, not a storage key; duplicates must succeed (Memory parity).

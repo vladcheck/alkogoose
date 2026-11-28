@@ -1,0 +1,573 @@
+package store_test
+
+// Postgres parity suite. Runs against a REAL postgres (compose db on :5433
+// or TEST_DATABASE_URL) using a throwaway database per test that is migrated
+// with db/migrations/*.up.sql and dropped afterwards — the shared dev
+// database is never touched. Skips gracefully when no DB is reachable
+// (CI has no services).
+
+import (
+	"context"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/vladcheck/alkogoose/internal/store"
+)
+
+func testDSN(t *testing.T) string {
+	t.Helper()
+	if dsn := os.Getenv("TEST_DATABASE_URL"); dsn != "" {
+		return dsn
+	}
+	// Passwordless compose default: works only with trust auth, else Skip.
+	return "postgres://alkogoose@localhost:5433/alkogoose?sslmode=disable"
+}
+
+// newTestPostgres creates a throwaway migrated database and returns a store on it.
+func newTestPostgres(t *testing.T) *store.Postgres {
+	t.Helper()
+	ctx := context.Background()
+	dsn := testDSN(t)
+
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Skipf("bad TEST_DATABASE_URL: %v", err)
+	}
+	dbName := "pgtest_" + time.Now().UTC().Format("20060102150405")
+	adminCfg := cfg.Copy()
+	adminCfg.ConnConfig.Database = "postgres"
+	admin, err := pgxpool.NewWithConfig(ctx, adminCfg)
+	if err != nil {
+		t.Skipf("postgres unreachable: %v", err)
+	}
+	defer admin.Close()
+	if err := admin.Ping(ctx); err != nil {
+		t.Skipf("postgres unreachable: %v", err)
+	}
+	if _, err := admin.Exec(ctx, `CREATE DATABASE "`+dbName+`"`); err != nil {
+		t.Skipf("cannot create throwaway db: %v", err)
+	}
+
+	cfg.ConnConfig.Database = dbName
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatalf("connect throwaway db: %v", err)
+	}
+	migDir := filepath.Join("..", "..", "db", "migrations")
+	for _, f := range []string{"0001_init.up.sql", "0002_uploads_blob.up.sql"} {
+		sql, err := os.ReadFile(filepath.Join(migDir, f))
+		if err != nil {
+			t.Fatalf("read migration %s: %v", f, err)
+		}
+		// One Exec per statement: the files are plain DDL with no
+		// function bodies, so splitting on ";" is safe. Full-line
+		// comments are stripped first (they may contain semicolons).
+		var lines []string
+		for _, ln := range strings.Split(string(sql), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(ln), "--") {
+				continue
+			}
+			lines = append(lines, ln)
+		}
+		for _, stmt := range strings.Split(strings.Join(lines, "\n"), ";") {
+			stmt = strings.TrimSpace(stmt)
+			if stmt == "" {
+				continue
+			}
+			if _, err := pool.Exec(ctx, stmt); err != nil {
+				t.Fatalf("apply migration %s (%q): %v", f, stmt, err)
+			}
+		}
+	}
+	pool.Close()
+
+	st, err := store.NewPostgres(ctx, dsnWithDB(dsn, dbName))
+	if err != nil {
+		t.Fatalf("NewPostgres: %v", err)
+	}
+	t.Cleanup(func() {
+		st.Close()
+		admin2, err := pgxpool.NewWithConfig(ctx, adminCfg)
+		if err != nil {
+			return
+		}
+		defer admin2.Close()
+		_, _ = admin2.Exec(ctx, `DROP DATABASE IF EXISTS "`+dbName+`" WITH (FORCE)`)
+	})
+	return st
+}
+
+func dsnWithDB(dsn, db string) string {
+	// NOTE: pgx Config.ConnString() returns the originally parsed string and
+	// ignores later field changes, so rewrite the URL textually instead.
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return dsn
+	}
+	u.Path = "/" + db
+	return u.String()
+}
+
+func mustUser(t *testing.T, st *store.Postgres, email string) store.User {
+	t.Helper()
+	u, err := st.CreateUser(email, "hash", "buyer")
+	if err != nil {
+		t.Fatalf("CreateUser(%s): %v", email, err)
+	}
+	return u
+}
+
+func mustProduct(t *testing.T, st *store.Postgres, sku string) store.Product {
+	t.Helper()
+	pr, err := st.CreateProduct(store.Product{SKU: sku, Name: "Prod " + sku, Kind: "wine", PriceMinor: 1000, Currency: "RUB", InStock: true})
+	if err != nil {
+		t.Fatalf("CreateProduct(%s): %v", sku, err)
+	}
+	return pr
+}
+
+func TestPostgresUserCreateDupConflict(t *testing.T) {
+	st := newTestPostgres(t)
+	u := mustUser(t, st, "a@b.c")
+	if got, err := st.UserByID(u.ID); err != nil || got.Email != "a@b.c" {
+		t.Fatalf("UserByID: %+v %v", got, err)
+	}
+	if _, err := st.UserByEmail("A@B.C"); err != nil {
+		t.Fatalf("case-insensitive UserByEmail: %v", err)
+	}
+	if _, err := st.CreateUser("a@b.c", "h2", "buyer"); err != store.ErrConflict {
+		t.Fatalf("dup same case must be ErrConflict, got %v", err)
+	}
+	if _, err := st.CreateUser("A@B.C", "h2", "buyer"); err != store.ErrConflict {
+		t.Fatalf("dup other case must be ErrConflict, got %v", err)
+	}
+	if _, err := st.UserByEmail("nope@x"); err != store.ErrNotFound {
+		t.Fatalf("missing e-mail must be ErrNotFound, got %v", err)
+	}
+	if _, err := st.UserByID("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
+		t.Fatalf("missing id must be ErrNotFound, got %v", err)
+	}
+	upd, err := st.SetUserRole(u.ID, "admin")
+	if err != nil || upd.Role != "admin" {
+		t.Fatalf("SetUserRole: %+v %v", upd, err)
+	}
+	if _, err := st.SetUserRole("00000000-0000-0000-0000-000000000000", "admin"); err != store.ErrNotFound {
+		t.Fatalf("SetUserRole missing must be ErrNotFound, got %v", err)
+	}
+	if _, err := st.CreateUser("b@b.c", "h", "buyer"); err != nil {
+		t.Fatal(err)
+	}
+	users, total := st.ListUsers(1, 20)
+	if total != 2 || len(users) != 2 || users[0].Email != "a@b.c" {
+		t.Fatalf("ListUsers sorted: %+v total=%d", users, total)
+	}
+}
+
+func TestPostgresProfile(t *testing.T) {
+	st := newTestPostgres(t)
+	u := mustUser(t, st, "p@x.t")
+	got := st.UpdateProfile(u.ID, func(pp *store.Profile) {
+		pp.FullName = "Zed"
+		pp.Birthdate = "2000-01-01"
+		pp.AgeVerified = true
+	})
+	if got.FullName != "Zed" || got.Birthdate != "2000-01-01" || !got.AgeVerified {
+		t.Fatalf("UpdateProfile: %+v", got)
+	}
+	// Durability: re-read from DB rows.
+	reread := st.ProfileOf(u.ID)
+	if reread.FullName != "Zed" || reread.Birthdate != "2000-01-01" || !reread.AgeVerified {
+		t.Fatalf("ProfileOf after write: %+v", reread)
+	}
+	if ghost := st.ProfileOf("00000000-0000-0000-0000-000000000000"); ghost.UserID == "" {
+		t.Fatal("ghost profile must carry the id")
+	}
+	st.MarkUserAgeVerified(u.ID)
+	if !st.ProfileOf(u.ID).AgeVerified {
+		t.Fatal("age must stay verified")
+	}
+	// Avatar round-trip through avatar_media_id + avatar_url.
+	up := st.CreateUpload(store.Upload{OwnerUserID: u.ID, ObjectKey: "a.png", ContentType: "image/png", SizeBytes: 3})
+	st.UpdateProfile(u.ID, func(pp *store.Profile) {
+		pp.AvatarMedia = up.ID
+		pp.AvatarURL = "/v1/uploads/" + up.ID + "/blob"
+	})
+	av := st.ProfileOf(u.ID)
+	if av.AvatarMedia != up.ID || av.AvatarURL != "/v1/uploads/"+up.ID+"/blob" {
+		t.Fatalf("avatar round-trip: %+v", av)
+	}
+}
+
+func TestPostgresAddresses(t *testing.T) {
+	st := newTestPostgres(t)
+	u := mustUser(t, st, "ad@x.t")
+	a1 := st.AddAddress(store.Address{UserID: u.ID, Label: "h", Line: "L1", City: "Moscow", IsDefault: true})
+	a2 := st.AddAddress(store.Address{UserID: u.ID, Label: "w", Line: "L2"})
+	if a1.ID == "" || a2.ID == "" {
+		t.Fatal("addresses need ids")
+	}
+	if addrs := st.AddressesOf(u.ID); len(addrs) != 2 {
+		t.Fatalf("expected 2 addresses, got %d", len(addrs))
+	} else if addrs[0].Line != "L1" || !addrs[0].IsDefault || addrs[0].City != "Moscow" {
+		t.Fatalf("address fields: %+v", addrs[0])
+	}
+	if !st.DeleteAddress(u.ID, a1.ID) {
+		t.Fatal("delete must succeed")
+	}
+	if st.DeleteAddress(u.ID, "00000000-0000-0000-0000-000000000000") {
+		t.Fatal("delete of missing must be false")
+	}
+	if st.DeleteAddress("00000000-0000-0000-0000-000000000000", a2.ID) {
+		t.Fatal("delete of other user must be false")
+	}
+	if addrs := st.AddressesOf(u.ID); len(addrs) != 1 {
+		t.Fatalf("expected 1 address left, got %d", len(addrs))
+	}
+}
+
+func TestPostgresUploadLifecycle(t *testing.T) {
+	st := newTestPostgres(t)
+	u := mustUser(t, st, "up@x.t")
+	up := st.CreateUpload(store.Upload{OwnerUserID: u.ID, ObjectKey: "k", ContentType: "image/png", SizeBytes: 5})
+	if up.Status != "pending" || up.ID == "" {
+		t.Fatalf("CreateUpload: %+v", up)
+	}
+	// Filenames are not unique keys: a second upload of "k" must succeed.
+	dup := st.CreateUpload(store.Upload{OwnerUserID: u.ID, ObjectKey: "k", ContentType: "image/png", SizeBytes: 5})
+	if dup.ID == "" || dup.ID == up.ID {
+		t.Fatalf("duplicate filename rejected: %+v", dup)
+	}
+	if _, err := st.UploadByID("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
+		t.Fatalf("missing upload must be ErrNotFound, got %v", err)
+	}
+	if _, err := st.ConfirmUpload(up.ID); err != store.ErrConflict {
+		t.Fatalf("confirm without bytes must be ErrConflict, got %v", err)
+	}
+	if _, err := st.UploadBlob(up.ID); err != store.ErrNotFound {
+		t.Fatalf("blob without bytes must be ErrNotFound, got %v", err)
+	}
+	if err := st.PutUploadBlob("00000000-0000-0000-0000-000000000000", []byte{1}); err != store.ErrNotFound {
+		t.Fatalf("put to missing must be ErrNotFound, got %v", err)
+	}
+	if err := st.PutUploadBlob(up.ID, []byte{1, 2, 3, 4, 5}); err != nil {
+		t.Fatalf("PutUploadBlob: %v", err)
+	}
+	c, err := st.ConfirmUpload(up.ID)
+	if err != nil || c.Status != "confirmed" {
+		t.Fatalf("confirm: %+v %v", c, err)
+	}
+	blob, err := st.UploadBlob(up.ID)
+	if err != nil || len(blob) != 5 || blob[0] != 1 || blob[4] != 5 {
+		t.Fatalf("blob round-trip: %v %v", blob, err)
+	}
+	if _, err := st.ConfirmUpload("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
+		t.Fatalf("confirm missing must be ErrNotFound, got %v", err)
+	}
+	if !st.DeleteUpload(up.ID) || st.DeleteUpload(up.ID) {
+		t.Fatal("delete semantics wrong")
+	}
+	if _, err := st.UploadByID(up.ID); err != store.ErrNotFound {
+		t.Fatalf("deleted upload must be ErrNotFound, got %v", err)
+	}
+}
+
+func TestPostgresSeedIdempotency(t *testing.T) {
+	st := newTestPostgres(t)
+	a1 := st.SeedAdmin("admin@x.t", "h")
+	if a1.Role != "admin" {
+		t.Fatalf("role=%q", a1.Role)
+	}
+	if a2 := st.SeedAdmin("admin@x.t", "h2"); a2.ID != a1.ID {
+		t.Fatal("second SeedAdmin created a duplicate")
+	}
+	if got, err := st.UserByEmail("admin@x.t"); err != nil || got.ID != a1.ID {
+		t.Fatalf("seeded admin not retrievable: %v", err)
+	}
+	s1 := st.SeedProduct(store.Product{SKU: "W-1", Name: "Red", Kind: "wine", PriceMinor: 100, Tags: []string{"dry"}, PhotoURLs: []string{"/img/wine.jpg"}})
+	s2 := st.SeedProduct(store.Product{SKU: "W-1", Name: "Red2", Kind: "wine", PriceMinor: 200})
+	if s1.ID != s2.ID {
+		t.Fatal("SeedProduct must skip duplicate SKU")
+	}
+	if _, err := st.CreateProduct(store.Product{SKU: "W-1", Name: "Dup", Kind: "wine"}); err != store.ErrConflict {
+		t.Fatalf("dup SKU must be ErrConflict, got %v", err)
+	}
+	n1 := st.SeedCatalog()
+	if n1 != 200 {
+		t.Fatalf("SeedCatalog first pass = %d, want 200", n1)
+	}
+	if n2 := st.SeedCatalog(); n2 != 0 {
+		t.Fatalf("SeedCatalog second pass = %d, want 0", n2)
+	}
+	if all, total := st.ListProducts(store.ProductFilter{}, 1, 500); total < 201 || len(all) != total {
+		t.Fatalf("catalog total=%d len=%d", total, len(all))
+	}
+	u1 := st.SeedUsers("ah", "bh")
+	if u1 == 0 {
+		t.Fatal("SeedUsers first pass added nothing")
+	}
+	if u2 := st.SeedUsers("ah", "bh"); u2 != 0 {
+		t.Fatalf("SeedUsers second pass = %d, want 0", u2)
+	}
+}
+
+func TestPostgresProductsFilters(t *testing.T) {
+	st := newTestPostgres(t)
+	p1 := st.SeedProduct(store.Product{SKU: "A", Name: "X", Kind: "wine", Brand: "B1", PriceMinor: 100, AbvBp: 1000})
+	_ = p1
+	st.SeedProduct(store.Product{SKU: "B", Name: "Y", Kind: "beer", Brand: "B1", PriceMinor: 500, AbvBp: 500})
+	if _, err := st.ProductByID("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
+		t.Fatalf("missing product must be ErrNotFound, got %v", err)
+	}
+	if _, err := st.UpdateProduct("00000000-0000-0000-0000-000000000000", func(*store.Product) {}); err != store.ErrNotFound {
+		t.Fatalf("update missing must be ErrNotFound, got %v", err)
+	}
+	upd, err := st.UpdateProduct(p1.ID, func(p *store.Product) { p.Name = "X2" })
+	if err != nil || upd.Name != "X2" {
+		t.Fatalf("update: %+v %v", upd, err)
+	}
+	if reread, err := st.ProductByID(p1.ID); err != nil || reread.Name != "X2" {
+		t.Fatalf("update not durable: %+v %v", reread, err)
+	}
+	cases := []struct {
+		name string
+		f    store.ProductFilter
+		want int
+	}{
+		{"kind", store.ProductFilter{Kind: "WINE"}, 1},
+		{"brand", store.ProductFilter{Brand: "b1"}, 2},
+		{"minprice", store.ProductFilter{MinPrice: 400, HasMin: true}, 1},
+		{"maxprice", store.ProductFilter{MaxPrice: 200, HasMax: true}, 1},
+		{"minabv", store.ProductFilter{MinAbv: 900}, 1},
+		{"maxabv", store.ProductFilter{MaxAbv: 600}, 1},
+		{"query", store.ProductFilter{Query: "y"}, 1},
+	}
+	for _, c := range cases {
+		items, total := st.ListProducts(c.f, 1, 20)
+		if total != c.want || len(items) != c.want {
+			t.Fatalf("%s: got %d/%d want %d", c.name, len(items), total, c.want)
+		}
+	}
+	if items, _ := st.ListProducts(store.ProductFilter{}, 9, 20); len(items) != 0 {
+		t.Fatal("page overflow must be empty")
+	}
+	if items, _ := st.ListProducts(store.ProductFilter{}, 0, 0); len(items) != 2 {
+		t.Fatalf("zero page defaults: %d", len(items))
+	}
+}
+
+func TestPostgresOrderPayment(t *testing.T) {
+	st := newTestPostgres(t)
+	u := mustUser(t, st, "ord@x.t")
+	pr := mustProduct(t, st, "ORD-1")
+	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: "00000000-0000-0000-0000-000000000000", Qty: 1}}); err != store.ErrNotFound {
+		t.Fatalf("unknown product must be ErrNotFound, got %v", err)
+	}
+	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 0}}); err != store.ErrConflict {
+		t.Fatalf("qty 0 must be ErrConflict, got %v", err)
+	}
+	if _, err := st.CreateOrderFromCart(u.ID, "a", "s"); err != store.ErrEmptyCart {
+		t.Fatalf("empty cart must be ErrEmptyCart, got %v", err)
+	}
+	slot := "10:00–12:00"
+	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 3}}); err != nil {
+		t.Fatal(err)
+	}
+	o, err := st.CreateOrderFromCart(u.ID, "line", slot)
+	if err != nil {
+		t.Fatalf("CreateOrderFromCart: %v", err)
+	}
+	if o.TotalMinor != 3000 || o.Currency != "RUB" || o.Status != "created" {
+		t.Fatalf("order: %+v", o)
+	}
+	if cart := st.CartOf(u.ID); len(cart) != 1 {
+		t.Fatal("cart must survive order creation")
+	}
+	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateOrderFromCart(u.ID, "a", slot); err != store.ErrSlotBusy {
+		t.Fatalf("second order on slot must be ErrSlotBusy, got %v", err)
+	}
+	if _, err := st.CancelOrder("other", o.ID); err != store.ErrNotFound {
+		t.Fatalf("other user cancel must be ErrNotFound, got %v", err)
+	}
+	if _, err := st.CancelOrder(u.ID, o.ID); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateOrderFromCart(u.ID, "a", slot); err != nil {
+		t.Fatalf("create after cancel must succeed: %v", err)
+	}
+	if _, err := st.CreatePayment("00000000-0000-0000-0000-000000000000", 1, "RUB", "x"); err != store.ErrNotFound {
+		t.Fatalf("payment for missing order must be ErrNotFound, got %v", err)
+	}
+	pay, err := st.CreatePayment(o.ID, 3000, "RUB", "stub")
+	if err != nil {
+		t.Fatalf("CreatePayment: %v", err)
+	}
+	if pay2, _ := st.CreatePayment(o.ID, 3000, "RUB", "stub"); pay.ID != pay2.ID {
+		t.Fatal("duplicate payment must be idempotent")
+	}
+	if err := st.MarkPaymentSucceeded("00000000-0000-0000-0000-000000000000", "x"); err != store.ErrNotFound {
+		t.Fatalf("mark missing must be ErrNotFound, got %v", err)
+	}
+	if err := st.MarkPaymentSucceeded(pay.ID, "ext-1"); err != nil {
+		t.Fatalf("MarkPaymentSucceeded: %v", err)
+	}
+	if got, _ := st.OrderByID(o.ID); got.Status != "paid" {
+		t.Fatalf("Status = %q", got.Status)
+	}
+	st.NotePaymentSucceeded(o.ID)
+	if len(st.CartOf(u.ID)) != 0 {
+		t.Fatal("cart must be cleared after payment")
+	}
+	st.NotePaymentSucceeded(o.ID) // idempotent no-op
+	st.NotePaymentSucceeded("00000000-0000-0000-0000-000000000000")
+
+	// Refunds: full, double-refund conflict, partial.
+	if err := st.MarkPaymentRefunded("00000000-0000-0000-0000-000000000000", 0); err != store.ErrNotFound {
+		t.Fatalf("refund missing must be ErrNotFound, got %v", err)
+	}
+	if err := st.MarkPaymentRefunded(pay.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := st.PaymentByID(pay.ID); got.Status != "refunded" {
+		t.Fatalf("status=%q", got.Status)
+	}
+	if err := st.MarkPaymentRefunded(pay.ID, 5); err != store.ErrConflict {
+		t.Fatalf("second refund must be ErrConflict, got %v", err)
+	}
+	if _, err := st.PaymentByID("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
+		t.Fatalf("payment missing must be ErrNotFound, got %v", err)
+	}
+	if _, err := st.PaymentByOrder("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
+		t.Fatalf("payment by missing order must be ErrNotFound, got %v", err)
+	}
+	o3maker := func(qty int, slot string) store.Order {
+		if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: qty}}); err != nil {
+			t.Fatal(err)
+		}
+		o, err := st.CreateOrderFromCart(u.ID, "a", slot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	o3 := o3maker(1, "s3")
+	pay3, _ := st.CreatePayment(o3.ID, 100, "RUB", "stub")
+	if err := st.MarkPaymentRefunded(pay3.ID, 100); err != nil {
+		t.Fatal(err)
+	}
+	if got3, _ := st.PaymentByID(pay3.ID); got3.Status != "refunded" {
+		t.Fatalf("full refund status=%q", got3.Status)
+	}
+	o4 := o3maker(1, "s4")
+	pay4, _ := st.CreatePayment(o4.ID, 100, "RUB", "stub")
+	if err := st.MarkPaymentRefunded(pay4.ID, 40); err != nil {
+		t.Fatal(err)
+	}
+	if got4, _ := st.PaymentByID(pay4.ID); got4.Status != "partially_refunded" {
+		t.Fatalf("partial refund status=%q", got4.Status)
+	}
+	if len(st.OrdersOf("nobody")) != 0 {
+		t.Fatal("expected no orders")
+	}
+	if orders := st.OrdersOf(u.ID); len(orders) != 4 {
+		t.Fatalf("OrdersOf = %d, want 4", len(orders))
+	}
+	if st.SuggestSlot("18:00–20:00") != "10:00–12:00" {
+		t.Fatal("SuggestSlot wrap wrong")
+	}
+}
+
+func TestPostgresDeleteUserKeepsHistory(t *testing.T) {
+	st := newTestPostgres(t)
+	u := mustUser(t, st, "del@x.t")
+	st.UpdateProfile(u.ID, func(pp *store.Profile) { pp.FullName = "Gone" })
+	st.AddAddress(store.Address{UserID: u.ID, Label: "home", Line: "A"})
+	pr := mustProduct(t, st, "DEL-1")
+	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	o, err := st.CreateOrderFromCart(u.ID, "A", "")
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if err := st.DeleteUser(u.ID); err != nil {
+		t.Fatalf("DeleteUser: %v", err)
+	}
+	if _, err := st.UserByID(u.ID); err != store.ErrNotFound {
+		t.Fatalf("UserByID must 404, got %v", err)
+	}
+	if len(st.CartOf(u.ID)) != 0 {
+		t.Fatal("cart must be gone")
+	}
+	if _, err := st.OrderByID(o.ID); err != nil {
+		t.Fatalf("order history must survive: %v", err)
+	}
+	if len(st.OrdersOf(u.ID)) != 1 {
+		t.Fatal("OrdersOf must still list the order")
+	}
+	if err := st.DeleteUser(u.ID); err != store.ErrNotFound {
+		t.Fatalf("second delete must 404, got %v", err)
+	}
+	// E-mail is reusable after deletion (Memory frees the index).
+	if _, err := st.CreateUser("del@x.t", "h", "buyer"); err != nil {
+		t.Fatalf("re-register must succeed: %v", err)
+	}
+}
+
+func TestPostgresSeededServing(t *testing.T) {
+	st := newTestPostgres(t)
+	if n := st.SeedCatalog(); n != 200 {
+		t.Fatalf("SeedCatalog = %d, want 200", n)
+	}
+	// Curated gateway seeds.
+	st.SeedProduct(store.Product{SKU: "WINE-001", Name: "Dry Red Wine", Kind: "wine", PriceMinor: 129900, Currency: "RUB", InStock: true})
+	if n := st.SeedUsers("h-admin", "h-buyer"); n != 20 {
+		t.Fatalf("SeedUsers = %d, want 20", n)
+	}
+	// Seeding the admin again must return the existing roster row.
+	st.SeedAdmin("admin@alkogoose.local", "h-admin")
+	// Catalog serves seeded rows from DB.
+	all, total := st.ListProducts(store.ProductFilter{}, 1, 500)
+	if total < 201 {
+		t.Fatalf("catalog total=%d", total)
+	}
+	found := false
+	for _, pr := range all {
+		if pr.SKU == "WINE-001" && pr.Name == "Dry Red Wine" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("WINE-001 not served from DB")
+	}
+	// Login reads the buyer row from DB.
+	buyer, err := st.UserByEmail("ivan.petrov@example.com")
+	if err != nil || buyer.Role != "buyer" {
+		t.Fatalf("seeded buyer login: %+v %v", buyer, err)
+	}
+	if p := st.ProfileOf(buyer.ID); p.FullName == "" || !p.AgeVerified {
+		t.Fatalf("seeded buyer profile: %+v", p)
+	}
+	if addrs := st.AddressesOf(buyer.ID); len(addrs) != 1 || addrs[0].City != "Moscow" {
+		t.Fatalf("seeded buyer address: %+v", addrs)
+	}
+	// Occasions + feedback parity.
+	if len(st.ListOccasions()) != 3 {
+		t.Fatal("expected 3 occasions")
+	}
+	st.RecordFeedback(store.Feedback{RequestID: "r", ProductID: all[0].ID, Rating: 5, UserID: buyer.ID})
+	if fbs := st.Feedbacks(); len(fbs) != 1 || fbs[0].RequestID != "r" || fbs[0].Rating != 5 {
+		t.Fatalf("feedback round-trip: %+v", fbs)
+	}
+	st.ClearCart(buyer.ID)
+}

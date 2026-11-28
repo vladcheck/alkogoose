@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/gateway"
@@ -32,7 +34,21 @@ func run() error {
 		port = "8080"
 	}
 
-	st := store.NewMemory()
+	var st seeder
+	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		pg, err := store.NewPostgres(ctx, dsn)
+		if err != nil {
+			return fmt.Errorf("postgres store (DATABASE_URL set): %w", err)
+		}
+		defer pg.Close()
+		log.Print("store: postgres (DATABASE_URL set; run `make migrate-up` first)")
+		st = pg
+	} else {
+		log.Print("store: memory (DATABASE_URL empty)")
+		st = store.NewMemory()
+	}
 	seedStore(st)
 
 	srv := gateway.New(st, auth.NewManager(jwtSecret), webhookSecret)
@@ -43,7 +59,15 @@ func run() error {
 	return http.ListenAndServe(addr, mux)
 }
 
-func seedStore(st *store.Memory) {
+// seeder is the seed surface both backends provide; the Store interface itself
+// is unchanged, so internal/gateway needs no modifications.
+type seeder interface {
+	store.Store
+	SeedCatalog() int
+	SeedUsers(adminHash, buyerHash string) int
+}
+
+func seedStore(st seeder) {
 	st.SeedProduct(store.Product{
 		SKU: "WINE-001", Name: "Dry Red Wine", Description: "A dry red wine for a cozy date",
 		Kind: "wine", Brand: "Alkogoose", AbvBp: 1300, VolumeMl: 750, VintageYear: 2021,
