@@ -59,6 +59,54 @@ describe("CheckoutPage", () => {
     expect(screen.getByTestId("checkout-summary")).toBeInTheDocument();
   });
 
+  it("uses centered container, hides the form after order creation, shows summary card", async () => {
+    const user = userEvent.setup();
+    authed();
+    server.use(
+      http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))),
+      http.post("/v1/me/addresses", () => HttpResponse.json(makeAddress("a-1"))),
+      http.post("/v1/orders", () => HttpResponse.json(makeOrder("o-new"))),
+      http.post("/v1/orders/o-new/pay", () =>
+        HttpResponse.json({
+          payment: {
+            id: "pay-1",
+            order_id: "o-new",
+            provider: "stub",
+            status: "pending",
+            amount: { amount_minor: 299900, currency: "RUB" },
+            created_at: "2026-11-03T00:00:00Z",
+          },
+          payment_url: "https://pay.example/p/pay-1",
+        }),
+      ),
+    );
+    renderAt();
+    await screen.findByTestId("checkout-form");
+    expect(document.querySelector(".checkout-page")).not.toBeNull();
+    expect(document.querySelector("form.checkout-form")).not.toBeNull();
+    expect(document.querySelector(".checkout-address-row")).not.toBeNull();
+    expect(document.querySelector(".checkout-total")).not.toBeNull();
+    await user.click(screen.getByText("Новый адрес"));
+    await user.type(screen.getByLabelText("Название"), "Дом");
+    await user.type(screen.getByLabelText("Адрес"), "ул. Ленина, 1");
+    await user.click(screen.getByText("Добавить адрес"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("checkout-new-address")).not.toBeInTheDocument(),
+    );
+    await user.click(screen.getByText("Создать заказ"));
+    expect(await screen.findByTestId("checkout-pay")).toBeInTheDocument();
+    expect(screen.queryByTestId("checkout-form")).not.toBeInTheDocument();
+    const summary = document.querySelector(".order-summary");
+    expect(summary).not.toBeNull();
+    expect(summary).toHaveTextContent("Номер заказа:");
+    expect(summary?.querySelector(".checkout-order-id")).toHaveTextContent("o-new");
+    expect(summary?.querySelector(".checkout-pay-row")).not.toBeNull();
+    expect(summary?.querySelector(".checkout-total")).not.toBeNull();
+    await user.click(screen.getByText("Оплатить (stub)"));
+    expect(await screen.findByText("Я оплатил")).toBeInTheDocument();
+    expect(screen.queryByText("https://pay.example/p/pay-1")).not.toBeInTheDocument();
+  });
+
   it("redirects to cart when cart is empty", async () => {
     authed();
     server.use(http.get("/v1/cart", () => HttpResponse.json(makeCart([]))));
@@ -117,7 +165,8 @@ describe("CheckoutPage", () => {
     await user.click(screen.getByText("Создать заказ"));
     expect(await screen.findByTestId("checkout-pay")).toBeInTheDocument();
     await user.click(screen.getByText("Оплатить (stub)"));
-    expect(await screen.findByText("https://pay.example/p/pay-1")).toBeInTheDocument();
+    expect(await screen.findByText("Я оплатил")).toBeInTheDocument();
+    expect(screen.queryByText("https://pay.example/p/pay-1")).not.toBeInTheDocument();
     await user.click(screen.getByText("Я оплатил"));
     expect(await screen.findByTestId("order-page")).toBeInTheDocument();
   });
@@ -166,7 +215,8 @@ describe("CheckoutPage", () => {
     await user.click(screen.getByText("Создать заказ"));
     expect(await screen.findByTestId("checkout-pay")).toBeInTheDocument();
     await user.click(screen.getByText("Оплатить (stub)"));
-    expect(await screen.findByText("https://pay.example/p/pay-1")).toBeInTheDocument();
+    expect(await screen.findByText("Я оплатил")).toBeInTheDocument();
+    expect(screen.queryByText("https://pay.example/p/pay-1")).not.toBeInTheDocument();
     await user.click(screen.getByText("Я оплатил"));
     expect(
       await screen.findByTestId("order-page", undefined, { timeout: 5000 }),
@@ -212,7 +262,8 @@ describe("CheckoutPage", () => {
     await user.click(screen.getByText("Создать заказ"));
     expect(await screen.findByTestId("checkout-pay")).toBeInTheDocument();
     await user.click(screen.getByText("Оплатить (stub)"));
-    expect(await screen.findByText("https://pay.example/p/pay-1")).toBeInTheDocument();
+    expect(await screen.findByText("Я оплатил")).toBeInTheDocument();
+    expect(screen.queryByText("https://pay.example/p/pay-1")).not.toBeInTheDocument();
     await user.click(screen.getByText("Я оплатил"));
     expect(
       await screen.findByText("Оплата пока не подтверждена, попробуйте позже", undefined, {

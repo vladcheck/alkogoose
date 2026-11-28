@@ -5,6 +5,8 @@ import { addAddress, createOrder, getCart, getMe, getOrder, payOrder } from "@/a
 import { ApiError } from "@/api/client";
 import type { Address, Cart } from "@/api/types";
 import { Banner, Button, PriceTag, Select, Skeleton } from "@/ui/components";
+// oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies page-scoped checkout styles
+import "./CheckoutPage.css";
 import { usePrivateClient, errorMessage } from "@/routes/private/client";
 
 const SLOTS = ["10:00–12:00", "12:00–14:00", "14:00–16:00", "16:00–18:00", "18:00–20:00"];
@@ -183,9 +185,23 @@ export function CheckoutPage(): ReactNode {
     }
   }
 
+  const lines = (
+    <>
+      {cart.items.map((i) => (
+        <div key={i.product_id} className="checkout-line">
+          <span>
+            {i.card?.name ?? i.product_id} × {i.qty}
+          </span>
+          {i.card ? <PriceTag money={i.card.price} /> : null}
+        </div>
+      ))}
+      <PriceTag money={cart.total} className="checkout-total" />
+    </>
+  );
+
   return (
-    <div>
-      <h1>Оформление заказа</h1>
+    <div className="checkout-page">
+      <h1 className="checkout-title">Оформление заказа</h1>
       {error ? <Banner tone="error" message={error} /> : null}
       {suggestedSlot ? (
         <div data-testid="slot-busy-banner" role="alert">
@@ -204,96 +220,110 @@ export function CheckoutPage(): ReactNode {
           </Button>
         </div>
       ) : null}
-      <form
-        data-testid="checkout-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void create();
-        }}
-      >
-        {addresses.length > 0 ? (
-          <Select
-            label="Адрес доставки"
-            value={addressId}
-            onChange={(e) => setAddressId(e.target.value)}
-            options={addresses.map((a) => ({
-              value: a.id,
-              label: `${a.label}: ${a.line}`,
-            }))}
-          />
-        ) : (
-          <p>Добавьте адрес доставки.</p>
-        )}
-        <Button type="button" variant="secondary" onClick={() => setShowNew((v) => !v)}>
-          Новый адрес
-        </Button>
-        {showNew ? (
-          <div data-testid="checkout-new-address">
-            <label>
-              Название
-              <input
-                aria-label="Название"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-              />
-            </label>
-            <label>
-              Адрес
-              <input aria-label="Адрес" value={line} onChange={(e) => setLine(e.target.value)} />
-            </label>
-            <label>
-              Город
-              <input aria-label="Город" value={city} onChange={(e) => setCity(e.target.value)} />
-            </label>
-            <label>
-              Индекс
-              <input
-                aria-label="Индекс"
-                value={postal}
-                onChange={(e) => setPostal(e.target.value)}
-              />
-            </label>
-            <Button type="button" loading={busy} onClick={() => void addNewAddress()}>
-              Добавить адрес
+      {!orderId ? (
+        <form
+          data-testid="checkout-form"
+          className="checkout-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void create();
+          }}
+        >
+          <div className="checkout-address-row">
+            <div className="checkout-address-field">
+              {addresses.length > 0 ? (
+                <Select
+                  label="Адрес доставки"
+                  value={addressId}
+                  onChange={(e) => setAddressId(e.target.value)}
+                  options={addresses.map((a) => ({
+                    value: a.id,
+                    label: `${a.label}: ${a.line}`,
+                  }))}
+                />
+              ) : (
+                <p>Добавьте адрес доставки.</p>
+              )}
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              className="checkout-address-toggle"
+              onClick={() => setShowNew((v) => !v)}
+            >
+              Новый адрес
             </Button>
           </div>
-        ) : null}
-        <Select
-          label="Слот доставки"
-          value={slot}
-          onChange={(e) => setSlot(e.target.value)}
-          options={SLOTS.map((s) => ({ value: s, label: s }))}
-        />
-        <div data-testid="checkout-summary">
-          {cart.items.map((i) => (
-            <div key={i.product_id}>
-              <span>
-                {i.card?.name ?? i.product_id} × {i.qty}
-              </span>
+          {showNew ? (
+            <div
+              data-testid="checkout-new-address"
+              className="checkout-section checkout-new-address"
+            >
+              <label>
+                Название
+                <input
+                  aria-label="Название"
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                />
+              </label>
+              <label>
+                Адрес
+                <input aria-label="Адрес" value={line} onChange={(e) => setLine(e.target.value)} />
+              </label>
+              <label>
+                Город
+                <input aria-label="Город" value={city} onChange={(e) => setCity(e.target.value)} />
+              </label>
+              <label>
+                Индекс
+                <input
+                  aria-label="Индекс"
+                  value={postal}
+                  onChange={(e) => setPostal(e.target.value)}
+                />
+              </label>
+              <Button type="button" loading={busy} onClick={() => void addNewAddress()}>
+                Добавить адрес
+              </Button>
             </div>
-          ))}
-          <PriceTag money={cart.total} />
-        </div>
-        <Button type="submit" loading={busy}>
-          Создать заказ
-        </Button>
-      </form>
-      {orderId ? (
-        <div data-testid="checkout-pay">
-          <p>Заказ создан: {orderId}</p>
-          <Button loading={paying} onClick={() => void pay()}>
-            Оплатить (stub)
+          ) : null}
+          <div className="checkout-section">
+            <Select
+              label="Слот доставки"
+              value={slot}
+              onChange={(e) => setSlot(e.target.value)}
+              options={SLOTS.map((s) => ({ value: s, label: s }))}
+            />
+          </div>
+          <div data-testid="checkout-summary" className="checkout-section">
+            {lines}
+          </div>
+          <Button type="submit" loading={busy} className="checkout-submit">
+            Создать заказ
           </Button>
-          {paymentUrl ? (
-            <a href={paymentUrl} target="_blank" rel="noreferrer">
-              {paymentUrl}
-            </a>
-          ) : null}
-          {paymentUrl ? (
-            <Button disabled={paying} onClick={() => void confirmPaid()}>
-              Я оплатил
+        </form>
+      ) : null}
+      {orderId ? (
+        <div data-testid="checkout-pay" className="order-summary">
+          <div className="checkout-section">{lines}</div>
+          <p className="checkout-order-number">
+            Номер заказа: <span className="checkout-order-id">{orderId}</span>
+          </p>
+          <div className="checkout-pay-row">
+            <Button loading={paying} onClick={() => void pay()} className="checkout-pay-button">
+              Оплатить (stub)
             </Button>
-          ) : null}
+            {paymentUrl ? (
+              <Button
+                disabled={paying}
+                onClick={() => void confirmPaid()}
+                className="checkout-pay-button"
+              >
+                Я оплатил
+              </Button>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </div>
