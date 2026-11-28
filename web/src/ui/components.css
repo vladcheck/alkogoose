@@ -498,6 +498,7 @@ div[data-testid="site-layout"] > header nav {
   align-items: center;
   gap: var(--sp-6); /* 24px between header links */
   min-width: 0;
+  flex: 1;
 }
 div[data-testid="site-layout"] > header nav a {
   /* --muted on --bg ≈ 5.9:1 (≥4.5:1), so no extra --nav-dim token needed. */
