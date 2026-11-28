@@ -1,16 +1,18 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import type { RenderResult } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "../../api/client";
-import { makeCart } from "../../test/factories";
+import { makeCart, makeProductCard } from "../../test/factories";
 import { __setClient, SessionProvider } from "../../auth/session";
 import { server } from "../../test/handlers";
-import { CatalogPage } from "./CatalogPage";
+import { CATALOG_POLL_MS, CatalogPage } from "./CatalogPage";
+import { KIND_OPTIONS } from "../../ui/catalog";
 
-function renderCatalog(route = "/"): void {
-  render(
+function renderCatalog(route = "/"): RenderResult {
+  return render(
     <MemoryRouter initialEntries={[route]}>
       <SessionProvider>
         <Routes>
@@ -47,8 +49,8 @@ describe("CatalogPage", () => {
   it("без kind·brand в разметке, kind остаётся в aria-label", async () => {
     renderCatalog();
     await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
-    expect(screen.queryByText("whiskey · Гусь")).not.toBeInTheDocument();
-    expect(screen.getByTestId("product-card-link").getAttribute("aria-label")).toContain("whiskey");
+    expect(screen.queryByText("spirits · Гусь")).not.toBeInTheDocument();
+    expect(screen.getByTestId("product-card-link").getAttribute("aria-label")).toContain("spirits");
   });
 
   it("гость редиректится на логин при добавлении", async () => {
@@ -104,9 +106,9 @@ describe("CatalogPage", () => {
 
   it("фильтры читаются из URL и меняют URL", async () => {
     const user = userEvent.setup();
-    renderCatalog("/?kind=whiskey&q=виски");
+    renderCatalog("/?kind=spirits&q=виски");
     await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
-    expect(screen.getByTestId("filter-kind")).toHaveValue("whiskey");
+    expect(screen.getByTestId("filter-kind")).toHaveValue("spirits");
     expect(screen.getByTestId("filter-q")).toHaveValue("виски");
     await user.clear(screen.getByTestId("filter-q"));
     await user.type(screen.getByTestId("filter-q"), "ром");
@@ -130,5 +132,110 @@ describe("CatalogPage", () => {
     expect(screen.getByTestId("filter-max-vintage")).toHaveValue("2022");
     await user.click(screen.getByTestId("filter-reset"));
     await waitFor(() => expect(screen.getByTestId("filter-min-vintage")).toHaveValue(""));
+  });
+
+  it("каждый вид из фильтра возвращает результаты", async () => {
+    for (const opt of KIND_OPTIONS) {
+      if (!opt.value) continue;
+      const seen: string[] = [];
+      server.use(
+        http.get("/v1/catalog", ({ request }) => {
+          seen.push(request.url);
+          return HttpResponse.json({
+            items: [{ ...makeProductCard("p-1"), kind: opt.value }],
+            page: { page: 1, page_size: 20, total: 1 },
+          });
+        }),
+      );
+      const view = renderCatalog(`/?kind=${opt.value}`);
+      await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+      expect(seen[seen.length - 1]).toContain(`kind=${opt.value}`);
+      expect(screen.getAllByTestId("product-card").length).toBeGreaterThan(0);
+      view.unmount();
+      server.resetHandlers();
+    }
+  });
+});
+
+describe("CatalogPage live refresh", () => {
+  const catalogBody = (): {
+    items: unknown[];
+    page: { page: number; page_size: number; total: number };
+  } => ({
+    items: [],
+    page: { page: 1, page_size: 20, total: 0 },
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    __setClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function renderAndSettle(seen: string[]): Promise<RenderResult> {
+    server.use(
+      http.get("/v1/catalog", ({ request }) => {
+        seen.push(request.url);
+        return HttpResponse.json(catalogBody());
+      }),
+    );
+    const view = renderCatalog();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    return view;
+  }
+
+  it("initial fetch happens on mount", async () => {
+    const seen: string[] = [];
+    await renderAndSettle(seen);
+    expect(seen.length).toBe(1);
+  });
+
+  it("poll refetch happens after the interval", async () => {
+    const seen: string[] = [];
+    await renderAndSettle(seen);
+    expect(seen.length).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CATALOG_POLL_MS);
+    });
+    expect(seen.length).toBe(2);
+  });
+
+  it("skips the poll request when the tab is hidden", async () => {
+    const seen: string[] = [];
+    await renderAndSettle(seen);
+    Object.defineProperty(document, "hidden", { value: true, configurable: true });
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(CATALOG_POLL_MS);
+      });
+      expect(seen.length).toBe(1);
+    } finally {
+      Object.defineProperty(document, "hidden", { value: false, configurable: true });
+    }
+  });
+
+  it("refetches on window focus", async () => {
+    const seen: string[] = [];
+    await renderAndSettle(seen);
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(seen.length).toBe(2);
+  });
+
+  it("no fetch after unmount (interval cleanup)", async () => {
+    const seen: string[] = [];
+    const view = await renderAndSettle(seen);
+    view.unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CATALOG_POLL_MS * 2);
+    });
+    expect(seen.length).toBe(1);
   });
 });

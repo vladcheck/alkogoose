@@ -6,12 +6,12 @@ import { Badge, Button, Card, Empty, PriceTag, ProductPhoto } from "./components
 
 export const KIND_OPTIONS = [
   { value: "", label: "Все" },
-  { value: "whiskey", label: "Виски" },
   { value: "wine", label: "Вино" },
   { value: "beer", label: "Пиво" },
-  { value: "vodka", label: "Водка" },
-  { value: "cognac", label: "Коньяк" },
-  { value: "rum", label: "Ром" },
+  { value: "spirits", label: "Крепкий алкоголь" },
+  { value: "liqueur", label: "Ликёр" },
+  { value: "champagne", label: "Шампанское" },
+  { value: "cider", label: "Сидр" },
 ];
 
 export interface CatalogFilterValues {

@@ -15,7 +15,7 @@ const BUDGET_OPTIONS = [
   { value: "high", label: "Премиум" },
 ];
 
-const KIND_OPTIONS = ["whiskey", "wine", "beer", "vodka", "cognac", "rum"];
+const KIND_OPTIONS = ["wine", "beer", "spirits", "liqueur", "champagne", "cider"];
 
 const BUDGET_VALUE: Record<string, number> = { low: 100000, mid: 500000, high: 1500000 };
 

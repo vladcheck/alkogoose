@@ -77,7 +77,7 @@ describe("endpoints", () => {
     await deleteUpload(c, "up-1");
     expect((await confirmUpload(c, "up-1")).media_id).toBeTruthy();
 
-    const catalog = await listCatalog(c, { kind: "whiskey", page: 1, page_size: 20 });
+    const catalog = await listCatalog(c, { kind: "wine", page: 1, page_size: 20 });
     expect(catalog.items.length).toBeGreaterThan(0);
     expect((await getProduct(c, "p-1")).id).toBe("p-1");
 
@@ -106,7 +106,7 @@ describe("endpoints", () => {
         await adminCreateProduct(c, {
           sku: "S",
           name: "N",
-          kind: "whiskey",
+          kind: "spirits",
           price: { amount_minor: 100, currency: "RUB" },
         })
       ).id,

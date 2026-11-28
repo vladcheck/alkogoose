@@ -54,7 +54,7 @@ const emptyForm: FormState = {
   sku: "",
   name: "",
   description: "",
-  kind: "whiskey",
+  kind: "wine",
   brand: "",
   abv_bp: "",
   volume_ml: "",
@@ -84,7 +84,7 @@ function toForm(p: Product): FormState {
   };
 }
 
-const KINDS = ["whiskey", "vodka", "wine", "beer", "spirits", "liqueur"];
+const KINDS = ["wine", "beer", "spirits", "liqueur", "champagne", "cider"];
 
 export function AdminProductsPage(): ReactNode {
   const [products, setProducts] = useState<Product[]>([]);

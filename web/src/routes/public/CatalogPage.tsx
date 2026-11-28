@@ -12,6 +12,9 @@ import type { CatalogFilterValues } from "../../ui/catalog";
 import { CatalogFilters, ProductCardGrid } from "../../ui/catalog";
 const PAGE_SIZE = 20;
 
+/** Catalog live-refresh interval (mid-range of 15–30s: fresh enough without hammering the API). */
+export const CATALOG_POLL_MS = 20_000;
+
 function useApi(): ApiClient {
   return useMemo(
     () =>
@@ -56,33 +59,55 @@ export function CatalogPage(): ReactNode {
 
   useEffect(() => {
     let alive = true;
-    setItems(null);
-    setError(null);
-    const query: Record<string, string | number | undefined> = {
-      page: filters.page,
-      page_size: PAGE_SIZE,
-    };
-    if (filters.kind) query["kind"] = filters.kind;
-    if (filters.brand) query["brand"] = filters.brand;
-    if (filters.min_price) query["min_price"] = Number(filters.min_price);
-    if (filters.max_price) query["max_price"] = Number(filters.max_price);
-    if (filters.min_abv) query["min_abv"] = Number(filters.min_abv);
-    if (filters.max_abv) query["max_abv"] = Number(filters.max_abv);
-    if (filters.min_vintage) query["min_vintage"] = Number(filters.min_vintage);
-    if (filters.max_vintage) query["max_vintage"] = Number(filters.max_vintage);
-    if (filters.q) query["q"] = filters.q;
-    listCatalog(client, query)
-      .then((res) => {
+
+    async function load(silent: boolean): Promise<void> {
+      if (!silent) {
+        setItems(null);
+        setError(null);
+      }
+      const query: Record<string, string | number | undefined> = {
+        page: filters.page,
+        page_size: PAGE_SIZE,
+      };
+      if (filters.kind) query["kind"] = filters.kind;
+      if (filters.brand) query["brand"] = filters.brand;
+      if (filters.min_price) query["min_price"] = Number(filters.min_price);
+      if (filters.max_price) query["max_price"] = Number(filters.max_price);
+      if (filters.min_abv) query["min_abv"] = Number(filters.min_abv);
+      if (filters.max_abv) query["max_abv"] = Number(filters.max_abv);
+      if (filters.min_vintage) query["min_vintage"] = Number(filters.min_vintage);
+      if (filters.max_vintage) query["max_vintage"] = Number(filters.max_vintage);
+      if (filters.q) query["q"] = filters.q;
+      try {
+        const res = await listCatalog(client, query);
         if (!alive) return;
         setItems(res.items);
         setTotal(res.page.total);
-      })
-      .catch((err: unknown) => {
+        setError(null);
+      } catch (err: unknown) {
         if (!alive) return;
+        // Background refetches must not wipe good data with an error banner.
+        if (silent) return;
         setError(err instanceof ApiError ? err.message : "Не удалось загрузить каталог");
-      });
+      }
+    }
+
+    void load(false);
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      void load(true);
+    }, CATALOG_POLL_MS);
+    function refetchWhenVisible(): void {
+      if (document.hidden) return;
+      void load(true);
+    }
+    document.addEventListener("visibilitychange", refetchWhenVisible);
+    window.addEventListener("focus", refetchWhenVisible);
     return () => {
       alive = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refetchWhenVisible);
+      window.removeEventListener("focus", refetchWhenVisible);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, queryKey, attempt]);
