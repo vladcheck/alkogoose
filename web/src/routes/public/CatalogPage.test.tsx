@@ -5,12 +5,39 @@ import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@/api/client";
-import { makeCart, makeProductCard } from "@/test/factories";
+import { isRecord } from "@/api/guards";
+import { makeCart, makeCartItem, makePage, makeProductCard } from "@/test/factories";
 import { setTestClient, SessionProvider } from "@/auth/session";
 import { server } from "@/test/handlers";
 import { CATALOG_POLL_MS, CatalogPage } from "@/routes/public/CatalogPage";
 import { KIND_OPTIONS } from "@/ui/catalog";
 
+/** Stateful /v1/cart overrides: GET serves the local cart, PUT replaces it (mirrors handlers). */
+function seedCart(qty: number): void {
+  localStorage.setItem(
+    "alkogoose.session.v1",
+    JSON.stringify({ access_token: "a", refresh_token: "r" }),
+  );
+  setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
+  let cart = makeCart([makeCartItem("p-1", qty)]);
+  server.use(http.get("/v1/cart", () => HttpResponse.json(cart)));
+  server.use(
+    http.put("/v1/cart", async ({ request }) => {
+      const body: unknown = await request.json();
+      const rawItems: unknown = isRecord(body) ? body["items"] : undefined;
+      const items = Array.isArray(rawItems)
+        ? rawItems.filter(
+            (item): item is { product_id: string; qty: number } =>
+              isRecord(item) &&
+              typeof item["product_id"] === "string" &&
+              typeof item["qty"] === "number",
+          )
+        : [];
+      cart = makeCart(items.map((i) => makeCartItem(i.product_id, i.qty)));
+      return HttpResponse.json(cart);
+    }),
+  );
+}
 function renderCatalog(route = "/"): RenderResult {
   return render(
     <MemoryRouter initialEntries={[route]}>
@@ -74,6 +101,28 @@ describe("CatalogPage", () => {
     expect(screen.queryByTestId("cart-count-p-1")).not.toBeInTheDocument();
     await user.click(screen.getByTestId("add-to-cart-p-1"));
     await waitFor(() => expect(screen.getByTestId("cart-count-p-1")).toHaveTextContent("1"));
+  });
+  it("карточка товара в корзине показывает уменьшение и удаление", async () => {
+    seedCart(2);
+    const user = userEvent.setup();
+    renderCatalog();
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    expect(await screen.findByTestId("cart-count-p-1")).toHaveTextContent("2");
+    await user.click(screen.getByTestId("card-decr-p-1"));
+    await waitFor(() => expect(screen.getByTestId("cart-count-p-1")).toHaveTextContent("1"));
+    await user.click(screen.getByTestId("card-decr-p-1"));
+    await waitFor(() => expect(screen.queryByTestId("cart-count-p-1")).not.toBeInTheDocument());
+    expect(screen.getByTestId("add-to-cart-p-1")).toBeInTheDocument();
+  });
+
+  it("карточка удаляет линию кнопкой удаления", async () => {
+    seedCart(1);
+    const user = userEvent.setup();
+    renderCatalog();
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    expect(await screen.findByTestId("cart-count-p-1")).toHaveTextContent("1");
+    await user.click(screen.getByTestId("card-remove-p-1"));
+    await waitFor(() => expect(screen.queryByTestId("cart-count-p-1")).not.toBeInTheDocument());
   });
 
   it("пустая выдача показывает CTA сброса", async () => {
@@ -290,6 +339,44 @@ describe("CatalogPage", () => {
       },
       Promise.resolve(),
     );
+  });
+});
+
+function threePageCatalog(): void {
+  server.use(
+    http.get("/v1/catalog", () =>
+      HttpResponse.json({
+        items: [makeProductCard("p-1")],
+        page: makePage(1, 20, 60),
+      }),
+    ),
+  );
+}
+
+describe("CatalogPage top pagination", () => {
+  beforeEach(() => {
+    setTestClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
+  });
+
+  it("both navs show page 3 on direct URL access", async () => {
+    threePageCatalog();
+    renderCatalog("/?page=3");
+    const top = await screen.findByTestId("pagination-top");
+    const bottom = await screen.findByTestId("pagination");
+    expect(within(top).getByTestId("pagination-info")).toHaveTextContent("3 / 3");
+    expect(within(bottom).getByTestId("pagination-info")).toHaveTextContent("3 / 3");
+  });
+
+  it("clicking the top nav updates the URL and both navs follow", async () => {
+    const user = userEvent.setup();
+    threePageCatalog();
+    renderCatalog("/?page=1");
+    const top = await screen.findByTestId("pagination-top");
+    await user.click(within(top).getByTestId("pagination-next"));
+    const updatedTop = await screen.findByTestId("pagination-top");
+    const updatedBottom = await screen.findByTestId("pagination");
+    expect(within(updatedTop).getByTestId("pagination-info")).toHaveTextContent("2 / 3");
+    expect(within(updatedBottom).getByTestId("pagination-info")).toHaveTextContent("2 / 3");
   });
 });
 

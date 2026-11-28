@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import type { ChangeEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { ApiClient } from "@/api/client";
 import { ApiError, createClient } from "@/api/client";
 import { getCart, listCatalog, putCart } from "@/api/endpoints";
@@ -10,6 +10,8 @@ import { loadTokens } from "@/auth/storage";
 import { Banner, Pagination, Skeleton } from "@/ui/components";
 import type { CatalogFilterValues } from "@/ui/catalog";
 import { CatalogFilters, ProductCardGrid } from "@/ui/catalog";
+// oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies page-scoped catalog styles
+import "./CatalogPage.css";
 const PAGE_SIZE = 20;
 
 /** Stable keys for the loading skeletons (static placeholders, never reorder). */
@@ -202,6 +204,12 @@ export function CatalogPage(): ReactNode {
     );
   }
 
+  function goToPage(page: number): void {
+    const next = new URLSearchParams(params);
+    next.set("page", String(page));
+    setParams(next);
+  }
+
   function setFilter(patch: Record<string, string>): void {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(patch)) {
@@ -240,6 +248,13 @@ export function CatalogPage(): ReactNode {
             />
           ) : (
             <>
+              <Pagination
+                data-testid="pagination-top"
+                page={filters.page}
+                pageSize={PAGE_SIZE}
+                total={total}
+                onChange={goToPage}
+              />
               <ProductCardGrid
                 items={items}
                 quantities={quantities}
@@ -253,12 +268,7 @@ export function CatalogPage(): ReactNode {
                 page={filters.page}
                 pageSize={PAGE_SIZE}
                 total={total}
-                onChange={(page: number | ChangeEvent<HTMLDivElement>) => {
-                  if (typeof page !== "number") return;
-                  const next = new URLSearchParams(params);
-                  next.set("page", String(page));
-                  setParams(next);
-                }}
+                onChange={goToPage}
               />
             </>
           )}

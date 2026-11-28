@@ -14,7 +14,7 @@ export function Pagination({
   pageSize: number;
   total: number;
   onChange: (page: number) => void;
-} & HTMLAttributes<HTMLDivElement> &
+} & Omit<HTMLAttributes<HTMLDivElement>, "onChange"> &
   TestId): ReactNode {
   const { ["data-testid"]: testId, ...navRest } = rest;
   const pages = Math.max(1, Math.ceil(total / pageSize));

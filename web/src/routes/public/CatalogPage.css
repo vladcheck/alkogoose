@@ -1,0 +1,24 @@
+/* Top catalog pagination: same visuals as the bottom nav (page-scoped). */
+nav[data-testid="pagination-top"] {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
+}
+nav[data-testid="pagination-top"] span[data-testid="pagination-info"] {
+  color: var(--muted);
+  font-size: var(--step-small);
+}
+nav[data-testid="pagination-top"] button {
+  background: transparent;
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-sharp);
+  color: var(--fg);
+  font-size: var(--step-small);
+  padding: var(--sp-2) var(--sp-3);
+  cursor: pointer;
+}
+nav[data-testid="pagination-top"] button:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
