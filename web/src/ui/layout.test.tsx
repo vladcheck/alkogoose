@@ -75,25 +75,27 @@ describe("SiteLayout", () => {
     expect(img).toHaveAttribute("src", "https://cdn.example/a.png");
   });
 
-  it("avatar link shows initials fallback without avatar_url", async () => {
+  it("avatar link shows placeholder image without avatar_url", async () => {
     const me = makeMe(makeBuyer());
     me.profile.avatar_url = undefined;
     mockMe(me);
     renderSite();
     const avatar = await screen.findByTestId("nav-profile");
-    expect(avatar).toHaveTextContent("ИП");
-    expect(within(avatar).queryByRole("img")).not.toBeInTheDocument();
+    const img = within(avatar).getByRole("img", { name: "аватар" });
+    expect(img).toHaveAttribute("src", "/img/avatar-placeholder.svg");
+    expect(avatar).not.toHaveTextContent("ИП");
   });
 
-  it("avatar link shows А fallback for empty full_name", async () => {
+  it("avatar link shows placeholder image for empty full_name", async () => {
     const me = makeMe(makeBuyer());
     me.profile.avatar_url = undefined;
     me.profile.full_name = "";
     mockMe(me);
     renderSite();
     const avatar = await screen.findByTestId("nav-profile");
-    expect(avatar).toHaveTextContent("А");
-    expect(within(avatar).queryByRole("img")).not.toBeInTheDocument();
+    const img = within(avatar).getByRole("img", { name: "аватар" });
+    expect(img).toHaveAttribute("src", "/img/avatar-placeholder.svg");
+    expect(avatar).not.toHaveTextContent("А");
   });
 
   it("cart badge shows item count", async () => {

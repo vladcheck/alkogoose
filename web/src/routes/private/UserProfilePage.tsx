@@ -20,14 +20,6 @@ import { errorMessage, usePrivateClient } from "./client";
  * `UserProfileView` renders full address rows
  * (label/line/city/postal/default) for the saved addresses.
  */
-function avatarInitials(fullName: string): string {
-  const parts = fullName.split(/\s+/).filter(Boolean);
-  const initials = parts
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join("");
-  return initials || "А";
-}
 
 export function UserProfileView({
   user,
@@ -47,7 +39,7 @@ export function UserProfileView({
           {profile.avatar_url ? (
             <img data-testid="user-profile-avatar" src={profile.avatar_url} alt="Аватар" />
           ) : (
-            avatarInitials(profile.full_name)
+            <img data-testid="user-profile-avatar" src="/img/avatar-placeholder.svg" alt="аватар" />
           )}
         </div>
         <div data-testid="user-profile-id">

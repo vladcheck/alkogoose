@@ -170,9 +170,12 @@ describe("UserProfilePage", () => {
     renderProfile();
     expect(await screen.findByTestId("user-profile-fullname")).toHaveTextContent("—");
     expect(screen.getByTestId("user-profile-birthdate")).toHaveTextContent("—");
-    expect(screen.getByTestId("user-profile-avatar-wrap")).toHaveTextContent("А");
+    expect(screen.getByTestId("user-profile-avatar")).toHaveAttribute(
+      "src",
+      "/img/avatar-placeholder.svg",
+    );
+    expect(screen.getByTestId("user-profile-avatar")).toHaveAttribute("alt", "аватар");
     expect(screen.queryByTestId("user-profile-avatar-empty")).not.toBeInTheDocument();
-    expect(screen.queryByText("Аватар не загружен.")).not.toBeInTheDocument();
   });
 });
 
@@ -236,7 +239,7 @@ describe("UserProfileView restructure", () => {
     }
   });
 
-  it("shows initials placeholder instead of avatar Empty", () => {
+  it("shows placeholder image instead of avatar Empty", () => {
     const user = makeBuyer();
     const profile = { ...makeProfile(user.id), avatar_url: undefined };
     render(
@@ -244,32 +247,28 @@ describe("UserProfileView restructure", () => {
         <UserProfileView user={user} profile={profile} addresses={[]} />
       </MemoryRouter>,
     );
-    expect(screen.getByTestId("user-profile-avatar-wrap")).toHaveTextContent("ИП");
-    expect(screen.queryByTestId("user-profile-avatar")).not.toBeInTheDocument();
+    const img = screen.getByTestId("user-profile-avatar");
+    expect(img).toHaveAttribute("src", "/img/avatar-placeholder.svg");
+    expect(img).toHaveAttribute("alt", "аватар");
+    expect(screen.getByTestId("user-profile-avatar-wrap")).not.toHaveTextContent("ИП");
     expect(screen.queryByTestId("user-profile-avatar-empty")).not.toBeInTheDocument();
     expect(screen.queryByText("Аватар не загружен.")).not.toBeInTheDocument();
   });
 
-  it("falls back to А initials when name is empty", () => {
+  it("shows placeholder image regardless of name", () => {
     const user = makeBuyer();
-    const profile = { ...makeProfile(user.id), avatar_url: undefined, full_name: "" };
-    render(
-      <MemoryRouter>
-        <UserProfileView user={user} profile={profile} addresses={[]} />
-      </MemoryRouter>,
-    );
-    expect(screen.getByTestId("user-profile-avatar-wrap")).toHaveTextContent("А");
-  });
-
-  it("shows single initial for a single-word name", () => {
-    const user = makeBuyer();
-    const profile = { ...makeProfile(user.id), avatar_url: undefined, full_name: "Иван" };
-    render(
-      <MemoryRouter>
-        <UserProfileView user={user} profile={profile} addresses={[]} />
-      </MemoryRouter>,
-    );
-    expect(screen.getByTestId("user-profile-avatar-wrap")).toHaveTextContent("И");
+    for (const full_name of ["", "Иван"]) {
+      const profile = { ...makeProfile(user.id), avatar_url: undefined, full_name };
+      const { unmount } = render(
+        <MemoryRouter>
+          <UserProfileView user={user} profile={profile} addresses={[]} />
+        </MemoryRouter>,
+      );
+      const img = screen.getByTestId("user-profile-avatar");
+      expect(img).toHaveAttribute("src", "/img/avatar-placeholder.svg");
+      expect(img).toHaveAttribute("alt", "аватар");
+      unmount();
+    }
   });
 
   it("profile details use grid rows keeping testid semantics", () => {
