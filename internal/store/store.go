@@ -14,6 +14,10 @@ var (
 	ErrConflict  = errors.New("conflict")
 	ErrEmptyCart = errors.New("cart is empty")
 	ErrSlotBusy  = errors.New("slot is busy")
+	// ErrInsufficientStock is returned by MarkPaymentSucceeded when the
+	// order's shop cannot fulfill every line. The payment stays pending and
+	// no stock is decremented (all-or-nothing).
+	ErrInsufficientStock = errors.New("insufficient stock")
 )
 
 // User is an account row.
@@ -94,11 +98,20 @@ type OrderItem struct {
 	PriceMinor int64  `json:"price_minor"`
 }
 
+// Shop is a physical store fulfilling orders.
+type Shop struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	AddressLine string `json:"address_line"`
+	City        string `json:"city"`
+}
+
 // Order is an order row.
 type Order struct {
 	ID          string      `json:"id"`
 	UserID      string      `json:"user_id"`
 	Status      string      `json:"status"`
+	ShopID      string      `json:"shop_id,omitempty"`
 	Items       []OrderItem `json:"items"`
 	TotalMinor  int64       `json:"total_minor"`
 	Currency    string      `json:"currency"`
@@ -189,4 +202,11 @@ type Store interface {
 	ListOccasions() []Occasion
 	RecordFeedback(f Feedback)
 	Feedbacks() []Feedback
+	// ListShops returns the seed shops in fixed fulfillment order.
+	ListShops() []Shop
+	// StockOf returns on-hand units for a product in a shop (0 when unknown).
+	StockOf(productID, shopID string) int
+	// SeedShops inserts the fixed shop roster plus stock cells for every
+	// known product; idempotent, returns newly added shops.
+	SeedShops() int
 }

@@ -59,7 +59,7 @@ func newTestPostgres(t *testing.T) *store.Postgres {
 		t.Fatalf("connect throwaway db: %v", err)
 	}
 	migDir := filepath.Join("..", "..", "db", "migrations")
-	for _, f := range []string{"0001_init.up.sql", "0002_uploads_blob.up.sql"} {
+	for _, f := range []string{"0001_init.up.sql", "0002_uploads_blob.up.sql", "0003_shops_stock.up.sql"} {
 		sql, err := os.ReadFile(filepath.Join(migDir, f))
 		if err != nil {
 			t.Fatalf("read migration %s: %v", f, err)

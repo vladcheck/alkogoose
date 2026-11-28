@@ -124,8 +124,17 @@ func (s *Server) handleOrderPay(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
-	// Stub provider: immediate success.
-	_ = s.Store.MarkPaymentSucceeded(pay.ID, "stub-"+pay.ID)
+	// Stub provider: immediate success. Stock is decremented atomically
+	// inside MarkPaymentSucceeded; a shortfall maps to 409 and the payment
+	// stays pending (cart untouched).
+	if err := s.Store.MarkPaymentSucceeded(pay.ID, "stub-"+pay.ID); err != nil {
+		if errors.Is(err, store.ErrInsufficientStock) {
+			writeErr(w, http.StatusConflict, "conflict", "insufficient stock")
+			return
+		}
+		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+		return
+	}
 	s.Store.NotePaymentSucceeded(o.ID)
 	pay, _ = s.Store.PaymentByID(pay.ID)
 	writeJSON(w, http.StatusOK, map[string]any{

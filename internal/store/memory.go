@@ -28,6 +28,9 @@ type Memory struct {
 	blobs     map[string][]byte
 	occasions []Occasion
 	feedback  []Feedback
+	shops     []Shop
+	shopIdx   map[string]int
+	stock     map[stockKey]int
 }
 
 // NewMemory builds an empty Memory store.
@@ -45,6 +48,8 @@ func NewMemory() *Memory {
 		payByOrd:  make(map[string]string),
 		uploads:   make(map[string]*Upload),
 		blobs:     make(map[string][]byte),
+		shopIdx:   make(map[string]int),
+		stock:     make(map[stockKey]int),
 		occasions: []Occasion{
 			{Slug: "date", Title: "Romantic date"},
 			{Slug: "party", Title: "Party with friends"},
@@ -171,6 +176,8 @@ func (m *Memory) SeedProduct(p Product) Product {
 	m.products[cp.ID] = &cp
 	m.skuIndex[cp.SKU] = cp.ID
 	m.products_ = append(m.products_, cp.ID)
+	m.ensureShopsLocked()
+	m.ensureStockLocked(cp.ID)
 	return cp
 }
 
@@ -189,6 +196,8 @@ func (m *Memory) CreateProduct(p Product) (Product, error) {
 	m.products[cp.ID] = &cp
 	m.skuIndex[cp.SKU] = cp.ID
 	m.products_ = append(m.products_, cp.ID)
+	m.ensureShopsLocked()
+	m.ensureStockLocked(cp.ID)
 	return cp, nil
 }
 
@@ -344,6 +353,7 @@ func (m *Memory) CreateOrderFromCart(userID, addrLine, slot string) (Order, erro
 			}
 		}
 	}
+	m.ensureShopsLocked()
 	o := Order{
 		ID: uuid.NewString(), UserID: userID, Status: "created",
 		AddressLine: addrLine, Slot: slot, Currency: "RUB", CreatedAt: time.Now().UTC(),
@@ -353,10 +363,27 @@ func (m *Memory) CreateOrderFromCart(userID, addrLine, slot string) (Order, erro
 		if !ok {
 			return Order{}, ErrNotFound
 		}
+		m.ensureStockLocked(p.ID)
 		o.Items = append(o.Items, OrderItem{ProductID: p.ID, Name: p.Name, Qty: l.Qty, PriceMinor: p.PriceMinor})
 		o.TotalMinor += int64(l.Qty) * p.PriceMinor
 		if o.Currency == "" {
 			o.Currency = p.Currency
+		}
+	}
+	// Assign the first shop (fixed order) that can fully fulfill the cart;
+	// creation never fails on stock, so fall back to shop 1 and let payment
+	// enforce.
+	if len(m.shops) > 0 {
+		o.ShopID = m.shops[0].ID
+	outer:
+		for _, s := range m.shops {
+			for _, it := range o.Items {
+				if m.stock[stockKey{productID: it.ProductID, shopID: s.ID}] < it.Qty {
+					continue outer
+				}
+			}
+			o.ShopID = s.ID
+			break
 		}
 	}
 	cp := o
@@ -465,9 +492,25 @@ func (m *Memory) MarkPaymentSucceeded(paymentID, providerPayment string) error {
 	if !ok {
 		return ErrNotFound
 	}
+	if p.Status == "succeeded" {
+		return nil // idempotent: stock was decremented on first success
+	}
+	o := m.orders[p.OrderID]
+	if o != nil && o.ShopID != "" {
+		// Verify every line before touching anything: all-or-nothing.
+		for _, it := range o.Items {
+			if m.stock[stockKey{productID: it.ProductID, shopID: o.ShopID}] < it.Qty {
+				return ErrInsufficientStock
+			}
+		}
+		for _, it := range o.Items {
+			k := stockKey{productID: it.ProductID, shopID: o.ShopID}
+			m.stock[k] -= it.Qty
+		}
+	}
 	p.Status = "succeeded"
 	p.ProviderPayment = providerPayment
-	if o := m.orders[p.OrderID]; o != nil {
+	if o != nil {
 		o.Status = "paid"
 	}
 	return nil

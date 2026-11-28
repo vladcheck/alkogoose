@@ -65,6 +65,7 @@ type seeder interface {
 	store.Store
 	SeedCatalog() int
 	SeedUsers(adminHash, buyerHash string) int
+	SeedShops() int
 }
 
 func seedStore(st seeder) {
@@ -87,6 +88,7 @@ func seedStore(st seeder) {
 		PhotoURLs: []string{"/img/whiskey.jpg"},
 	})
 	st.SeedCatalog()
+	st.SeedShops()
 	if os.Getenv("SEED_ADMIN") != "0" {
 		hash, err := auth.HashPassword("admin123")
 		if err != nil {

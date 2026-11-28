@@ -818,6 +818,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: Insufficient stock in the order's shop
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /v1/webhooks/payment:
     post:
       summary: Receive payment provider webhook
@@ -1709,6 +1715,9 @@ components:
             - delivering
             - delivered
             - cancelled
+        shop_id:
+          type: string
+          description: Fulfilling shop (per-shop stock is decremented on payment)
         items:
           type: array
           items:
@@ -1763,6 +1772,9 @@ components:
             - delivering
             - delivered
             - cancelled
+        shop_id:
+          type: string
+          description: Fulfilling shop (per-shop stock is decremented on payment)
         items:
           type: array
           items:

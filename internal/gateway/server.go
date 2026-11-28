@@ -284,7 +284,7 @@ func toOrderView(o store.Order) map[string]any {
 		items = []any{}
 	}
 	return map[string]any{
-		"id": o.ID, "status": o.Status, "items": items,
+		"id": o.ID, "status": o.Status, "shop_id": o.ShopID, "items": items,
 		"total":        map[string]any{"amount_minor": o.TotalMinor, "currency": o.Currency},
 		"address_line": o.AddressLine, "slot": o.Slot,
 		"created_at": o.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),

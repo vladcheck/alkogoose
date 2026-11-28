@@ -52,9 +52,10 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	// Only success transitions the order; anything else is acked without change.
 	if body.Payload.Status == "" || body.Payload.Status == "succeeded" {
-		_ = s.Store.MarkPaymentSucceeded(paymentID, body.Provider+":"+paymentID)
-		if p, err := s.Store.PaymentByID(paymentID); err == nil {
-			s.Store.NotePaymentSucceeded(p.OrderID)
+		if err := s.Store.MarkPaymentSucceeded(paymentID, body.Provider+":"+paymentID); err == nil {
+			if p, err := s.Store.PaymentByID(paymentID); err == nil {
+				s.Store.NotePaymentSucceeded(p.OrderID)
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"payment_id": paymentID, "processed": true})

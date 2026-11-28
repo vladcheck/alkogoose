@@ -323,6 +323,7 @@ func (p *Postgres) insertProductRow(ctx context.Context, pr Product) error {
 // SeedProduct inserts unless the SKU exists (then returns the existing row).
 func (p *Postgres) SeedProduct(pr Product) Product {
 	if existing, err := p.productBySKU(pr.SKU); err == nil {
+		_, _ = ensureShopsAndStock(pgCtx(), p.pool, []string{existing.ID})
 		return existing
 	}
 	if pr.ID == "" {
@@ -334,9 +335,11 @@ func (p *Postgres) SeedProduct(pr Product) Product {
 	pr.CreatedAt = time.Now().UTC()
 	if err := p.insertProductRow(pgCtx(), pr); err != nil {
 		if existing, err2 := p.productBySKU(pr.SKU); err2 == nil {
+			_, _ = ensureShopsAndStock(pgCtx(), p.pool, []string{existing.ID})
 			return existing
 		}
 	}
+	_, _ = ensureShopsAndStock(pgCtx(), p.pool, []string{pr.ID})
 	if got, err := p.ProductByID(pr.ID); err == nil {
 		return got
 	}
@@ -373,6 +376,7 @@ func (p *Postgres) CreateProduct(pr Product) (Product, error) {
 		}
 		return Product{}, err
 	}
+	_, _ = ensureShopsAndStock(pgCtx(), p.pool, []string{pr.ID})
 	if got, err := p.ProductByID(pr.ID); err == nil {
 		return got, nil
 	}
@@ -684,10 +688,52 @@ func (p *Postgres) CreateOrderFromCart(userID, addrLine, slot string) (Order, er
 		o.Items = append(o.Items, OrderItem{ProductID: l.productID, Name: l.name, Qty: l.qty, PriceMinor: l.price})
 		o.TotalMinor += int64(l.qty) * l.price
 	}
+	// Assign the first shop (fixed order) that can fully fulfill the cart;
+	// creation never fails on stock, so fall back to shop 1 and let payment
+	// enforce. Shops/cells are ensured here so orders always carry a shop.
+	var pids []string
+	for _, l := range lines {
+		pids = append(pids, l.productID)
+	}
+	shops, err := ensureShopsAndStock(ctx, tx, pids)
+	if err != nil {
+		return Order{}, err
+	}
+	stock := map[string]map[string]int{}
+	for _, s := range shops {
+		stock[s.ID] = map[string]int{}
+		srows, err := tx.Query(ctx, `SELECT product_id::text,qty FROM product_stock WHERE shop_id=$1::uuid`, uuidOrNil(s.ID))
+		if err != nil {
+			return Order{}, err
+		}
+		for srows.Next() {
+			var pid string
+			var qty int
+			if err := srows.Scan(&pid, &qty); err != nil {
+				srows.Close()
+				return Order{}, err
+			}
+			stock[s.ID][pid] = qty
+		}
+		srows.Close()
+	}
+	if len(shops) > 0 {
+		o.ShopID = shops[0].ID
+	outer:
+		for _, s := range shops {
+			for _, it := range o.Items {
+				if stock[s.ID][it.ProductID] < it.Qty {
+					continue outer
+				}
+			}
+			o.ShopID = s.ID
+			break
+		}
+	}
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO orders(id,user_id,status,address_line,slot,total_minor,currency,created_at)
-		 VALUES($1::uuid,$2,'created',$3,$4,$5,'RUB',$6)`,
-		o.ID, uuidOrNil(userID), addrLine, slot, o.TotalMinor, o.CreatedAt); err != nil {
+		`INSERT INTO orders(id,user_id,status,shop_id,address_line,slot,total_minor,currency,created_at)
+		 VALUES($1::uuid,$2,'created',$3::uuid,$4,$5,$6,'RUB',$7)`,
+		o.ID, uuidOrNil(userID), uuidOrNil(o.ShopID), addrLine, slot, o.TotalMinor, o.CreatedAt); err != nil {
 		if pgFK(err) {
 			return Order{}, ErrNotFound
 		}
@@ -710,9 +756,9 @@ func (p *Postgres) CreateOrderFromCart(userID, addrLine, slot string) (Order, er
 func (p *Postgres) scanOrder(ctx context.Context, orderID string) (Order, error) {
 	var o Order
 	err := p.pool.QueryRow(ctx,
-		`SELECT id::text,user_id::text,status,address_line,slot,total_minor,currency,created_at
+		`SELECT id::text,user_id::text,status,COALESCE(shop_id::text,''),address_line,slot,total_minor,currency,created_at
 		 FROM orders WHERE id=$1::uuid`, uuidOrNil(orderID)).Scan(
-		&o.ID, &o.UserID, &o.Status, &o.AddressLine, &o.Slot, &o.TotalMinor, &o.Currency, &o.CreatedAt)
+		&o.ID, &o.UserID, &o.Status, &o.ShopID, &o.AddressLine, &o.Slot, &o.TotalMinor, &o.Currency, &o.CreatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Order{}, ErrNotFound
@@ -865,23 +911,90 @@ func (p *Postgres) PaymentByOrder(orderID string) (Payment, error) {
 		 FROM payments WHERE order_id=$1::uuid`, uuidOrNil(orderID)))
 }
 
-// MarkPaymentSucceeded flips payment + order to succeeded/paid.
+// MarkPaymentSucceeded atomically verifies the order's shop stock, decrements
+// every line, then flips payment + order to succeeded/paid. On any shortage
+// the transaction rolls back (no partial writes) and ErrInsufficientStock is
+// returned; the payment stays pending. Concurrent payers serialize on the
+// locked stock rows, so oversell is impossible (the CHECK is a backstop).
 func (p *Postgres) MarkPaymentSucceeded(paymentID, providerPayment string) error {
 	ctx := pgCtx()
-	res, err := p.pool.Exec(ctx,
-		`UPDATE payments SET status='succeeded',provider_payment_id=$2 WHERE id=$1::uuid`,
-		uuidOrNil(paymentID), providerPayment)
+	tx, err := p.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	if res.RowsAffected() == 0 {
-		return ErrNotFound
+	defer func() { _ = tx.Rollback(ctx) }()
+	var status, orderID string
+	if err := tx.QueryRow(ctx,
+		`SELECT status,order_id::text FROM payments WHERE id=$1::uuid FOR UPDATE`,
+		uuidOrNil(paymentID)).Scan(&status, &orderID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
 	}
-	var orderID string
-	if err := p.pool.QueryRow(ctx, `SELECT order_id::text FROM payments WHERE id=$1::uuid`, uuidOrNil(paymentID)).Scan(&orderID); err == nil {
-		_, _ = p.pool.Exec(ctx, `UPDATE orders SET status='paid' WHERE id=$1::uuid`, uuidOrNil(orderID))
+	if status == "succeeded" {
+		return tx.Commit(ctx) // idempotent: stock went down on first success
 	}
-	return nil
+	var shopID string
+	if err := tx.QueryRow(ctx,
+		`SELECT COALESCE(shop_id::text,'') FROM orders WHERE id=$1::uuid FOR UPDATE`,
+		uuidOrNil(orderID)).Scan(&shopID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	if shopID != "" {
+		rows, err := tx.Query(ctx,
+			`SELECT product_id::text,qty FROM order_items WHERE order_id=$1::uuid ORDER BY product_id`,
+			uuidOrNil(orderID))
+		if err != nil {
+			return err
+		}
+		type need struct {
+			productID string
+			qty       int
+		}
+		var needs []need
+		for rows.Next() {
+			var n need
+			if err := rows.Scan(&n.productID, &n.qty); err != nil {
+				rows.Close()
+				return err
+			}
+			needs = append(needs, n)
+		}
+		rows.Close()
+		// Lock the shop's cells first (fixed product order), verify, then
+		// decrement — all inside this transaction.
+		for _, n := range needs {
+			var have int
+			if err := tx.QueryRow(ctx,
+				`SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid FOR UPDATE`,
+				uuidOrNil(n.productID), uuidOrNil(shopID)).Scan(&have); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return ErrInsufficientStock
+				}
+				return err
+			}
+			if have < n.qty {
+				return ErrInsufficientStock
+			}
+		}
+		for _, n := range needs {
+			if _, err := tx.Exec(ctx,
+				`UPDATE product_stock SET qty = qty - $3 WHERE product_id=$1::uuid AND shop_id=$2::uuid`,
+				uuidOrNil(n.productID), uuidOrNil(shopID), n.qty); err != nil {
+				return err
+			}
+		}
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE payments SET status='succeeded',provider_payment_id=$2 WHERE id=$1::uuid`,
+		uuidOrNil(paymentID), providerPayment); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE orders SET status='paid' WHERE id=$1::uuid`, uuidOrNil(orderID)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // MarkPaymentRefunded applies Memory's refund rules verbatim.
@@ -1128,4 +1241,116 @@ func (p *Postgres) Feedbacks() []Feedback {
 		out = append(out, f)
 	}
 	return out
+}
+
+// pgExec covers the Query/Exec surface shared by *pgxpool.Pool and pgx.Tx.
+type pgExec interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// queryShops lists seed shops in fixed fulfillment order.
+func queryShops(ctx context.Context, db pgExec) ([]Shop, error) {
+	rows, err := db.Query(ctx, `SELECT id::text,name,address_line,city FROM shops ORDER BY position,id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Shop
+	for rows.Next() {
+		var s Shop
+		if err := rows.Scan(&s.ID, &s.Name, &s.AddressLine, &s.City); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// ensureShopsAndStock inserts missing seed shops, backfills missing stock
+// cells for the given products with the seed rule, and returns the shops in
+// fixed fulfillment order. Fully idempotent (ON CONFLICT DO NOTHING).
+func ensureShopsAndStock(ctx context.Context, db pgExec, productIDs []string) ([]Shop, error) {
+	for i, s := range seedShopDefs() {
+		if _, err := db.Exec(ctx,
+			`INSERT INTO shops(id,name,address_line,city,position)
+			 VALUES($1::uuid,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING`,
+			uuidOrNil(s.ID), s.Name, s.AddressLine, s.City, i+1); err != nil {
+			return nil, err
+		}
+	}
+	shops, err := queryShops(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	for _, pid := range productIDs {
+		for _, s := range shops {
+			if _, err := db.Exec(ctx,
+				`INSERT INTO product_stock(product_id,shop_id,qty)
+				 VALUES($1::uuid,$2::uuid,$3) ON CONFLICT (product_id,shop_id) DO NOTHING`,
+				uuidOrNil(pid), uuidOrNil(s.ID), stockQtyFor(pid, s.ID)); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return shops, nil
+}
+
+// ListShops returns the seed shops in fixed fulfillment order.
+func (p *Postgres) ListShops() []Shop {
+	shops, err := queryShops(pgCtx(), p.pool)
+	if err != nil {
+		return nil
+	}
+	return shops
+}
+
+// StockOf returns on-hand units for a product in a shop (0 when unknown).
+func (p *Postgres) StockOf(productID, shopID string) int {
+	var qty int
+	if err := p.pool.QueryRow(pgCtx(),
+		`SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid`,
+		uuidOrNil(productID), uuidOrNil(shopID)).Scan(&qty); err != nil {
+		return 0
+	}
+	return qty
+}
+
+// SeedShops inserts the fixed shop roster plus stock cells for every known
+// product. Idempotent: returns the number of newly added shops.
+func (p *Postgres) SeedShops() int {
+	ctx := pgCtx()
+	added := 0
+	for i, s := range seedShopDefs() {
+		tag, err := p.pool.Exec(ctx,
+			`INSERT INTO shops(id,name,address_line,city,position)
+			 VALUES($1::uuid,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING`,
+			uuidOrNil(s.ID), s.Name, s.AddressLine, s.City, i+1)
+		if err != nil {
+			return added
+		}
+		added += int(tag.RowsAffected())
+	}
+	rows, err := p.pool.Query(ctx, `SELECT id::text FROM products`)
+	if err != nil {
+		return added
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	shops := p.ListShops()
+	for _, pid := range ids {
+		for _, s := range shops {
+			_, _ = p.pool.Exec(ctx,
+				`INSERT INTO product_stock(product_id,shop_id,qty)
+				 VALUES($1::uuid,$2::uuid,$3) ON CONFLICT (product_id,shop_id) DO NOTHING`,
+				uuidOrNil(pid), uuidOrNil(s.ID), stockQtyFor(pid, s.ID))
+		}
+	}
+	return added
 }
