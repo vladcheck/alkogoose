@@ -626,9 +626,10 @@ div[data-testid="site-footer"] > nav a:hover {
 /* ---- Links ---- */
 a {
   color: var(--accent);
+  text-decoration: none;
 }
 a:hover {
-  text-decoration: underline;
+  text-decoration: none;
 }
 
 /* ---- Typography scale ---- */
@@ -839,6 +840,10 @@ div[data-testid="catalog-page"] > h1 {
 [data-testid="catalog-filters"] .filter-actions > button {
   flex: 1;
   height: 48px;
+  box-sizing: border-box;
+  padding: var(--sp-3) var(--sp-5);
+  font-size: var(--step-body);
+  border-radius: var(--r-sharp);
   display: flex;
   align-items: center;
   justify-content: center;
