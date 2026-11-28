@@ -107,6 +107,18 @@ export async function confirmUpload(client: ApiClient, id: string): Promise<Medi
   return client.request<MediaConfirm>("POST", `/uploads/${encodeURIComponent(id)}/confirm`);
 }
 
+export async function putUploadBlob(
+  client: ApiClient,
+  id: string,
+  bytes: BodyInit,
+  contentType: string,
+): Promise<void> {
+  await client.request<unknown>("PUT", `/uploads/${encodeURIComponent(id)}/blob`, {
+    raw: bytes,
+    contentType,
+  });
+}
+
 export async function listCatalog(
   client: ApiClient,
   query: CatalogQuery = {},

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
 import type { TestId } from "./shared";
 
@@ -15,8 +16,9 @@ export function ProductPhoto({
   name,
   url,
 }: { kind: string; name: string; url?: string } & TestId): ReactNode {
-  if (url) {
-    return <img src={url} alt={name} data-testid="product-photo" />;
+  const [failed, setFailed] = useState(false);
+  if (url && !failed) {
+    return <img src={url} alt={name} data-testid="product-photo" onError={() => setFailed(true)} />;
   }
   const monogram = KIND_MONOGRAM[kind.toLowerCase()] ?? "А";
   return (

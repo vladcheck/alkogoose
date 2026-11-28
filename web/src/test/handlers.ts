@@ -107,6 +107,7 @@ export function buildHandlers(state: ServerState): HttpHandler[] {
     ),
     http.post("/v1/uploads", () => HttpResponse.json(makeUpload(), { status: 201 })),
     http.delete("/v1/uploads/:id", () => new HttpResponse(null, { status: 204 })),
+    http.put("/v1/uploads/:id/blob", () => new HttpResponse(null, { status: 204 })),
     http.post("/v1/uploads/:id/confirm", ({ params }) =>
       HttpResponse.json(makeMediaConfirm(String(params["id"]))),
     ),

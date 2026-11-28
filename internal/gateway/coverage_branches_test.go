@@ -177,6 +177,14 @@ func TestUploadMeVibeBranches(t *testing.T) {
 	if err := json.Unmarshal(up.Body.Bytes(), &uv); err != nil {
 		t.Fatal(err)
 	}
+	putReq := httptest.NewRequest("PUT", "/v1/uploads/"+uv.UploadID+"/blob", bytes.NewReader([]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}))
+	putReq.Header.Set("Content-Type", "image/png")
+	putReq.Header.Set("Authorization", "Bearer "+tok)
+	putRec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(putRec, putReq)
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("put=%d body=%s", putRec.Code, putRec.Body.String())
+	}
 	if rec := doReq(t, s, "POST", "/v1/uploads/"+uv.UploadID+"/confirm", tok, nil); rec.Code != http.StatusOK {
 		t.Fatalf("confirm=%d", rec.Code)
 	}

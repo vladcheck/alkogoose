@@ -521,6 +521,9 @@ func (m *Memory) ConfirmUpload(id string) (Upload, error) {
 	if !ok {
 		return Upload{}, ErrNotFound
 	}
+	if len(m.blobs[id]) == 0 {
+		return Upload{}, ErrConflict
+	}
 	u.Status = "confirmed"
 	return *u, nil
 }

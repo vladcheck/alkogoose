@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -64,6 +65,10 @@ func (s *Server) handleUploadConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	up, err := s.Store.ConfirmUpload(r.PathValue("id"))
 	if err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			writeErr(w, http.StatusConflict, "conflict", "upload has no stored bytes; PUT blob bytes first")
+			return
+		}
 		writeErr(w, http.StatusNotFound, "not_found", "upload not found")
 		return
 	}

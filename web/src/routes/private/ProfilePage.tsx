@@ -9,11 +9,29 @@ import {
   deleteMe,
   getMe,
   patchMe,
+  putUploadBlob,
 } from "../../api/endpoints";
 import type { Address } from "../../api/types";
 import { Banner, Button, Modal, Skeleton, TextInput } from "../../ui/components";
 import { useSession } from "../../auth/session";
 import { usePrivateClient, errorMessage } from "./client";
+
+/** Сервер отклоняет blob больше 5MiB — проверяем заранее с понятной ошибкой. */
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+
+/** Читает файл как байты; FileReader — запасной путь для окружений без Blob.arrayBuffer. */
+async function readFileBytes(file: File): Promise<ArrayBuffer> {
+  if (typeof file.arrayBuffer === "function") return file.arrayBuffer();
+  const { promise, resolve, reject } = Promise.withResolvers<ArrayBuffer>();
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (reader.result instanceof ArrayBuffer) resolve(reader.result);
+    else reject(new Error("Не удалось прочитать файл"));
+  };
+  reader.onerror = () => reject(reader.error ?? new Error("Не удалось прочитать файл"));
+  reader.readAsArrayBuffer(file);
+  return promise;
+}
 /** Saved addresses come from `GET /v1/me` (`MeAggregate.addresses`). */
 export function ProfilePage(): ReactNode {
   const client = usePrivateClient();
@@ -80,6 +98,10 @@ export function ProfilePage(): ReactNode {
   }
 
   async function uploadAvatar(file: File): Promise<void> {
+    if (file.size > MAX_AVATAR_BYTES) {
+      setError("Файл слишком большой (максимум 5 МБ)");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -88,6 +110,12 @@ export function ProfilePage(): ReactNode {
         content_type: file.type || "application/octet-stream",
         size_bytes: file.size,
       });
+      await putUploadBlob(
+        client,
+        up.upload_id,
+        await readFileBytes(file),
+        file.type || "application/octet-stream",
+      );
       const confirmed = await confirmUpload(client, up.upload_id);
       const updated = await patchMe(client, { avatar_media_id: confirmed.media_id });
       setAvatarUrl(updated.avatar_url ?? confirmed.url);
@@ -218,7 +246,9 @@ export function ProfilePage(): ReactNode {
         </Button>
       </form>
       <div data-testid="avatar-upload">
-        {avatarUrl ? <img src={avatarUrl} alt="Аватар" width={96} /> : null}
+        {avatarUrl ? (
+          <img src={avatarUrl} alt="Аватар" width={96} onError={() => setAvatarUrl(undefined)} />
+        ) : null}
         <label>
           Аватар
           <input

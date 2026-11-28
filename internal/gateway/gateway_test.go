@@ -457,6 +457,14 @@ func TestVibeUploadsWebhook(t *testing.T) {
 			UploadID string `json:"upload_id"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &up)
+		putReq := httptest.NewRequest("PUT", "/v1/uploads/"+up.UploadID+"/blob", bytes.NewReader([]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}))
+		putReq.Header.Set("Content-Type", "image/png")
+		putReq.Header.Set("Authorization", "Bearer "+tok)
+		putRec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(putRec, putReq)
+		if putRec.Code != http.StatusOK {
+			t.Fatalf("put code=%d body=%s", putRec.Code, putRec.Body.String())
+		}
 		conf := doReq(t, s, "POST", "/v1/uploads/"+up.UploadID+"/confirm", tok, nil)
 		if conf.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", conf.Code, conf.Body.String())
@@ -503,6 +511,18 @@ func TestVibeUploadsWebhook(t *testing.T) {
 			UploadID string `json:"upload_id"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &up)
+		confEarly := doReq(t, s, "POST", "/v1/uploads/"+up.UploadID+"/confirm", tok, nil)
+		if confEarly.Code != http.StatusConflict {
+			t.Fatalf("confirm before PUT=%d, want 409 body=%s", confEarly.Code, confEarly.Body.String())
+		}
+		var earlyErr struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		}
+		_ = json.Unmarshal(confEarly.Body.Bytes(), &earlyErr)
+		if earlyErr.Code != "conflict" {
+			t.Fatalf("confirm before PUT code=%q, want %q body=%s", earlyErr.Code, "conflict", confEarly.Body.String())
+		}
 		if got := getBlob("", up.UploadID); got.Code != http.StatusNotFound {
 			t.Fatalf("GET before PUT=%d, want 404", got.Code)
 		}

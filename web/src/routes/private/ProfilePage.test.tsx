@@ -102,6 +102,84 @@ describe("ProfilePage", () => {
     expect(await screen.findByRole("img", { name: "Аватар" })).toBeInTheDocument();
   });
 
+  it("uploads avatar bytes via PUT before confirm", async () => {
+    const user = userEvent.setup();
+    authed();
+    renderProfile();
+    await screen.findByTestId("avatar-upload");
+    let putBytes: ArrayBuffer | null = null;
+    let putContentType: string | null = null;
+    server.use(
+      http.post("/v1/uploads", () => HttpResponse.json(makeUpload(), { status: 201 })),
+      http.put("/v1/uploads/:id/blob", async ({ request }) => {
+        putBytes = await request.arrayBuffer();
+        putContentType = request.headers.get("content-type");
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.post("/v1/uploads/:id/confirm", ({ params }) =>
+        HttpResponse.json(makeMediaConfirm(String(params["id"]))),
+      ),
+      http.patch("/v1/me", () =>
+        HttpResponse.json({ ...makeProfile(), avatar_url: "https://cdn.example/m.png" }),
+      ),
+    );
+    const file = new File(["bytes"], "ava.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText("Аватар"), file);
+    expect(await screen.findByRole("img", { name: "Аватар" })).toHaveAttribute(
+      "src",
+      "https://cdn.example/m.png",
+    );
+    expect(putContentType).toBe("image/png");
+    expect(putBytes ? new TextDecoder().decode(putBytes) : null).toBe("bytes");
+  });
+
+  it("stays on upload step on confirm conflict without patching", async () => {
+    const user = userEvent.setup();
+    authed();
+    renderProfile();
+    await screen.findByTestId("avatar-upload");
+    let patched = false;
+    server.use(
+      http.post("/v1/uploads", () => HttpResponse.json(makeUpload(), { status: 201 })),
+      http.put("/v1/uploads/:id/blob", () => new HttpResponse(null, { status: 204 })),
+      http.post("/v1/uploads/:id/confirm", () =>
+        HttpResponse.json({ code: "conflict", message: "Нет загруженных данных" }, { status: 409 }),
+      ),
+      http.patch("/v1/me", () => {
+        patched = true;
+        return HttpResponse.json(makeProfile());
+      }),
+    );
+    const file = new File(["x"], "ava.png", { type: "image/png" });
+    await user.upload(screen.getByLabelText("Аватар"), file);
+    expect(await screen.findByText("Нет загруженных данных")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Аватар" })).toHaveAttribute(
+      "src",
+      "https://cdn.example/a.png",
+    );
+    expect(patched).toBe(false);
+  });
+
+  it("rejects avatar larger than 5MiB before upload", async () => {
+    const user = userEvent.setup();
+    authed();
+    renderProfile();
+    await screen.findByTestId("avatar-upload");
+    let created = false;
+    server.use(
+      http.post("/v1/uploads", () => {
+        created = true;
+        return HttpResponse.json(makeUpload(), { status: 201 });
+      }),
+    );
+    const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "big.png", {
+      type: "image/png",
+    });
+    await user.upload(screen.getByLabelText("Аватар"), big);
+    expect(await screen.findByText("Файл слишком большой (максимум 5 МБ)")).toBeInTheDocument();
+    expect(created).toBe(false);
+  });
+
   it("adds and deletes address", async () => {
     const user = userEvent.setup();
     authed();

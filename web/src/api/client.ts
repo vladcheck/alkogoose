@@ -6,6 +6,10 @@ export interface RequestOptions {
   body?: unknown;
   query?: Record<string, string | number | boolean | undefined>;
   signal?: AbortSignal;
+  /** Raw binary body (e.g. upload bytes); when set, `body` is ignored. */
+  raw?: BodyInit;
+  /** Content-Type for `raw`; unset leaves fetch inference (Blob) in place. */
+  contentType?: string;
 }
 
 export interface ClientOptions {
@@ -92,14 +96,18 @@ export function createClient(options: ClientOptions): ApiClient {
     opts: RequestOptions | undefined,
     token: string | null,
   ): Promise<T> {
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-    };
+    const headers: Record<string, string> = {};
     if (token) headers["Authorization"] = `Bearer ${token}`;
+    const isRaw = opts?.raw !== undefined;
+    if (isRaw) {
+      if (opts?.contentType) headers["Content-Type"] = opts.contentType;
+    } else {
+      headers["Content-Type"] = "application/json";
+    }
     const res = await fetch(buildUrl(baseUrl, path, opts?.query), {
       method,
       headers,
-      body: opts?.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body: isRaw ? opts?.raw : opts?.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal: opts?.signal,
     });
     if (res.status === 204) return undefined as T;

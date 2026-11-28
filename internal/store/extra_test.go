@@ -201,6 +201,12 @@ func TestMemoryUploadsOccasions(t *testing.T) {
 	if _, err := s.UploadByID("nope"); err == nil {
 		t.Fatal("expected not-found")
 	}
+	if _, err := s.ConfirmUpload(up.ID); err != store.ErrConflict {
+		t.Fatalf("confirm without bytes: %+v %v, want ErrConflict", up, err)
+	}
+	if err := s.PutUploadBlob(up.ID, []byte{1, 2, 3, 4, 5}); err != nil {
+		t.Fatal(err)
+	}
 	c, err := s.ConfirmUpload(up.ID)
 	if err != nil || c.Status != "confirmed" {
 		t.Fatalf("confirm: %+v %v", c, err)
