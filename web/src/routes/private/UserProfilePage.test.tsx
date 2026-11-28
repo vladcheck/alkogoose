@@ -54,15 +54,17 @@ describe("UserProfilePage", () => {
   it("показывает все поля пользователя и профиля", async () => {
     authedClient();
     renderProfile();
-    expect(await screen.findByTestId("user-profile-email")).toHaveTextContent("buyer@example.com");
-    expect(screen.getByTestId("user-profile-account-title")).toHaveTextContent("Иван Покупателев");
+    expect(await screen.findByTestId("user-profile-header-email")).toHaveTextContent(
+      "buyer@example.com",
+    );
+    expect(screen.getByTestId("user-profile-header-name")).toHaveTextContent("Иван Покупателев");
     const expectedDate = formatAccountDate(makeBuyer().created_at);
     expect(expectedDate).not.toBe("");
     expect(expectedDate).not.toContain("2026-01-01T00:00:00Z");
-    expect(screen.getByTestId("user-profile-created")).toHaveTextContent(
+    expect(screen.getByTestId("user-profile-header-created")).toHaveTextContent(
       `С нами с ${expectedDate}`,
     );
-    expect(screen.getByTestId("user-profile-created")).not.toHaveTextContent(
+    expect(screen.getByTestId("user-profile-header-created")).not.toHaveTextContent(
       "2026-01-01T00:00:00Z",
     );
     expect(screen.getByTestId("user-profile-fullname")).toHaveTextContent("Иван Покупателев");
@@ -77,7 +79,7 @@ describe("UserProfilePage", () => {
   it("никогда не рендерит роли", async () => {
     authedClient();
     renderProfile();
-    await screen.findByTestId("user-profile-email");
+    await screen.findByTestId("user-profile-header-email");
     expect(screen.queryByText(/Роли/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/roles/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId("user-profile-roles")).not.toBeInTheDocument();
@@ -87,7 +89,7 @@ describe("UserProfilePage", () => {
   it("не рендерит пароль и секреты", async () => {
     authedClient();
     renderProfile();
-    await screen.findByTestId("user-profile-email");
+    await screen.findByTestId("user-profile-header-email");
     expect(screen.queryByText(/пароль/i)).not.toBeInTheDocument();
     expect(document.body.innerHTML).not.toMatch(/password_hash|refresh_token|access_token/i);
   });
@@ -131,7 +133,7 @@ describe("UserProfilePage", () => {
     );
     renderProfile();
     expect(await screen.findByTestId("user-profile-loading")).toBeInTheDocument();
-    expect(await screen.findByTestId("user-profile-email")).toBeInTheDocument();
+    expect(await screen.findByTestId("user-profile-header-email")).toBeInTheDocument();
   });
 
   it("показывает ошибку с повтором и повтор загружает данные", async () => {
@@ -148,7 +150,9 @@ describe("UserProfilePage", () => {
     expect(await screen.findByTestId("user-profile-error")).toBeInTheDocument();
     server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
     await userEvent.setup().click(screen.getByTestId("banner-retry"));
-    expect(await screen.findByTestId("user-profile-email")).toHaveTextContent("buyer@example.com");
+    expect(await screen.findByTestId("user-profile-header-email")).toHaveTextContent(
+      "buyer@example.com",
+    );
   });
   it("пустые поля профиля показывают прочерк", async () => {
     authedClient();
@@ -234,7 +238,13 @@ describe("UserProfileView restructure", () => {
       "src",
       "https://cdn.example/a.png",
     );
-    for (const id of ["user-profile-fullname", "user-profile-email", "user-profile-created"]) {
+    expect(screen.queryByTestId("user-profile-account")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("user-profile-account-title")).not.toBeInTheDocument();
+    for (const id of [
+      "user-profile-fullname",
+      "user-profile-header-email",
+      "user-profile-header-created",
+    ]) {
       expect(document.querySelectorAll(`[data-testid="${id}"]`)).toHaveLength(1);
     }
   });
