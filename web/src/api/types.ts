@@ -77,6 +77,7 @@ export interface MeAggregate {
   user: User;
   profile: Profile;
   cart: Cart;
+  addresses: Address[];
 }
 
 export interface Upload {

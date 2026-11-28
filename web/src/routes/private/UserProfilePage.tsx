@@ -15,12 +15,9 @@ import { errorMessage, usePrivateClient } from "./client";
  * them has a password/secret field). This view only renders the explicit
  * allow-list below, so even if a secret field ever appeared in a payload
  * it would never be rendered.
- *
- * NOTE: the BFF has no list-addresses operation (swagger exposes only
- * POST /v1/me/addresses and DELETE /v1/me/addresses/{id}), so the page
- * starts with an empty address list — same precedent as ProfilePage and
- * CheckoutPage. `UserProfileView` still renders full address rows
- * (label/line/city/postal/default) for addresses created in-session.
+ * Saved addresses come from `GET /v1/me` (`MeAggregate.addresses`).
+ * `UserProfileView` renders full address rows
+ * (label/line/city/postal/default) for the saved addresses.
  */
 export function UserProfileView({
   user,
@@ -142,5 +139,7 @@ export function UserProfilePage(): ReactNode {
     );
   }
 
-  return <UserProfileView user={data.user} profile={data.profile} />;
+  return (
+    <UserProfileView user={data.user} profile={data.profile} addresses={data.addresses ?? []} />
+  );
 }

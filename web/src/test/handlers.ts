@@ -50,7 +50,7 @@ export interface ServerState {
 
 export function defaultState(): ServerState {
   const buyer = makeBuyer();
-  const me = makeMe(buyer);
+  const me = { ...makeMe(buyer), addresses: [makeAddress("a-1")] };
   return {
     me,
     adminUser: { user: makeAdminUser(), profile: makeProfile("u-admin") },

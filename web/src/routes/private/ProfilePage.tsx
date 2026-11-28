@@ -14,10 +14,7 @@ import type { Address } from "../../api/types";
 import { Banner, Button, Modal, Skeleton, TextInput } from "../../ui/components";
 import { useSession } from "../../auth/session";
 import { usePrivateClient, errorMessage } from "./client";
-/**
- * NOTE: BFF has no GET /me/addresses — the address list starts empty and
- * grows via POST in-session. NEEDS_CONTEXT: list-addresses op.
- */
+/** Saved addresses come from `GET /v1/me` (`MeAggregate.addresses`). */
 export function ProfilePage(): ReactNode {
   const client = usePrivateClient();
   const session = useSession();
@@ -45,6 +42,7 @@ export function ProfilePage(): ReactNode {
       setFullName(me.profile.full_name);
       setBirthdate(me.profile.birthdate ?? "");
       setAvatarUrl(me.profile.avatar_url);
+      setAddresses(me.addresses ?? []);
     } catch (e) {
       setError(errorMessage(e));
     } finally {

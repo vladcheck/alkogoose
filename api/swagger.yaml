@@ -1344,6 +1344,7 @@ components:
         - user
         - profile
         - cart
+        - addresses
       properties:
         user:
           $ref: '#/components/schemas/User'
@@ -1351,6 +1352,10 @@ components:
           $ref: '#/components/schemas/Profile'
         cart:
           $ref: '#/components/schemas/Cart'
+        addresses:
+          type: array
+          items:
+            $ref: '#/components/schemas/Address'
     Upload:
       type: object
       required:

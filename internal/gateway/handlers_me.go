@@ -26,13 +26,22 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := s.Store.ProfileOf(u.ID)
+	addrs := s.Store.AddressesOf(u.ID)
+	addrViews := make([]map[string]any, 0, len(addrs))
+	for _, a := range addrs {
+		addrViews = append(addrViews, map[string]any{
+			"id": a.ID, "label": a.Label, "line": a.Line, "city": a.City,
+			"postal_code": a.Postal, "is_default": a.IsDefault,
+		})
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user": toUserView(u),
 		"profile": map[string]any{
 			"id": u.ID, "full_name": p.FullName, "birthdate": p.Birthdate,
 			"avatar_url": p.AvatarURL, "age_verified": p.AgeVerified,
 		},
-		"cart": s.cartView(u.ID),
+		"cart":      s.cartView(u.ID),
+		"addresses": addrViews,
 	})
 }
 

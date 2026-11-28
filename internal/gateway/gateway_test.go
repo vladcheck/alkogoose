@@ -117,10 +117,21 @@ func TestMeUsers(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 			t.Fatal(err)
 		}
-		for _, k := range []string{"user", "profile", "cart"} {
+		for _, k := range []string{"user", "profile", "cart", "addresses"} {
 			if _, ok := out[k]; !ok {
 				t.Fatalf("missing key %s", k)
 			}
+		}
+		raw, ok := out["addresses"]
+		if !ok || raw == nil {
+			t.Fatalf("addresses key must be present and non-nil, got %v", raw)
+		}
+		addrs, ok := raw.([]any)
+		if !ok {
+			t.Fatalf("addresses must be an array, got %T", raw)
+		}
+		if len(addrs) != 0 {
+			t.Fatalf("expected empty addresses, got %v", raw)
 		}
 	})
 	t.Run("patch profile", func(t *testing.T) {
@@ -130,17 +141,54 @@ func TestMeUsers(t *testing.T) {
 		}
 	})
 	t.Run("addresses add+delete", func(t *testing.T) {
-		rec := doReq(t, s, "POST", "/v1/me/addresses", tok, map[string]string{"label": "home", "line": "Main 1"})
+		rec := doReq(t, s, "POST", "/v1/me/addresses", tok, map[string]any{"label": "home", "line": "Main 1", "city": "Moscow", "postal_code": "101000", "is_default": true})
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
 		var a struct {
-			ID string `json:"id"`
+			ID        string `json:"id"`
+			Label     string `json:"label"`
+			Line      string `json:"line"`
+			City      string `json:"city"`
+			Postal    string `json:"postal_code"`
+			IsDefault bool   `json:"is_default"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &a)
+		me := doReq(t, s, "GET", "/v1/me", tok, nil)
+		if me.Code != http.StatusOK {
+			t.Fatalf("code=%d body=%s", me.Code, me.Body.String())
+		}
+		var agg struct {
+			Addresses []struct {
+				ID        string `json:"id"`
+				Label     string `json:"label"`
+				Line      string `json:"line"`
+				City      string `json:"city"`
+				Postal    string `json:"postal_code"`
+				IsDefault bool   `json:"is_default"`
+			} `json:"addresses"`
+		}
+		if err := json.Unmarshal(me.Body.Bytes(), &agg); err != nil {
+			t.Fatal(err)
+		}
+		if agg.Addresses == nil || len(agg.Addresses) != 1 {
+			t.Fatalf("expected 1 address in GET /me, got %+v", agg.Addresses)
+		}
+		got := agg.Addresses[0]
+		if got.ID != a.ID || got.Label != "home" || got.Line != "Main 1" || got.City != "Moscow" || got.Postal != "101000" || !got.IsDefault {
+			t.Fatalf("address mismatch: %+v", got)
+		}
 		rec2 := doReq(t, s, "DELETE", "/v1/me/addresses/"+a.ID, tok, nil)
 		if rec2.Code != http.StatusNoContent {
 			t.Fatalf("code=%d", rec2.Code)
+		}
+		me2 := doReq(t, s, "GET", "/v1/me", tok, nil)
+		var agg2 struct {
+			Addresses []map[string]any `json:"addresses"`
+		}
+		_ = json.Unmarshal(me2.Body.Bytes(), &agg2)
+		if agg2.Addresses == nil || len(agg2.Addresses) != 0 {
+			t.Fatalf("expected empty non-nil addresses after delete, got %+v", agg2.Addresses)
 		}
 		rec3 := doReq(t, s, "DELETE", "/v1/me/addresses/"+a.ID, tok, nil)
 		if rec3.Code != http.StatusNotFound {

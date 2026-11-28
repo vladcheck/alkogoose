@@ -76,8 +76,8 @@ export function makeCart(items: CartItem[] = [makeCartItem()]): Cart {
   return { items, total: { amount_minor: total, currency: "RUB" } };
 }
 
-export function makeMe(user: User = makeBuyer()): MeAggregate {
-  return { user, profile: makeProfile(user.id), cart: makeCart() };
+export function makeMe(user: User = makeBuyer(), addresses: Address[] = []): MeAggregate {
+  return { user, profile: makeProfile(user.id), cart: makeCart(), addresses };
 }
 
 export function makeTokens(user: User = makeBuyer()): {

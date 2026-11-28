@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Navigate, useNavigate } from "react-router";
-import { addAddress, createOrder, getCart, getOrder, payOrder } from "../../api/endpoints";
+import { addAddress, createOrder, getCart, getMe, getOrder, payOrder } from "../../api/endpoints";
 import { ApiError } from "../../api/client";
 import type { Address, Cart } from "../../api/types";
 import { Banner, Button, PriceTag, Select, Skeleton } from "../../ui/components";
@@ -15,10 +15,7 @@ function sleep(ms: number): Promise<unknown> {
   return promise;
 }
 
-/**
- * NOTE: BFF has no GET /me/addresses — the address list starts empty and
- * grows via POST /me/addresses in-session. NEEDS_CONTEXT: list-addresses op.
- */
+/** Saved addresses come from `GET /v1/me` (`MeAggregate.addresses`). */
 export function CheckoutPage(): ReactNode {
   const client = usePrivateClient();
   const navigate = useNavigate();
@@ -44,6 +41,13 @@ export function CheckoutPage(): ReactNode {
       .then(setCart)
       .catch((e: unknown) => setError(errorMessage(e)))
       .finally(() => setLoading(false));
+    getMe(client)
+      .then((me) => {
+        const saved = me.addresses ?? [];
+        setAddresses(saved);
+        setAddressId((prev) => prev || saved.find((a) => a.is_default)?.id || saved[0]?.id || "");
+      })
+      .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

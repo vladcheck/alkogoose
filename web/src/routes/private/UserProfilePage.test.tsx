@@ -80,6 +80,26 @@ describe("UserProfilePage", () => {
     expect(screen.getByTestId("user-profile-edit-link")).toHaveAttribute("href", "/me");
   });
 
+  it("показывает сохранённый адрес из GET /v1/me", async () => {
+    authedClient();
+    const user = makeBuyer();
+    server.use(
+      http.get("/v1/me", () =>
+        HttpResponse.json({ ...makeMe(user), addresses: [makeAddress("a-1")] }),
+      ),
+    );
+    renderProfile();
+    expect(await screen.findByTestId("user-profile-address-a-1")).toBeInTheDocument();
+    expect(screen.getByTestId("user-profile-address-label-a-1")).toHaveTextContent("Дом");
+    expect(screen.getByTestId("user-profile-address-line-a-1")).toHaveTextContent("ул. Ленина, 1");
+    expect(screen.getByTestId("user-profile-address-city-a-1")).toHaveTextContent("Москва");
+    expect(screen.getByTestId("user-profile-address-postal-a-1")).toHaveTextContent("101000");
+    expect(screen.getByTestId("user-profile-address-default-a-1")).toHaveTextContent(
+      "По умолчанию",
+    );
+    expect(screen.queryByTestId("user-profile-addresses-empty")).not.toBeInTheDocument();
+  });
+
   it("показывает скелетон во время загрузки", async () => {
     authedClient();
     server.use(
