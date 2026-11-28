@@ -9,6 +9,10 @@
 
   /* Spec §user-profile headings: exact 24px title — no existing step equals 24px (h2 = 26px, h3 = 20px). */
   --step-profile-title: 24px;
+  /* Spec §product-detail title: mandates 36px — no step equals it (--step-h1 is 34px). */
+  --step-product-title: 36px;
+  /* Spec §product-detail price: mandates 40px — nothing close in the type scale. */
+  --step-product-price: 40px;
   --step-body: 16px;
   --step-small: 14px;
   --step-tiny: 12px;
@@ -43,6 +47,8 @@
   --r-cta: 8px;
   /* Pill radius for the success Badge (spec: 16px). */
   --r-pill: 16px;
+  /* Spec §product-detail gallery radius 16px: between --r-card (10px) and --r-round. */
+  --r-product-gallery: 16px;
   --bw-line: 1px;
   --bw-strong: 2px;
   --underline-offset: 3px;

@@ -99,54 +99,112 @@ export function ProductPage(): ReactNode {
 
   return (
     <div data-testid="product-detail">
-      <Link to="/">← Назад в каталог</Link>
-      <ProductPhoto kind={product.kind} name={product.name} url={product.photo_urls?.[0]} />
-      <h1>{product.name}</h1>
-      <p>
-        {[
-          product.kind,
-          product.brand,
-          product.vintage_year ? String(product.vintage_year) : "",
-          product.volume_ml ? `${product.volume_ml} мл` : "",
-          product.abv_bp ? abv(product.abv_bp) : "",
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
-      {product.tags?.length ? <p>{product.tags.join(", ")}</p> : null}
-      {product.description ? <p>{product.description}</p> : null}
-      <PriceTag money={product.price} data-testid="product-price" />
-      {product.in_stock ? (
-        <Badge tone="success">В наличии</Badge>
-      ) : (
-        <Badge tone="warning">Нет в наличии</Badge>
-      )}
-      <div data-testid="qty-stepper">
-        <IconButton
-          label="Уменьшить количество"
-          data-testid="decr"
-          disabled={qty <= 1}
-          onClick={() => setQty((q) => Math.max(1, q - 1))}
-        >
-          <span aria-hidden="true">−</span>
-        </IconButton>
-        <span data-testid="qty">{qty}</span>
-        <IconButton
-          label="Увеличить количество"
-          data-testid="incr"
-          onClick={() => setQty((q) => q + 1)}
-        >
-          <span aria-hidden="true">+</span>
-        </IconButton>
+      <div data-testid="product-layout">
+        <Link to="/">← Назад в каталог</Link>
+        <div>
+          <div data-testid="product-gallery">
+            <ProductPhoto kind={product.kind} name={product.name} url={product.photo_urls?.[0]} />
+            {/* Reserved for future product images; intentionally empty. */}
+            <div data-testid="product-thumbs" />
+          </div>
+          <div>
+            <h1>{product.name}</h1>
+            <p data-testid="product-meta">
+              {[
+                product.kind,
+                product.brand,
+                product.vintage_year ? String(product.vintage_year) : "",
+                product.volume_ml ? `${product.volume_ml} мл` : "",
+                product.abv_bp ? abv(product.abv_bp) : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            {product.tags?.length ? (
+              <p data-testid="product-tags">
+                {product.tags.map((tag, i, arr) => (
+                  <span key={tag}>
+                    {tag}
+                    {i < arr.length - 1 ? ", " : ""}
+                  </span>
+                ))}
+              </p>
+            ) : null}
+            <div data-testid="product-price-block">
+              <PriceTag money={product.price} data-testid="product-price" />
+              {product.in_stock ? (
+                <Badge tone="success">В наличии</Badge>
+              ) : (
+                <Badge tone="warning">Нет в наличии</Badge>
+              )}
+            </div>
+            <div data-testid="product-purchase">
+              <div data-testid="qty-stepper">
+                <IconButton
+                  label="Уменьшить количество"
+                  data-testid="decr"
+                  disabled={qty <= 1}
+                  onClick={() => setQty((q) => Math.max(1, q - 1))}
+                >
+                  <span aria-hidden="true">−</span>
+                </IconButton>
+                <span data-testid="qty">{qty}</span>
+                <IconButton
+                  label="Увеличить количество"
+                  data-testid="incr"
+                  onClick={() => setQty((q) => q + 1)}
+                >
+                  <span aria-hidden="true">+</span>
+                </IconButton>
+              </div>
+              <Button
+                data-testid="add-to-cart"
+                disabled={!product.in_stock}
+                onClick={() => void addToCart()}
+              >
+                В корзину
+              </Button>
+            </div>
+          </div>
+        </div>
+        <div data-testid="product-divider" />
+        <div data-testid="product-details">
+          {product.description ? (
+            <div data-testid="product-description-full">{product.description}</div>
+          ) : null}
+          <div data-testid="product-specs">
+            <div>
+              <span>Тип</span>
+              <span>{product.kind}</span>
+            </div>
+            {product.brand ? (
+              <div>
+                <span>Бренд</span>
+                <span>{product.brand}</span>
+              </div>
+            ) : null}
+            {product.volume_ml ? (
+              <div>
+                <span>Объём</span>
+                <span>{`${product.volume_ml} мл`}</span>
+              </div>
+            ) : null}
+            {product.abv_bp ? (
+              <div>
+                <span>Крепость</span>
+                <span>{abv(product.abv_bp)}</span>
+              </div>
+            ) : null}
+            {product.vintage_year ? (
+              <div>
+                <span>Винтаж</span>
+                <span>{String(product.vintage_year)}</span>
+              </div>
+            ) : null}
+          </div>
+        </div>
+        {toast ? <p role="status">{toast}</p> : null}
       </div>
-      <Button
-        data-testid="add-to-cart"
-        disabled={!product.in_stock}
-        onClick={() => void addToCart()}
-      >
-        В корзину
-      </Button>
-      {toast ? <p role="status">{toast}</p> : null}
     </div>
   );
 }
