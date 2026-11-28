@@ -14,6 +14,8 @@ const meta = {
     ],
     quantities: { "p-1": 2 },
     onAdd: fn(),
+    onDecrement: fn(),
+    onRemove: fn(),
     onResetFilters: fn(),
   },
 } satisfies Meta<typeof ProductCardGrid>;

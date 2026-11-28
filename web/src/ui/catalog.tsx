@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { SquarePlus } from "lucide-react";
+import { Minus, SquarePlus, Trash2 } from "lucide-react";
 import type { ProductCard } from "@/api/types";
 import { Badge, Button, Card, Empty, IconButton, PriceTag, ProductPhoto } from "@/ui/components";
 
@@ -196,6 +196,8 @@ export interface ProductCardGridProps {
   quantities?: Record<string, number>;
   pendingIds?: Record<string, boolean>;
   onAdd: (id: string) => void;
+  onDecrement: (id: string) => void;
+  onRemove: (id: string) => void;
   onResetFilters: () => void;
 }
 
@@ -204,6 +206,8 @@ export function ProductCardGrid({
   quantities = {},
   pendingIds = {},
   onAdd,
+  onDecrement,
+  onRemove,
   onResetFilters,
 }: ProductCardGridProps): ReactNode {
   if (items.length === 0) {
@@ -235,7 +239,25 @@ export function ProductCardGrid({
             </div>
             <div data-testid={`cart-controls-${p.id}`}>
               {(quantities[p.id] ?? 0) > 0 && (
-                <span data-testid={`cart-count-${p.id}`}>{quantities[p.id]}</span>
+                <>
+                  <IconButton
+                    label={`Уменьшить ${p.name}`}
+                    data-testid={`card-decr-${p.id}`}
+                    disabled={pendingIds[p.id]}
+                    onClick={() => onDecrement(p.id)}
+                  >
+                    <Minus size={20} aria-hidden="true" />
+                  </IconButton>
+                  <span data-testid={`cart-count-${p.id}`}>{quantities[p.id]}</span>
+                  <IconButton
+                    label={`Удалить ${p.name}`}
+                    data-testid={`card-remove-${p.id}`}
+                    disabled={pendingIds[p.id]}
+                    onClick={() => onRemove(p.id)}
+                  >
+                    <Trash2 size={20} aria-hidden="true" />
+                  </IconButton>
+                </>
               )}
               <IconButton
                 label={`Добавить ${p.name} в корзину`}

@@ -4,7 +4,7 @@ import type { ChangeEvent, ReactNode } from "react";
 import type { ApiClient } from "@/api/client";
 import { ApiError, createClient } from "@/api/client";
 import { getCart, listCatalog, putCart } from "@/api/endpoints";
-import type { ProductCard } from "@/api/types";
+import type { Cart, ProductCard } from "@/api/types";
 import { getTestClient, useSession } from "@/auth/session";
 import { loadTokens } from "@/auth/storage";
 import { Banner, Pagination, Skeleton } from "@/ui/components";
@@ -148,7 +148,10 @@ export function CatalogPage(): ReactNode {
     };
   }, [client, status]);
 
-  async function addOne(productId: string): Promise<void> {
+  async function writeCart(
+    productId: string,
+    compute: (items: Cart["items"]) => { product_id: string; qty: number }[],
+  ): Promise<void> {
     if (status === "guest" || status === "loading") {
       await navigate("/login?next=/");
       return;
@@ -156,23 +159,47 @@ export function CatalogPage(): ReactNode {
     setPendingIds((prev) => ({ ...prev, [productId]: true }));
     try {
       const cart = await getCart(client);
-      const existing = cart.items.find((i) => i.product_id === productId);
-      const merged = [
-        ...cart.items
-          .filter((i) => i.product_id !== productId)
-          .map((i) => ({ product_id: i.product_id, qty: i.qty })),
-        { product_id: productId, qty: (existing?.qty ?? 0) + 1 },
-      ];
-      const updated = await putCart(client, { items: merged });
+      const updated = await putCart(client, { items: compute(cart.items) });
       const next: Record<string, number> = {};
       for (const item of updated.items) next[item.product_id] = item.qty;
       setQuantities(next);
       await refreshMe();
     } catch {
-      // failed add keeps the old count
+      // failed write keeps the old count
     } finally {
       setPendingIds((prev) => ({ ...prev, [productId]: false }));
     }
+  }
+
+  async function addOne(productId: string): Promise<void> {
+    await writeCart(productId, (lines) => {
+      const existing = lines.find((i) => i.product_id === productId);
+      return [
+        ...lines
+          .filter((i) => i.product_id !== productId)
+          .map((i) => ({ product_id: i.product_id, qty: i.qty })),
+        { product_id: productId, qty: (existing?.qty ?? 0) + 1 },
+      ];
+    });
+  }
+
+  function changeQty(productId: string, delta: number): void {
+    void writeCart(productId, (lines) =>
+      lines
+        .map((i) => ({
+          product_id: i.product_id,
+          qty: i.qty + (i.product_id === productId ? delta : 0),
+        }))
+        .filter((i) => i.qty >= 1),
+    );
+  }
+
+  function removeLine(productId: string): void {
+    void writeCart(productId, (lines) =>
+      lines
+        .filter((i) => i.product_id !== productId)
+        .map((i) => ({ product_id: i.product_id, qty: i.qty })),
+    );
   }
 
   function setFilter(patch: Record<string, string>): void {
@@ -207,6 +234,8 @@ export function CatalogPage(): ReactNode {
             <ProductCardGrid
               items={[]}
               onAdd={(id) => void addOne(id)}
+              onDecrement={(id) => changeQty(id, -1)}
+              onRemove={(id) => removeLine(id)}
               onResetFilters={resetFilters}
             />
           ) : (
@@ -216,6 +245,8 @@ export function CatalogPage(): ReactNode {
                 quantities={quantities}
                 pendingIds={pendingIds}
                 onAdd={(id) => void addOne(id)}
+                onDecrement={(id) => changeQty(id, -1)}
+                onRemove={(id) => removeLine(id)}
                 onResetFilters={resetFilters}
               />
               <Pagination
