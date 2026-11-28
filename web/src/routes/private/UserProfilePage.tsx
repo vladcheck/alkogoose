@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { getMe } from "../../api/endpoints";
 import type { Address, MeAggregate, Profile, User } from "../../api/types";
-import { Badge, Banner, Empty, Skeleton } from "../../ui/components";
+import { Badge, Banner, Card, Empty, Skeleton } from "../../ui/components";
+import { formatAccountDate } from "../../ui/format";
 import { errorMessage, usePrivateClient } from "./client";
 
 /**
@@ -33,15 +34,13 @@ export function UserProfileView({
       <h1>Мои данные</h1>
 
       <section aria-label="Аккаунт">
-        <h2>Аккаунт</h2>
-        <dl>
-          <dt>Email</dt>
-          <dd data-testid="user-profile-email">{user.email}</dd>
-          <dt>Роли</dt>
-          <dd data-testid="user-profile-roles">{user.roles.join(", ") || "—"}</dd>
-          <dt>Создан</dt>
-          <dd data-testid="user-profile-created">{user.created_at}</dd>
-        </dl>
+        <Card data-testid="user-profile-account">
+          <h2 data-testid="user-profile-account-title">{profile.full_name || user.email}</h2>
+          <p>
+            Email: <span data-testid="user-profile-email">{user.email}</span>
+          </p>
+          <p data-testid="user-profile-created">С нами с {formatAccountDate(user.created_at)}</p>
+        </Card>
       </section>
 
       <section aria-label="Профиль">

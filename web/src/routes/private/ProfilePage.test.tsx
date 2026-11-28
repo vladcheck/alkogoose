@@ -55,6 +55,22 @@ describe("ProfilePage", () => {
     expect(await screen.findByText("buyer@example.com")).toBeInTheDocument();
   });
 
+  it("never renders user roles in buyer-facing UI", async () => {
+    authed();
+    renderProfile();
+    await screen.findByTestId("profile-form");
+    expect(screen.queryByText("Роли")).not.toBeInTheDocument();
+    expect(screen.queryByText("buyer")).not.toBeInTheDocument();
+  });
+
+  it("renders account creation date formatted, not raw ISO", async () => {
+    authed();
+    renderProfile();
+    await screen.findByTestId("profile-form");
+    expect(await screen.findByText("С нами с 1 января 2026")).toBeInTheDocument();
+    expect(screen.queryByText("2026-01-01T00:00:00Z")).not.toBeInTheDocument();
+  });
+
   it("shows inline error when save fails", async () => {
     const user = userEvent.setup();
     authed();

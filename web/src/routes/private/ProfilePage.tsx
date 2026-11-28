@@ -12,7 +12,8 @@ import {
   putUploadBlob,
 } from "../../api/endpoints";
 import type { Address } from "../../api/types";
-import { Banner, Button, Modal, Skeleton, TextInput } from "../../ui/components";
+import { Banner, Button, Card, Modal, Skeleton, TextInput } from "../../ui/components";
+import { formatAccountDate } from "../../ui/format";
 import { useSession } from "../../auth/session";
 import { usePrivateClient, errorMessage } from "./client";
 
@@ -215,14 +216,13 @@ export function ProfilePage(): ReactNode {
       {error ? <Banner tone="error" message={error} /> : null}
       {saved && !error ? <p role="status">Профиль сохранён</p> : null}
       {user ? (
-        <dl>
-          <dt>Email</dt>
-          <dd>{user.email}</dd>
-          <dt>Роли</dt>
-          <dd>{user.roles.join(", ")}</dd>
-          <dt>Создан</dt>
-          <dd>{user.created_at}</dd>
-        </dl>
+        <Card data-testid="account-info">
+          {fullName ? <h2>{fullName}</h2> : null}
+          <div>
+            <span>Email</span> <span>{user.email}</span>
+          </div>
+          <p>С нами с {formatAccountDate(user.created_at)}</p>
+        </Card>
       ) : null}
       <form data-testid="profile-form" onSubmit={(e) => void saveProfile(e)}>
         <TextInput

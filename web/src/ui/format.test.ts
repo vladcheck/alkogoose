@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { abv, formatDate, formatMoney } from "./format";
+import { abv, formatAccountDate, formatDate, formatMoney } from "./format";
 
 describe("format", () => {
   it("formatMoney converts minor units without float artifacts", () => {
@@ -16,6 +16,15 @@ describe("format", () => {
 
   it("formatDate formats ru-RU date", () => {
     expect(formatDate("2026-11-03T00:00:00Z")).toContain("2026");
+  });
+
+  it("formatAccountDate renders human Russian date", () => {
+    expect(formatAccountDate("2026-01-15T00:00:00Z")).toBe("15 января 2026");
+  });
+
+  it("formatAccountDate falls back to empty string on invalid input", () => {
+    expect(formatAccountDate("")).toBe("");
+    expect(formatAccountDate("not-a-date")).toBe("");
   });
 
   it("abv converts basis points", () => {

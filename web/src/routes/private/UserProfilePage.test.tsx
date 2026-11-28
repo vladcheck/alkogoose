@@ -9,6 +9,7 @@ import { __setClient, SessionProvider } from "../../auth/session";
 import { server } from "../../test/handlers";
 import { makeAddress, makeBuyer, makeMe, makeProfile } from "../../test/factories";
 import { UserProfilePage, UserProfileView } from "./UserProfilePage";
+import { formatAccountDate } from "../../ui/format";
 
 function authedClient(): void {
   localStorage.setItem(
@@ -54,8 +55,16 @@ describe("UserProfilePage", () => {
     authedClient();
     renderProfile();
     expect(await screen.findByTestId("user-profile-email")).toHaveTextContent("buyer@example.com");
-    expect(screen.getByTestId("user-profile-roles")).toHaveTextContent("buyer");
-    expect(screen.getByTestId("user-profile-created")).toHaveTextContent("2026-01-01");
+    expect(screen.getByTestId("user-profile-account-title")).toHaveTextContent("Иван Покупателев");
+    const expectedDate = formatAccountDate(makeBuyer().created_at);
+    expect(expectedDate).not.toBe("");
+    expect(expectedDate).not.toContain("2026-01-01T00:00:00Z");
+    expect(screen.getByTestId("user-profile-created")).toHaveTextContent(
+      `С нами с ${expectedDate}`,
+    );
+    expect(screen.getByTestId("user-profile-created")).not.toHaveTextContent(
+      "2026-01-01T00:00:00Z",
+    );
     expect(screen.getByTestId("user-profile-fullname")).toHaveTextContent("Иван Покупателев");
     expect(screen.getByTestId("user-profile-birthdate")).toHaveTextContent("1990-01-01");
     expect(screen.getByTestId("user-profile-age")).toHaveTextContent("Возраст подтверждён");
@@ -63,6 +72,16 @@ describe("UserProfilePage", () => {
       "src",
       "https://cdn.example/a.png",
     );
+  });
+
+  it("никогда не рендерит роли", async () => {
+    authedClient();
+    renderProfile();
+    await screen.findByTestId("user-profile-email");
+    expect(screen.queryByText(/Роли/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/roles/i)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("user-profile-roles")).not.toBeInTheDocument();
+    expect(document.body.innerHTML).not.toMatch(/buyer<\/|"buyer"|>buyer</);
   });
 
   it("не рендерит пароль и секреты", async () => {
