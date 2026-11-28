@@ -32,12 +32,12 @@ go.work.sum
 # .idea/
 # .vscode/
 
-# web frontend artifacts
-web/node_modules/
-web/dist/
-web/coverage/
-web/test-results/
-web/playwright-report/
+# build and test artifacts
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
 
 *storybook.log
 storybook-static
