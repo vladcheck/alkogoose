@@ -90,7 +90,7 @@ body {
   min-width: 0;
 }
 
-::focus-visible {
+:focus-visible {
   outline: var(--bw-strong) solid var(--accent);
   outline-offset: 2px;
 }
