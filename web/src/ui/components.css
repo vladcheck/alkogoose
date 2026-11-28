@@ -610,6 +610,7 @@ div[data-testid="product-card"] > a[data-testid="product-card-link"]:hover {
 }
 div[data-testid="product-card-actions"] {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: var(--sp-2);
@@ -619,6 +620,21 @@ div[data-testid="product-card-actions"] > div {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+  min-width: 0;
+}
+div[data-testid="product-card-actions"] > div:first-child {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+}
+div[data-testid="product-card-actions"] > div:first-child > span {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+div[data-testid="product-card-actions"] > div[data-testid^="cart-controls-"] {
+  flex: 0 0 auto;
 }
 div[data-testid="product-card-actions"] button[data-testid^="add-to-cart-"] {
   display: inline-flex;
