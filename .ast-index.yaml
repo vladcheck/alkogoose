@@ -1,0 +1,5 @@
+# ast-index project config — structural index of hand-written sources for millisecond lookups.
+exclude:
+  - gen/ # generated protobuf Go output, never hand-edited
+  - web/public/img/seed/ # ~200 binary seed JPEGs, no AST signal
+  - web/public/mockServiceWorker.js # generated MSW worker, upstream vendored file
