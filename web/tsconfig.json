@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "types": ["vitest/globals", "@testing-library/jest-dom", "vite/client"]
   },
-  "include": ["src", "vite.config.ts", "vitest.config.ts"]
+  "include": ["src", "vite.config.ts", "vitest.config.ts", "vitest.storybook.config.ts"]
 }

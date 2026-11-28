@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:stories": "vitest run --config vitest.storybook.config.ts",
     "coverage": "vitest run --coverage",
     "lint": "oxlint . --max-warnings 0 && oxfmt --check .",
     "typecheck": "tsc --noEmit",
