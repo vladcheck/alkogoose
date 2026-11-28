@@ -125,6 +125,31 @@ describe("CatalogPage", () => {
     await waitFor(() => expect(screen.queryByTestId("cart-count-p-1")).not.toBeInTheDocument());
   });
 
+  it("карточка упорядочивает контролы: минус, счётчик, плюс, корзина", async () => {
+    seedCart(5);
+    renderCatalog();
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    const controls = await screen.findByTestId("cart-controls-p-1");
+    const order = ["card-decr-p-1", "cart-count-p-1", "add-to-cart-p-1", "card-remove-p-1"].map(
+      (id) => controls.querySelector(`[data-testid="${id}"]`),
+    );
+    for (const el of order) expect(el).not.toBeNull();
+    for (let i = 0; i < order.length - 1; i += 1) {
+      expect(order[i]!.compareDocumentPosition(order[i + 1]!)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    }
+  });
+
+  it("плюс карточки — плоский glyph без рамки-бокса", async () => {
+    seedCart(5);
+    renderCatalog();
+    await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
+    const plus = await screen.findByTestId("add-to-cart-p-1");
+    expect(plus.querySelector("svg")).toHaveClass("lucide-plus");
+    expect(plus.querySelector("svg")).not.toHaveClass("lucide-square-plus");
+  });
+
   it("пустая выдача показывает CTA сброса", async () => {
     server.use(
       http.get("/v1/catalog", () =>

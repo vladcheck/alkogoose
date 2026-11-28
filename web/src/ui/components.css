@@ -871,6 +871,12 @@ div[data-testid="product-card-actions"] > div:first-child > span {
 div[data-testid="product-card-actions"] > div[data-testid^="cart-controls-"] {
   flex: 0 0 auto;
 }
+div[data-testid="product-card-actions"]
+  > div[data-testid^="cart-controls-"]
+  > button[data-icon="true"] {
+  min-width: calc(var(--hit-min) * 2 / 3);
+  min-height: calc(var(--hit-min) * 2 / 3);
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,

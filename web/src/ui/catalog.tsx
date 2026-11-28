@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { Minus, SquarePlus, Trash2 } from "lucide-react";
+import { Minus, Plus, Trash2 } from "lucide-react";
 import type { ProductCard } from "@/api/types";
 import { Badge, Button, Card, Empty, IconButton, PriceTag, ProductPhoto } from "@/ui/components";
 
@@ -246,17 +246,9 @@ export function ProductCardGrid({
                     disabled={pendingIds[p.id]}
                     onClick={() => onDecrement(p.id)}
                   >
-                    <Minus size={20} aria-hidden="true" />
+                    <Minus size={13} aria-hidden="true" />
                   </IconButton>
                   <span data-testid={`cart-count-${p.id}`}>{quantities[p.id]}</span>
-                  <IconButton
-                    label={`Удалить ${p.name}`}
-                    data-testid={`card-remove-${p.id}`}
-                    disabled={pendingIds[p.id]}
-                    onClick={() => onRemove(p.id)}
-                  >
-                    <Trash2 size={20} aria-hidden="true" />
-                  </IconButton>
                 </>
               )}
               <IconButton
@@ -265,8 +257,18 @@ export function ProductCardGrid({
                 disabled={pendingIds[p.id]}
                 onClick={() => onAdd(p.id)}
               >
-                <SquarePlus size={20} aria-hidden="true" />
+                <Plus size={13} aria-hidden="true" />
               </IconButton>
+              {(quantities[p.id] ?? 0) > 0 && (
+                <IconButton
+                  label={`Удалить ${p.name}`}
+                  data-testid={`card-remove-${p.id}`}
+                  disabled={pendingIds[p.id]}
+                  onClick={() => onRemove(p.id)}
+                >
+                  <Trash2 size={13} aria-hidden="true" />
+                </IconButton>
+              )}
             </div>
           </div>
         </Card>
