@@ -84,4 +84,16 @@ describe("VibePage", () => {
     await waitFor(() => expect(screen.getByTestId("vibe-results")).toBeInTheDocument());
     expect(screen.getByTestId<HTMLTextAreaElement>("vibe-text").value).toContain("послаще");
   });
+  it("page wrapper и row-хуки для стилизации", async () => {
+    renderVibe();
+    expect(await screen.findByTestId("vibe-page")).toBeInTheDocument();
+    expect(await screen.findByTestId("vibe-kind-row-wine")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("vibe-occasion-row-dinner")).toBeInTheDocument());
+  });
+
+  it("price label и placeholder по спеке", async () => {
+    renderVibe();
+    expect(await screen.findByText("МАКСИМАЛЬНАЯ ЦЕНА (₽)")).toBeInTheDocument();
+    expect(screen.getByTestId("vibe-max-price")).toHaveAttribute("placeholder", "Например: 5000");
+  });
 });

@@ -529,6 +529,7 @@ div[data-testid="site-layout"] > main {
 div[data-testid="site-layout"] > footer {
   max-width: 100%;
   min-width: 0;
+  margin-top: var(--sp-16); /* 64px air above the footer per spec §7. */
   /* #333 per spec: --border (≈#2a3630) is not equivalent. */
   border-top: var(--bw-line) solid #333;
   padding: var(--sp-6);
@@ -554,13 +555,8 @@ div[data-testid="site-footer"] > span[data-testid="footer-age-badge"] {
 div[data-testid="site-footer"] > nav {
   display: flex;
   align-items: center;
-  gap: var(--sp-4); /* 16px default: the socials row keeps this */
+  gap: var(--sp-6); /* 24px per spec §7: socials and legal rows share the rhythm. */
   min-width: 0;
-}
-/* Spec §7: the legal row gets a wider 24px rhythm. Scoped by aria-label so no
-   markup hook is needed. */
-div[data-testid="site-footer"] > nav[aria-label="Дополнительно"] {
-  gap: var(--sp-6);
 }
 div[data-testid="site-footer"] > nav a {
   /* Restore the muted treatment the old generic `site-layout nav a` rule gave
@@ -970,4 +966,166 @@ a[data-testid="cart-checkout"]:hover {
     grid-row: auto;
     justify-self: start;
   }
+}
+
+/* ---- Vibe ---- */
+/* Page-scoped layout: container, section rhythm, option rows, price sizing,
+   submit placement. Paint (fields, boxes, labels, CTA colors) is below. */
+div[data-testid="vibe-page"] {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 40px;
+  /* --surface is the closest token to the spec card fill, so no spec hex. */
+  background: var(--surface);
+  border-radius: var(--r-card);
+}
+div[data-testid="vibe-page"] p[data-testid="vibe-lang-hint"] {
+  font-size: var(--step-small);
+  color: var(--muted);
+}
+div[data-testid="vibe-page"] fieldset[data-testid="vibe-occasion"],
+div[data-testid="vibe-page"] div[data-testid="vibe-budget-field"],
+div[data-testid="vibe-page"] fieldset[data-testid="vibe-kinds"],
+div[data-testid="vibe-page"] div[data-testid="vibe-price-field"] {
+  margin-top: var(--sp-6);
+}
+div[data-testid="vibe-page"] fieldset[data-testid="vibe-occasion"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+div[data-testid="vibe-page"] fieldset[data-testid="vibe-kinds"] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-2);
+}
+div[data-testid="vibe-page"] label.vibe-check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+}
+div[data-testid="vibe-page"] input[data-testid="vibe-max-price"] {
+  width: 50%;
+  max-width: 280px;
+}
+div[data-testid="vibe-page"] button[data-testid="vibe-submit"] {
+  display: block;
+  width: 100%;
+  margin-top: 40px;
+}
+
+/* ---- Vibe form visuals (spec §§2-5): color/type/field/box/CTA paint only,
+   scoped to vibe-page/vibe-form hooks. Sizing and placement live in the layout
+   block above. Kit primary, global h1/legend, cart/profile selectors untouched. */
+div[data-testid="vibe-page"] > h1 {
+  font-family: var(--font-body); /* Spec wants the sans body face, not display. */
+  font-size: var(--step-profile-title); /* 24px per spec; token coined for the profile title. */
+  font-weight: var(--fw-bold);
+  color: #fff;
+  margin-bottom: var(--sp-6);
+}
+/* Section labels: legends + field labels, but never the checkbox rows (those
+   are white 16px, non-uppercase — see the checkbox block below). The follow-up
+   label in vibe-refine sits outside the form, so it is unaffected. */
+form[data-testid="vibe-form"] legend,
+form[data-testid="vibe-form"] label:not(.vibe-check-row) {
+  font-size: var(--step-small);
+  font-weight: var(--fw-semibold);
+  color: var(--vibe-label);
+  text-transform: uppercase;
+}
+/* Unified fields: kit Textarea (vibe-text), raw select#vibe-budget, raw inputs.
+   Checkboxes are excluded — they get the custom box below. */
+form[data-testid="vibe-form"] input:not([type="checkbox"]),
+form[data-testid="vibe-form"] textarea,
+form[data-testid="vibe-form"] select {
+  width: 100%;
+  background: var(--vibe-field-bg);
+  border: var(--bw-line) solid var(--vibe-field-border);
+  border-radius: var(--r-cta);
+  padding: var(--sp-4);
+  color: #fff;
+  font-size: var(--step-body);
+}
+form[data-testid="vibe-form"] input:not([type="checkbox"]):focus,
+form[data-testid="vibe-form"] textarea:focus,
+form[data-testid="vibe-form"] select:focus {
+  border-color: var(--cta-bg);
+  outline: none;
+}
+form[data-testid="vibe-form"] textarea {
+  height: 100px;
+  resize: vertical;
+}
+/* Custom select arrow. currentColor cannot propagate into a data-URI image
+   document, so the chevron uses a fixed #fff stroke matching the field text. */
+form[data-testid="vibe-form"] select[data-testid="vibe-budget"] {
+  appearance: none;
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--sp-4) center;
+}
+/* Custom checkboxes. The row hook (.vibe-check-row, label-wrapped input + span)
+   is the sibling's markup; the box is drawn here so no extra span is needed.
+   The native input is only visually hidden (NOT display:none): it stays
+   focusable, clickable, and submittable. Row flex lives in the layout block. */
+form[data-testid="vibe-form"] label.vibe-check-row {
+  position: relative; /* Anchors the ::after checkmark. */
+  color: #fff;
+  font-size: var(--step-body);
+  cursor: pointer;
+}
+form[data-testid="vibe-form"] label.vibe-check-row input[type="checkbox"] {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  opacity: 0;
+}
+form[data-testid="vibe-form"] label.vibe-check-row::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border: var(--bw-line) solid var(--vibe-check-border);
+  border-radius: 4px; /* No 4px radius token (r-sharp 2px, r-cta 8px). */
+}
+form[data-testid="vibe-form"] label.vibe-check-row:has(input[type="checkbox"]:checked)::before {
+  background: var(--cta-bg);
+  border-color: var(--cta-bg);
+}
+/* CSS-drawn black checkmark (spec §4 operative rule wins over the #4CAF48/#FFF
+   token-list note — see report). */
+form[data-testid="vibe-form"] label.vibe-check-row:has(input[type="checkbox"]:checked)::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  width: 5px;
+  height: 9px;
+  border-right: var(--bw-strong) solid #000;
+  border-bottom: var(--bw-strong) solid #000;
+  transform: translateY(-65%) rotate(45deg);
+}
+form[data-testid="vibe-form"]
+  label.vibe-check-row:has(input[type="checkbox"]:focus-visible)::before {
+  border-color: var(--cta-bg);
+}
+/* CTA: page-scoped to the vibe submit button — NOT a kit primary restyle. The
+   kit brightness filter on primary hover is cancelled so the hover hex is exact. */
+form[data-testid="vibe-form"] button[type="submit"] {
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+  font-weight: var(--fw-bold);
+  font-size: 18px; /* No 18px type step (body 16px, h3 20px). */
+  padding: var(--sp-4);
+  border: none;
+  border-radius: var(--r-cta);
+  cursor: pointer;
+}
+form[data-testid="vibe-form"] button[type="submit"]:hover:not(:disabled) {
+  background: var(--vibe-cta-hover);
+  filter: none;
 }

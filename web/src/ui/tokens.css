@@ -73,6 +73,18 @@
   --cta-bg: #e5b34c;
   /* Spec §user-profile CTA text: mandates black (differs from --accent-fg ≈#23190a). */
   --cta-fg: #000;
+  /* Spec §vibe form field fill: mandates #000 (nothing close: --surface is ≈#2a3630). */
+  --vibe-field-bg: #000;
+  /* Spec §vibe form field border: mandates #333 (differs from --border; the footer
+     rule already documents --border is not equivalent). */
+  --vibe-field-border: #333;
+  /* Spec §vibe form section labels: mandates #CCC (differs from --muted). */
+  --vibe-label: #ccc;
+  /* Spec §vibe form unchecked box border: mandates #555 (no token matches). */
+  --vibe-check-border: #555;
+  /* Spec §vibe form CTA hover: mandates #D19B36 (no token matches; --accent
+     renders ≈#e49e22 and also drives focus/brand, so it can't shift here). */
+  --vibe-cta-hover: #d19b36;
   --success: oklch(0.65 0.12 150);
 
   /* Spec §age-badge: success-pill wash + text. Closest token --success renders

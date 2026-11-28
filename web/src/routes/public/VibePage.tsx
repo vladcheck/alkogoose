@@ -169,7 +169,7 @@ export function VibePage(): ReactNode {
   }
 
   return (
-    <div>
+    <div data-testid="vibe-page">
       <h1>Подбор по настроению</h1>
       <form
         data-testid="vibe-form"
@@ -184,7 +184,7 @@ export function VibePage(): ReactNode {
           value={vibeText}
           onChange={(e) => setVibeText(e.target.value)}
         />
-        <p data-testid="vibe-lang-hint" style={{ fontSize: "small", color: "var(--muted)" }}>
+        <p data-testid="vibe-lang-hint">
           Подбор понимает русские и английские слова — например: «вечер с друзьями» или «dry red
           wine».
         </p>
@@ -193,21 +193,25 @@ export function VibePage(): ReactNode {
             {formError}
           </p>
         ) : null}
-        <fieldset>
+        <fieldset data-testid="vibe-occasion">
           <legend>Повод</legend>
           {occasions.map((o) => (
-            <label key={o.slug}>
+            <label
+              key={o.slug}
+              data-testid={`vibe-occasion-row-${o.slug}`}
+              className="vibe-check-row"
+            >
               <input
                 type="checkbox"
                 data-testid={`vibe-occasion-${o.slug}`}
                 checked={occasionTags.includes(o.slug)}
                 onChange={() => toggle(occasionTags, o.slug, setOccasionTags)}
               />
-              {o.title}
+              <span>{o.title}</span>
             </label>
           ))}
         </fieldset>
-        <div>
+        <div data-testid="vibe-budget-field">
           <label htmlFor="vibe-budget">Бюджет</label>
           <select
             id="vibe-budget"
@@ -222,28 +226,29 @@ export function VibePage(): ReactNode {
             ))}
           </select>
         </div>
-        <fieldset>
+        <fieldset data-testid="vibe-kinds">
           <legend>Вид напитка</legend>
           {KIND_OPTIONS.map((k) => (
-            <label key={k}>
+            <label key={k} data-testid={`vibe-kind-row-${k}`} className="vibe-check-row">
               <input
                 type="checkbox"
                 data-testid={`vibe-kind-${k}`}
                 checked={kinds.includes(k)}
                 onChange={() => toggle(kinds, k, setKinds)}
               />
-              {k}
+              <span>{k}</span>
             </label>
           ))}
         </fieldset>
-        <div>
-          <label htmlFor="vibe-max-price">Макс. цена (коп.)</label>
+        <div data-testid="vibe-price-field">
+          <label htmlFor="vibe-max-price">МАКСИМАЛЬНАЯ ЦЕНА (₽)</label>
           <input
             id="vibe-max-price"
             data-testid="vibe-max-price"
             inputMode="numeric"
             value={maxPrice}
             onChange={(e) => setMaxPrice(e.target.value)}
+            placeholder="Например: 5000"
           />
         </div>
         <Button type="submit" loading={loading} data-testid="vibe-submit">
