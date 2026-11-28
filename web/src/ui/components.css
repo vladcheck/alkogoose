@@ -526,21 +526,6 @@ div[data-testid="site-footer"] > nav {
   align-items: center;
   gap: var(--sp-2);
 }
-div[data-testid="site-footer"] > nav button {
-  background: transparent;
-  border: none;
-  padding: 0 var(--sp-2);
-  min-height: var(--hit-min);
-  display: inline-flex;
-  align-items: center;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-  transition: color var(--dur-fast) var(--ease-out);
-}
-div[data-testid="site-footer"] > nav button:hover {
-  color: var(--fg);
-}
 
 /* ---- Links ---- */
 a {

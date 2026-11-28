@@ -2,6 +2,7 @@ import { Link, Outlet } from "react-router";
 import type { ReactNode } from "react";
 import { AtSign, Clapperboard, Globe, Send } from "lucide-react";
 import { useSession } from "../auth/session";
+import { Button, IconButton } from "./components";
 
 const FOOTER_SOCIALS = [
   { name: "instagram", label: "Мы в Instagram (скоро)", Icon: AtSign },
@@ -64,21 +65,16 @@ export function SiteLayout(): ReactNode {
         </span>
         <nav aria-label="Мы в соцсетях">
           {FOOTER_SOCIALS.map(({ name, label, Icon }) => (
-            <button
-              key={name}
-              type="button"
-              data-testid={`footer-social-${name}`}
-              aria-label={label}
-            >
+            <IconButton key={name} label={label} data-testid={`footer-social-${name}`}>
               <Icon size={18} aria-hidden="true" />
-            </button>
+            </IconButton>
           ))}
         </nav>
         <nav aria-label="Дополнительно">
           {FOOTER_LINKS.map(({ testid, label }) => (
-            <button key={testid} type="button" data-testid={testid}>
+            <Button key={testid} variant="ghost" data-testid={testid}>
               {label}
-            </button>
+            </Button>
           ))}
         </nav>
       </footer>
