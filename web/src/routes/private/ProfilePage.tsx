@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
+import { useDropzone } from "react-dropzone";
+import type { FileRejection } from "react-dropzone";
 import {
   addAddress,
   confirmUpload,
@@ -128,6 +130,26 @@ export function ProfilePage(): ReactNode {
     }
   }
 
+  function handleAvatarDrop(acceptedFiles: File[], fileRejections: FileRejection[]): void {
+    if (fileRejections.length > 0) {
+      const tooLarge = fileRejections.some((rejection) =>
+        rejection.errors.some((e) => e.code === "file-too-large" || e.code === "too-big"),
+      );
+      setError(tooLarge ? "Файл слишком большой (максимум 5 МБ)" : "Выберите файл изображения");
+      return;
+    }
+    const file = acceptedFiles[0];
+    if (file) void uploadAvatar(file);
+  }
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    accept: { "image/*": [] },
+    maxSize: MAX_AVATAR_BYTES,
+    multiple: false,
+    disabled: busy,
+    onDrop: (acceptedFiles, fileRejections) => handleAvatarDrop(acceptedFiles, fileRejections),
+  });
+
   async function addNewAddress(e: React.FormEvent): Promise<void> {
     e.preventDefault();
     if (!label.trim() || !line.trim()) {
@@ -215,6 +237,19 @@ export function ProfilePage(): ReactNode {
       <h1>Профиль</h1>
       {error ? <Banner tone="error" message={error} /> : null}
       {saved && !error ? <p role="status">Профиль сохранён</p> : null}
+      <div data-testid="avatar-upload">
+        {avatarUrl ? (
+          <img src={avatarUrl} alt="Аватар" width={96} onError={() => setAvatarUrl(undefined)} />
+        ) : null}
+        <div {...getRootProps()} data-testid="avatar-dropzone">
+          <input {...getInputProps({ "aria-label": "Аватар" })} />
+          <p>
+            {isDragActive
+              ? "Отпустите файл"
+              : "Перетащите изображение сюда или нажмите, чтобы выбрать"}
+          </p>
+        </div>
+      </div>
       {user ? (
         <Card data-testid="account-info">
           {fullName ? <h2>{fullName}</h2> : null}
@@ -245,24 +280,6 @@ export function ProfilePage(): ReactNode {
           Сохранить
         </Button>
       </form>
-      <div data-testid="avatar-upload">
-        {avatarUrl ? (
-          <img src={avatarUrl} alt="Аватар" width={96} onError={() => setAvatarUrl(undefined)} />
-        ) : null}
-        <label>
-          Аватар
-          <input
-            type="file"
-            aria-label="Аватар"
-            accept="image/*"
-            disabled={busy}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void uploadAvatar(file);
-            }}
-          />
-        </label>
-      </div>
       <div data-testid="address-list">
         <h2>Адреса</h2>
         {addresses.length === 0 ? <p>Адресов пока нет.</p> : null}

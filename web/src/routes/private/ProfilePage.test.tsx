@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -45,6 +45,17 @@ function renderProfile(path = "/me"): void {
       </SessionProvider>
     </MemoryRouter>,
   );
+}
+
+/** react-dropzone читает файлы дропа из dataTransfer.items (file-selector), не из .files. */
+function dropDataTransfer(files: File[]): object {
+  return {
+    dataTransfer: {
+      files,
+      items: files.map((file) => ({ kind: "file", type: file.type, getAsFile: () => file })),
+      types: ["Files"],
+    },
+  };
 }
 
 describe("ProfilePage", () => {
@@ -194,6 +205,70 @@ describe("ProfilePage", () => {
     await user.upload(screen.getByLabelText("Аватар"), big);
     expect(await screen.findByText("Файл слишком большой (максимум 5 МБ)")).toBeInTheDocument();
     expect(created).toBe(false);
+  });
+
+  it("shows avatar block directly under the heading, ahead of the edit form", async () => {
+    authed();
+    renderProfile();
+    await screen.findByTestId("avatar-upload");
+    const heading = await screen.findByRole("heading", { name: "Профиль" });
+    const avatar = screen.getByTestId("avatar-upload");
+    const form = screen.getByTestId("profile-form");
+    expect(heading.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(avatar.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("uploads a dropped file via the dropzone", async () => {
+    authed();
+    renderProfile();
+    await screen.findByTestId("avatar-upload");
+    server.use(
+      http.post("/v1/uploads", () => HttpResponse.json(makeUpload(), { status: 201 })),
+      http.post("/v1/uploads/:id/confirm", ({ params }) =>
+        HttpResponse.json(makeMediaConfirm(String(params["id"]))),
+      ),
+      http.patch("/v1/me", () =>
+        HttpResponse.json({ ...makeProfile(), avatar_url: "https://cdn.example/m.png" }),
+      ),
+    );
+    const file = new File(["x"], "ava.png", { type: "image/png" });
+    const dropzone = await screen.findByTestId("avatar-dropzone");
+    fireEvent.drop(dropzone, dropDataTransfer([file]));
+    await waitFor(() =>
+      expect(screen.getByRole("img", { name: "Аватар" })).toHaveAttribute(
+        "src",
+        "https://cdn.example/m.png",
+      ),
+    );
+  });
+
+  it("rejects a dropped oversized file with the friendly error", async () => {
+    authed();
+    renderProfile();
+    await screen.findByTestId("avatar-upload");
+    let created = false;
+    server.use(
+      http.post("/v1/uploads", () => {
+        created = true;
+        return HttpResponse.json(makeUpload(), { status: 201 });
+      }),
+    );
+    const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "big.png", {
+      type: "image/png",
+    });
+    const dropzone = await screen.findByTestId("avatar-dropzone");
+    fireEvent.drop(dropzone, dropDataTransfer([big]));
+    expect(await screen.findByText("Файл слишком большой (максимум 5 МБ)")).toBeInTheDocument();
+    expect(created).toBe(false);
+  });
+
+  it("shows drag-active hint text while dragging over the dropzone", async () => {
+    authed();
+    renderProfile();
+    const dropzone = await screen.findByTestId("avatar-dropzone");
+    const file = new File(["x"], "ava.png", { type: "image/png" });
+    fireEvent.dragEnter(dropzone, dropDataTransfer([file]));
+    expect(await within(dropzone).findByText("Отпустите файл")).toBeInTheDocument();
   });
 
   it("adds and deletes address", async () => {
