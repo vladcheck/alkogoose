@@ -24,6 +24,13 @@ docker compose --profile frontend up frontend storybook swagger
 ```
 
 ```bash
+# after each commit: rebuild, wait for healthy, and smoke-verify
+# (catalog total 203, :6006/:8081 reachable, buyer login + Moscow default address).
+# Refuses on a dirty tree unless ALLOW_DIRTY=1 (local-only throwaway runs).
+./scripts/redeploy.sh # or: make redeploy
+```
+
+```bash
 # prod: embedweb build (Docker does this automatically)
 cd web && pnpm run build
 go build -tags embedweb ./...
