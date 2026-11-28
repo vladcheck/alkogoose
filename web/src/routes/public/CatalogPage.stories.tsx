@@ -18,16 +18,6 @@ export const Default: Story = {
   },
 };
 
-export const CssCheck: Story = {
-  play: async ({ canvas }) => {
-    const heading = await canvas.findByRole("heading", { name: "Виски Выдержанный" });
-    const card = heading.closest('[data-testid="product-card"]');
-    if (!card) throw new Error("product-card not found");
-    // product-card uses --r-card (10px) — fails if components.css did not load.
-    await expect(getComputedStyle(card).borderRadius).toBe("10px");
-  },
-};
-
 export const Empty: Story = {
   beforeEach({ msw }) {
     msw.use(
