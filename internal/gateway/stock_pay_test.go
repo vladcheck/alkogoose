@@ -167,3 +167,36 @@ func TestPayLostRaceNamesDeadLines(t *testing.T) {
 		t.Fatalf("retry code=%d body=%s, want 409", rec.Code, rec.Body.String())
 	}
 }
+
+// Finding 4: retrying an unpayable order after stock recovered must still
+// name the order's lines with live counts, never an empty dead_lines. (No
+// restock API exists, so the recovered state is exercised at the helper
+// level: with intact stock the recompute is empty and the fallback kicks
+// in; the pay path serves unpayableDeadLines in all three branches.)
+func TestUnpayableRetryAfterRecoveryNamesLines(t *testing.T) {
+	s := newTestServer()
+	tok, _ := registerToken(t, s, "recover@x.t")
+	pid := firstCatalogID(t, s)
+	putCart(t, s, tok, pid)
+	oid := createOrder(t, s, tok)
+	o, err := s.Store.OrderByID(oid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Stock intact: the recompute is empty, so the fallback names the
+	// order's own lines with live counts.
+	if dead := s.liveDeadLines(o); len(dead) != 0 {
+		t.Fatalf("setup: liveDeadLines = %+v, want empty with intact stock", dead)
+	}
+	fallback := s.unpayableDeadLines(o)
+	if len(fallback) != len(o.Items) || len(fallback) == 0 {
+		t.Fatalf("unpayableDeadLines = %+v, want all %d order lines", fallback, len(o.Items))
+	}
+	for i, d := range fallback {
+		want := s.Store.StockOf(o.Items[i].ProductID, o.ShopID)
+		if d.ProductID != o.Items[i].ProductID || d.Want != o.Items[i].Qty || d.Have != want {
+			t.Fatalf("fallback line %d = %+v, want product %s want %d have %d",
+				i, d, o.Items[i].ProductID, o.Items[i].Qty, want)
+		}
+	}
+}
