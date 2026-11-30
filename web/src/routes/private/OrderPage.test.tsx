@@ -6,8 +6,16 @@ import { describe, expect, it } from "vitest";
 import { createClient } from "@/api/client";
 import { RequireAuth } from "@/auth/guards";
 import { setTestClient, SessionProvider } from "@/auth/session";
+import { isRecord } from "@/api/guards";
 import { server } from "@/test/handlers";
-import { makeBuyer, makeMe, makeOrderWithPayment } from "@/test/factories";
+import {
+  makeBuyer,
+  makeCart,
+  makeCartItem,
+  makeMe,
+  makeOrder,
+  makeOrderWithPayment,
+} from "@/test/factories";
 import { OrderPage } from "@/routes/private/OrderPage";
 
 function setup(orderId = "o-1"): void {
@@ -197,5 +205,72 @@ describe("OrderPage", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByTestId("login-page")).toBeInTheDocument();
+  });
+});
+describe("OrderPage lost race (#12)", () => {
+  it("names dead lines on 409 and marks the order unpayable", async () => {
+    const user = userEvent.setup();
+    setup("o-1");
+    await screen.findByTestId("order-detail");
+    server.use(
+      http.post("/v1/orders/o-1/pay", () =>
+        HttpResponse.json(
+          {
+            code: "insufficient_stock",
+            message: "нет остатка",
+            detail: { lines: [{ product_id: "p-1", name: "Виски" }] },
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    await user.click(screen.getByTestId("order-pay"));
+    expect(await screen.findByTestId("stock-conflict")).toBeInTheDocument();
+    expect(screen.getByTestId("dead-line-p-1")).toHaveTextContent("Виски");
+    expect(screen.getByText(/не может быть оплачен/)).toBeInTheDocument();
+    expect(screen.queryByTestId("order-pay")).not.toBeInTheDocument();
+  });
+
+  it("one-tap recreate builds a new order from cart minus dead lines", async () => {
+    const user = userEvent.setup();
+    setup("o-1");
+    await screen.findByTestId("order-detail");
+    const putBodies: unknown[] = [];
+    const postBodies: unknown[] = [];
+    server.use(
+      http.post("/v1/orders/o-1/pay", () =>
+        HttpResponse.json(
+          {
+            code: "stock_conflict",
+            message: "гонка проиграна",
+            detail: { lines: [{ product_id: "p-1", name: "Виски" }] },
+          },
+          { status: 409 },
+        ),
+      ),
+      http.get("/v1/cart", () =>
+        HttpResponse.json(makeCart([makeCartItem("p-1", 1), makeCartItem("p-2", 2)])),
+      ),
+      http.put("/v1/cart", async ({ request }) => {
+        const body: unknown = await request.json();
+        putBodies.push(body);
+        return HttpResponse.json(makeCart([makeCartItem("p-2", 2)]));
+      }),
+      http.post("/v1/orders", async ({ request }) => {
+        const body: unknown = await request.json();
+        postBodies.push(body);
+        return HttpResponse.json(makeOrder("o-new"), { status: 201 });
+      }),
+    );
+    await user.click(screen.getByTestId("order-pay"));
+    expect(await screen.findByTestId("stock-conflict")).toBeInTheDocument();
+    await user.click(screen.getByTestId("order-recreate"));
+    expect(await screen.findByText("Заказ #o-new")).toBeInTheDocument();
+    expect(putBodies).toHaveLength(1);
+    expect(isRecord(putBodies[0]) && putBodies[0]["items"]).toStrictEqual([
+      { product_id: "p-2", qty: 2 },
+    ]);
+    expect(postBodies).toHaveLength(1);
+    expect(isRecord(postBodies[0]) && postBodies[0]["address_line"]).toBe("ул. Ленина, 1");
   });
 });
