@@ -211,6 +211,7 @@ export function buildHandlers(state: ServerState): HttpHandler[] {
       state.cart = makeCart([]);
       return HttpResponse.json(state.cart);
     }),
+    http.post("/v1/cart/revalidate", () => HttpResponse.json({ cart: state.cart, changes: [] })),
     http.get("/v1/shops", ({ request }) => {
       const q = new URL(request.url).searchParams.get("q")?.toLowerCase() ?? "";
       const limit = Number(new URL(request.url).searchParams.get("limit") ?? "20") || 20;

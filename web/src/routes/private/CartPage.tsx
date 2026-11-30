@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { clearCart, getCart, putCart } from "@/api/endpoints";
-import type { Cart } from "@/api/types";
+import { ApiError } from "@/api/client";
+import { clearCart, getCart, putCart, revalidateCart } from "@/api/endpoints";
+import type { Cart, CartLineChange } from "@/api/types";
 import { Banner, Button, Empty, IconButton, Modal, PriceTag, Skeleton } from "@/ui/components";
 import { usePrivateClient, errorMessage } from "@/routes/private/client";
 
@@ -13,12 +14,33 @@ export function CartPage(): ReactNode {
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<CartLineChange[] | null>(null);
+  const [oosIds, setOosIds] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async (): Promise<void> => {
     setError(null);
     try {
-      setCart(await getCart(client));
+      // Every cart-page visit revalidates the cart against current stock.
+      const res = await revalidateCart(client);
+      setCart(res.cart);
+      if (res.changes.length > 0) {
+        setPreview(res.changes);
+        const oos: Record<string, boolean> = {};
+        for (const c of res.changes) {
+          if (c.reason === "out_of_stock") oos[c.product_id] = true;
+        }
+        setOosIds(oos);
+      }
     } catch (e) {
+      // Backends without the endpoint fall back to a plain cart load.
+      if (e instanceof ApiError && (e.status === 404 || e.status === 405)) {
+        try {
+          setCart(await getCart(client));
+        } catch (fallback) {
+          setError(errorMessage(fallback));
+        }
+        return;
+      }
       setError(errorMessage(e));
     }
   }, [client]);
@@ -109,7 +131,7 @@ export function CartPage(): ReactNode {
                 <IconButton
                   label={`Уменьшить ${name}`}
                   data-testid={`cart-decr-${i.product_id}`}
-                  disabled={busy || i.qty <= 1}
+                  disabled={busy || i.qty <= 1 || oosIds[i.product_id]}
                   onClick={() => changeQty(i.product_id, -1)}
                 >
                   <span aria-hidden="true">−</span>
@@ -118,7 +140,7 @@ export function CartPage(): ReactNode {
                 <IconButton
                   label={`Увеличить ${name}`}
                   data-testid={`cart-incr-${i.product_id}`}
-                  disabled={busy}
+                  disabled={busy || oosIds[i.product_id]}
                   onClick={() => changeQty(i.product_id, 1)}
                 >
                   <span aria-hidden="true">+</span>
@@ -166,6 +188,34 @@ export function CartPage(): ReactNode {
           <Button variant="ghost" onClick={() => setConfirming(false)}>
             Отмена
           </Button>
+        </Modal>
+      ) : null}
+      {preview ? (
+        <Modal title="Корзина обновлена" onClose={() => setPreview(null)}>
+          <div data-testid="cart-sync-preview">
+            <p>Наличие изменилось, показали что стало:</p>
+            <ul>
+              {preview.map((c) => {
+                const label = c.name ?? c.product_id;
+                return c.reason === "dropped" ? (
+                  <li key={c.product_id} data-testid={`sync-dropped-${c.product_id}`}>
+                    {label}: убран (больше нет в продаже, действий не нужно)
+                  </li>
+                ) : c.reason === "out_of_stock" ? (
+                  <li key={c.product_id} data-testid={`sync-oos-${c.product_id}`}>
+                    {label}: {c.old_qty} → {c.new_qty} (нет в наличии, можно только удалить)
+                  </li>
+                ) : (
+                  <li key={c.product_id} data-testid={`sync-line-${c.product_id}`}>
+                    {label}: {c.old_qty} → {c.new_qty}
+                  </li>
+                );
+              })}
+            </ul>
+            <Button data-testid="cart-sync-ok" onClick={() => setPreview(null)}>
+              Понятно
+            </Button>
+          </div>
         </Modal>
       ) : null}
     </div>
