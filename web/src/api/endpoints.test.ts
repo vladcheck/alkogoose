@@ -90,7 +90,7 @@ describe("endpoints", () => {
     await sendFeedback(c, "req-1", { product_id: "p-1", rating: 5 });
     expect((await listOccasions(c)).occasions.length).toBeGreaterThan(0);
 
-    const order = await createOrder(c, { address_line: "ул.1", slot: "s" });
+    const order = await createOrder(c, { slot: "s" });
     expect(order.id).toBeTruthy();
     expect((await listOrders(c, 1)).orders.length).toBeGreaterThan(0);
     expect((await getOrder(c, "o-1")).id).toBe("o-1");

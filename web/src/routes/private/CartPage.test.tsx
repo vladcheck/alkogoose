@@ -18,7 +18,11 @@ function setup(cart = makeCart([makeCartItem("p-1", 2)])): void {
   server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
   setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
   server.use(http.get("/v1/cart", () => HttpResponse.json(cart)));
-  server.use(http.post("/v1/cart/revalidate", () => HttpResponse.json({ cart, changes: [] })));
+  server.use(
+    http.post("/v1/cart/sync", () =>
+      HttpResponse.json({ shop_id: null, before: [], after: [], changes: [], cart }),
+    ),
+  );
   render(
     <MemoryRouter initialEntries={["/cart"]}>
       <SessionProvider>
@@ -58,7 +62,7 @@ describe("CartPage", () => {
   it("shows error with retry", async () => {
     setup();
     server.use(
-      http.post("/v1/cart/revalidate", () =>
+      http.post("/v1/cart/sync", () =>
         HttpResponse.json({ code: "internal", message: "boom" }, { status: 500 }),
       ),
     );
@@ -150,18 +154,13 @@ describe("CartPage stock revalidation (#11)", () => {
     const fresh = makeCart([makeCartItem("p-1", 1)]);
     setup(makeCart([makeCartItem("p-1", 2)]));
     server.use(
-      http.post("/v1/cart/revalidate", () =>
+      http.post("/v1/cart/sync", () =>
         HttpResponse.json({
+          shop_id: null,
+          before: [{ product_id: "p-1", qty: 2 }],
+          after: [{ product_id: "p-1", qty: 1 }],
+          changes: [{ product_id: "p-1", before_qty: 2, after_qty: 1 }],
           cart: fresh,
-          changes: [
-            {
-              product_id: "p-1",
-              name: "Виски Выдержанный",
-              old_qty: 2,
-              new_qty: 1,
-              reason: "adjusted",
-            },
-          ],
         }),
       ),
     );
@@ -178,19 +177,19 @@ describe("CartPage stock revalidation (#11)", () => {
     const fresh = makeCart([]);
     setup(makeCart([makeCartItem("p-1", 1)]));
     server.use(
-      http.post("/v1/cart/revalidate", () =>
+      http.post("/v1/cart/sync", () =>
         HttpResponse.json({
-          cart: fresh,
-          changes: [
-            { product_id: "p-9", name: "Снятый товар", old_qty: 1, new_qty: 0, reason: "dropped" },
-            {
-              product_id: "p-1",
-              name: "Виски Выдержанный",
-              old_qty: 1,
-              new_qty: 0,
-              reason: "out_of_stock",
-            },
+          shop_id: null,
+          before: [
+            { product_id: "p-9", qty: 1 },
+            { product_id: "p-1", qty: 1 },
           ],
+          after: [],
+          changes: [
+            { product_id: "p-9", before_qty: 1, after_qty: 0 },
+            { product_id: "p-1", before_qty: 1, after_qty: 0, reason: "out_of_stock" },
+          ],
+          cart: fresh,
         }),
       ),
       http.put("/v1/cart", () => HttpResponse.json(makeCart([]))),
@@ -208,18 +207,13 @@ describe("CartPage stock revalidation (#11)", () => {
     const oosCart = makeCart([makeCartItem("p-1", 1)]);
     setup(oosCart);
     server.use(
-      http.post("/v1/cart/revalidate", () =>
+      http.post("/v1/cart/sync", () =>
         HttpResponse.json({
+          shop_id: null,
+          before: [{ product_id: "p-1", qty: 2 }],
+          after: [{ product_id: "p-1", qty: 1 }],
+          changes: [{ product_id: "p-1", before_qty: 2, after_qty: 1, reason: "out_of_stock" }],
           cart: oosCart,
-          changes: [
-            {
-              product_id: "p-1",
-              name: "Виски Выдержанный",
-              old_qty: 2,
-              new_qty: 1,
-              reason: "out_of_stock",
-            },
-          ],
         }),
       ),
       http.put("/v1/cart", () => HttpResponse.json(makeCart([]))),
@@ -235,7 +229,7 @@ describe("CartPage stock revalidation (#11)", () => {
 
   it("falls back to plain cart load when revalidation is unavailable", async () => {
     setup(makeCart([makeCartItem("p-1", 2)]));
-    server.use(http.post("/v1/cart/revalidate", () => HttpResponse.json({}, { status: 404 })));
+    server.use(http.post("/v1/cart/sync", () => HttpResponse.json({}, { status: 404 })));
     await screen.findByTestId("cart-lines");
     expect(screen.getByTestId("cart-qty-p-1")).toHaveTextContent("2");
     expect(screen.queryByTestId("cart-sync-preview")).not.toBeInTheDocument();

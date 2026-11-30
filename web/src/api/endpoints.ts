@@ -4,6 +4,7 @@ import type {
   AddressBody,
   AuthTokens,
   Cart,
+  CartLineChange,
   CartPut,
   CartRevalidateResult,
   CreateOrderBody,
@@ -155,13 +156,31 @@ export async function putCart(client: ApiClient, body: CartPut): Promise<Cart> {
 export async function clearCart(client: ApiClient): Promise<Cart> {
   return client.request<Cart>("DELETE", "/cart");
 }
+
 /**
- * Revalidate the cart against current stock (picked shop). Returns the fresh cart plus per-line
- * before→after changes. Throws 404/405 when the backend has no such endpoint — callers fall back to
- * a plain `getCart`.
+ * Revalidate the cart against live shop stock (clamps over-qty, drops out-of-stock) and return the
+ * fresh cart plus the before→after diff. Throws 404/405 when the backend has no such endpoint —
+ * callers fall back to a plain `getCart`.
  */
 export async function revalidateCart(client: ApiClient): Promise<CartRevalidateResult> {
-  return client.request<CartRevalidateResult>("POST", "/cart/revalidate");
+  const res = await client.request<{
+    cart: Cart;
+    changes: {
+      product_id: string;
+      before_qty: number;
+      after_qty: number;
+      reason?: CartLineChange["reason"];
+    }[];
+  }>("POST", "/cart/sync");
+  return {
+    cart: res.cart,
+    changes: res.changes.map((c) => ({
+      product_id: c.product_id,
+      old_qty: c.before_qty,
+      new_qty: c.after_qty,
+      reason: c.reason ?? (c.after_qty === 0 ? "dropped" : "adjusted"),
+    })),
+  };
 }
 
 export interface ShopsQuery {
@@ -178,12 +197,11 @@ export async function listShops(
 }
 
 /**
- * Wipe the cart and rebind it to a shop (the shop-pick confirm path). Wiping first keeps stale
- * lines from leaking across shops.
+ * Bind the cart to a shop. Switching shops wipes all lines server-side (no carry-over), so this is
+ * the single call of the pick confirm path.
  */
-export async function rebindCartShop(client: ApiClient, shopId: string): Promise<Cart> {
-  await clearCart(client);
-  return putCart(client, { items: [], shop_id: shopId });
+export async function setCartShop(client: ApiClient, shopId: string): Promise<Cart> {
+  return client.request<Cart>("PUT", "/cart/shop", { body: { shop_id: shopId } });
 }
 
 export async function recommend(
@@ -220,6 +238,18 @@ export async function cancelOrder(client: ApiClient, id: string): Promise<Order>
 
 export async function payOrder(client: ApiClient, id: string, body: PayBody): Promise<PayResult> {
   return client.request<PayResult>("POST", `/orders/${encodeURIComponent(id)}/pay`, { body });
+}
+
+/**
+ * Rebuild a fresh order from the current cart minus the dead lines of an unpayable order. The
+ * conflicted order stays unpayable.
+ */
+export async function recreateOrder(
+  client: ApiClient,
+  id: string,
+  body: { slot?: string } = {},
+): Promise<Order> {
+  return client.request<Order>("POST", `/orders/${encodeURIComponent(id)}/recreate`, { body });
 }
 
 export async function adminListUsers(
