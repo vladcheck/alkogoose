@@ -82,6 +82,7 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /v1/auth/logout", s.handleLogout)
 	m.HandleFunc("GET /v1/catalog", s.handleCatalogList)
 	m.HandleFunc("GET /v1/catalog/{id}", s.handleCatalogGet)
+	m.HandleFunc("GET /v1/shops", s.handleShopList)
 	m.HandleFunc("POST /v1/vibe/recommendations", s.handleRecommend)
 	m.HandleFunc("GET /v1/vibe/occasions", s.handleOccasions)
 	m.HandleFunc("POST /v1/webhooks/payment", s.handleWebhook)
