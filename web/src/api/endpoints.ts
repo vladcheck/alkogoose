@@ -4,6 +4,7 @@ import type {
   AddressBody,
   AuthTokens,
   Cart,
+  CartLineChange,
   CartPut,
   CartRevalidateResult,
   CreateOrderBody,
@@ -159,13 +160,31 @@ export async function putCart(client: ApiClient, body: CartPut): Promise<Cart> {
 export async function clearCart(client: ApiClient): Promise<Cart> {
   return client.request<Cart>("DELETE", "/cart");
 }
+
 /**
- * Revalidate the cart against current stock (picked shop). Returns the fresh cart plus per-line
- * before→after changes. Throws 404/405 when the backend has no such endpoint — callers fall back to
- * a plain `getCart`.
+ * Revalidate the cart against live shop stock (clamps over-qty, drops out-of-stock) and return the
+ * fresh cart plus the before→after diff. Throws 404/405 when the backend has no such endpoint —
+ * callers fall back to a plain `getCart`.
  */
 export async function revalidateCart(client: ApiClient): Promise<CartRevalidateResult> {
-  return client.request<CartRevalidateResult>("POST", "/cart/revalidate");
+  const res = await client.request<{
+    cart: Cart;
+    changes: {
+      product_id: string;
+      before_qty: number;
+      after_qty: number;
+      reason?: CartLineChange["reason"];
+    }[];
+  }>("POST", "/cart/sync");
+  return {
+    cart: res.cart,
+    changes: res.changes.map((c) => ({
+      product_id: c.product_id,
+      old_qty: c.before_qty,
+      new_qty: c.after_qty,
+      reason: c.reason ?? (c.after_qty === 0 ? "dropped" : "adjusted"),
+    })),
+  };
 }
 
 /**
