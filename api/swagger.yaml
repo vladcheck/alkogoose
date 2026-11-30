@@ -509,12 +509,14 @@ paths:
   /v1/catalog/{id}:
     get:
       summary: Get product detail
+      description: With ?shop_id the detail carries the same live in_stock/stock_qty hints as the listing; unknown shop_id is rejected with 400.
       operationId: getProductDetail
       tags:
         - catalog
       security: []
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
+        - $ref: '#/components/parameters/ShopQuery'
       responses:
         '200':
           description: Product detail
@@ -522,6 +524,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProductDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
   /v1/shops:
@@ -917,7 +921,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Lost the payment race — order marked unpayable, dead lines named, payment stays pending
+          description: Lost the payment race — order marked unpayable, dead lines named, payment stays pending. Retrying after stock recovered still names the order's lines with live counts, never an empty dead_lines.
           content:
             application/json:
               schema:
@@ -955,7 +959,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Not an unpayable order, slot busy, or remaining lines unfulfillable
+          description: Not an unpayable order, slot busy, cart picked to another shop than the order's, or remaining lines unfulfillable
           content:
             application/json:
               schema:
@@ -981,6 +985,16 @@ paths:
                       message:
                         type: string
                       suggested_slot:
+                        type: string
+                  - type: object
+                    required:
+                      - code
+                      - message
+                    properties:
+                      code:
+                        type: string
+                        description: shop_conflict when the cart is picked to another shop than the unpayable order's — re-pick the order's shop and retry
+                      message:
                         type: string
                   - $ref: '#/components/schemas/StockConflict'
         '422':
@@ -1013,21 +1027,17 @@ paths:
               $ref: '#/components/schemas/WebhookRequest'
       responses:
         '200':
-          description: Webhook processed
+          description: Webhook processed — a lost stock race is acked here too, carrying the stock_conflict body (dead lines named, payment stays pending, processed false) instead of a 409 so the provider does not retry
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/WebhookAck'
+                oneOf:
+                  - $ref: '#/components/schemas/WebhookAck'
+                  - $ref: '#/components/schemas/StockConflict'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '409':
-          description: Lost the payment race — order marked unpayable, dead lines named, payment stays pending
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StockConflict'
   /v1/admin/users:
     get:
       summary: List users (admin)
@@ -1437,7 +1447,7 @@ components:
       in: query
       name: shop_id
       required: false
-      description: Scope the listing to a shop — each card gains live in_stock/stock_qty hints; unknown shop_id is rejected with 400
+      description: Scope to a shop — listings gain live in_stock/stock_qty per card, detail gains live in_stock/stock_qty; unknown shop_id is rejected with 400
       schema:
         type: string
     PageQuery:
@@ -1768,6 +1778,13 @@ components:
             format: uri
         in_stock:
           type: boolean
+          description: Catalog flag; with ?shop_id it is the live availability at that shop instead
+        stock_qty:
+          type: integer
+          description: Live on-hand units at the scoped shop — present only with ?shop_id
+        shop_id:
+          type: string
+          description: Scoped shop id, echoed back — present only with ?shop_id
     Product:
       type: object
       required:
@@ -1846,7 +1863,7 @@ components:
           $ref: '#/components/schemas/Shop'
     Shop:
       type: object
-      description: A physical store; the picked shop snapshot in the cart, the picker roster item
+      description: A physical shop; the picked shop snapshot in the cart, the picker roster item
       required:
         - id
         - name
