@@ -7,11 +7,14 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-GATEWAY_URL="http://localhost:8080"
-STORYBOOK_URL="http://localhost:6006"
-SWAGGER_URL="http://localhost:8081"
-SEED_BUYER_EMAIL="ivan.petrov@example.com"
-SEED_BUYER_PASSWORD="buyer123"
+GATEWAY_URL="${GATEWAY_URL:-http://localhost:8080}"
+STORYBOOK_URL="${STORYBOOK_URL:-http://localhost:6006}"
+SWAGGER_URL="${SWAGGER_URL:-http://localhost:8081}"
+SEED_BUYER_EMAIL="${SEED_BUYER_EMAIL:-ivan.petrov@example.com}"
+# Login smoke check needs the dev seed buyer's password. It MUST come from
+# the environment (export SEED_BUYER_PASSWORD=... before running) — never
+# embed a literal password here; committed secrets trip secret scanners.
+SEED_BUYER_PASSWORD="${SEED_BUYER_PASSWORD:-}"
 
 fail() {
 	echo "redeploy: ERROR: $*" >&2
@@ -116,6 +119,9 @@ CODE="$(curl -s -o /dev/null -w '%{http_code}' "$SWAGGER_URL")" \
 	|| fail "swagger-ui :8081 unreachable"
 [ "$CODE" = "200" ] || fail "swagger-ui :8081 returned HTTP $CODE, want 200"
 
+if [ -z "$SEED_BUYER_PASSWORD" ]; then
+	fail "SEED_BUYER_PASSWORD is not set (export it before running; the dev seed buyer password lives outside this repo, e.g. in your local password manager — see .env.example)"
+fi
 LOGIN_JSON="$(curl -sf -X POST "$GATEWAY_URL/v1/auth/login" \
 	-H 'Content-Type: application/json' \
 	-d "{\"email\":\"$SEED_BUYER_EMAIL\",\"password\":\"$SEED_BUYER_PASSWORD\"}")" \
