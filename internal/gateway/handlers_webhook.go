@@ -58,7 +58,12 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 		if err := s.Store.MarkPaymentSucceeded(paymentID, body.Provider+":"+paymentID); err != nil {
 			var shortage *store.InsufficientStockError
 			if errors.As(err, &shortage) {
-				writeStockConflict(w, shortage.Items)
+				// Providers retry on 4xx/5xx, so ack 200 carrying the
+				// stock_conflict body instead of a 409.
+				ack := stockConflictBody(s.webhookDeadLines(paymentID, shortage.Items))
+				ack["payment_id"] = paymentID
+				ack["processed"] = false
+				writeJSON(w, http.StatusOK, ack)
 				return
 			}
 		} else if p, err := s.Store.PaymentByID(paymentID); err == nil {
@@ -66,4 +71,22 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"payment_id": paymentID, "processed": true})
+}
+
+// webhookDeadLines falls back to the order's own lines with live counts when
+// the race recompute comes back empty (stock recovered after the conflict),
+// so the ack still names what cannot be retried.
+func (s *Server) webhookDeadLines(paymentID string, items []store.StockShortage) []store.StockShortage {
+	if len(items) > 0 {
+		return items
+	}
+	p, err := s.Store.PaymentByID(paymentID)
+	if err != nil {
+		return items
+	}
+	o, err := s.Store.OrderByID(p.OrderID)
+	if err != nil {
+		return items
+	}
+	return s.unpayableDeadLines(o)
 }

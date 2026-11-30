@@ -19,9 +19,28 @@ func (s *Server) liveDeadLines(o store.Order) []store.StockShortage {
 	return out
 }
 
-// writeStockConflict names the dead lines: an explicit, actionable error —
-// never silent, never charged.
-func writeStockConflict(w http.ResponseWriter, dead []store.StockShortage) {
+// unpayableDeadLines names the unpayable order's dead lines. When stock
+// recovered after the lost race the recompute comes back empty — fall back
+// to the order's own lines with live counts so the conflict still names
+// what cannot be retried instead of returning empty dead_lines.
+func (s *Server) unpayableDeadLines(o store.Order) []store.StockShortage {
+	if dead := s.liveDeadLines(o); len(dead) > 0 {
+		return dead
+	}
+	out := make([]store.StockShortage, 0, len(o.Items))
+	for _, it := range o.Items {
+		out = append(out, store.StockShortage{
+			ProductID: it.ProductID, Name: it.Name, Want: it.Qty,
+			Have: s.Store.StockOf(it.ProductID, o.ShopID),
+		})
+	}
+	return out
+}
+
+// stockConflictBody is the shared stock_conflict payload: dead lines with
+// live counts. Webhooks ack it with 200 (providers retry on 4xx/5xx);
+// buyer-facing endpoints return it with 409.
+func stockConflictBody(dead []store.StockShortage) map[string]any {
 	items := make([]any, 0, len(dead))
 	for _, d := range dead {
 		items = append(items, map[string]any{
@@ -29,10 +48,16 @@ func writeStockConflict(w http.ResponseWriter, dead []store.StockShortage) {
 			"want": d.Want, "have": d.Have,
 		})
 	}
-	writeJSON(w, http.StatusConflict, map[string]any{
+	return map[string]any{
 		"code": "stock_conflict", "message": "insufficient stock: first successful payment wins",
 		"dead_lines": items,
-	})
+	}
+}
+
+// writeStockConflict names the dead lines: an explicit, actionable error —
+// never silent, never charged.
+func writeStockConflict(w http.ResponseWriter, dead []store.StockShortage) {
+	writeJSON(w, http.StatusConflict, stockConflictBody(dead))
 }
 
 func (s *Server) handleOrderCreate(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +177,7 @@ func (s *Server) handleOrderPay(w http.ResponseWriter, r *http.Request) {
 	}
 	// A conflicted order stays unpayable: retry is refused, recreate instead.
 	if o.Status == "unpayable" {
-		writeStockConflict(w, s.liveDeadLines(o))
+		writeStockConflict(w, s.unpayableDeadLines(o))
 		return
 	}
 	var body struct {
@@ -165,7 +190,7 @@ func (s *Server) handleOrderPay(w http.ResponseWriter, r *http.Request) {
 	pay, err := s.Store.CreatePayment(o.ID, o.TotalMinor, o.Currency, body.Provider)
 	if err != nil {
 		if errors.Is(err, store.ErrUnpayable) {
-			writeStockConflict(w, s.liveDeadLines(o))
+			writeStockConflict(w, s.unpayableDeadLines(o))
 			return
 		}
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
@@ -178,7 +203,11 @@ func (s *Server) handleOrderPay(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store.MarkPaymentSucceeded(pay.ID, "stub-"+pay.ID); err != nil {
 		var shortage *store.InsufficientStockError
 		if errors.As(err, &shortage) {
-			writeStockConflict(w, shortage.Items)
+			dead := shortage.Items
+			if len(dead) == 0 {
+				dead = s.unpayableDeadLines(o)
+			}
+			writeStockConflict(w, dead)
 			return
 		}
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
@@ -235,6 +264,10 @@ func (s *Server) handleOrderRecreate(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, store.ErrSlotBusy) {
 			writeJSON(w, http.StatusConflict, map[string]any{"code": "slot_busy", "message": "slot is busy", "suggested_slot": s.Store.SuggestSlot(body.Slot)})
+			return
+		}
+		if errors.Is(err, store.ErrShopConflict) {
+			writeJSON(w, http.StatusConflict, map[string]any{"code": "shop_conflict", "message": err.Error()})
 			return
 		}
 		var shortage *store.InsufficientStockError
