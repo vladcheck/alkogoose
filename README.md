@@ -41,7 +41,8 @@ go build -tags embedweb ./...
 
 Tests: `pnpm run coverage` (vitest, 108 tests), `pnpm run lint`,
 `pnpm run typecheck`, `pnpm exec playwright test` (5 e2e specs vs live gateway,
-seed admin `admin@alkogoose.local` / `admin123`).
+seed admin `admin@alkogoose.local` (password from `SEED_ADMIN_PASSWORD`,
+generated per-run for e2e, generated dev-only default under `ALLOW_INSECURE_DEV=1`)).
 
 ## gRPC ports
 

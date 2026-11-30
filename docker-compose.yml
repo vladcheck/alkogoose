@@ -27,6 +27,9 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-alkogoose}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-alkogoose}?sslmode=disable
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      SEED_ADMIN: ${SEED_ADMIN:-1}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_BUYER_PASSWORD: ${SEED_BUYER_PASSWORD:-}
       PORT: "8080"
 
   storybook:

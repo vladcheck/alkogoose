@@ -16,7 +16,13 @@ cleanup() {
 }
 trap cleanup INT TERM EXIT
 
-ALLOW_INSECURE_DEV=1 PORT=8080 go run ./cmd/gateway &
+	# Seed users come from SEED_ADMIN_PASSWORD / SEED_BUYER_PASSWORD when set
+	# (see .env.example); otherwise the gateway falls back to dev-only seed
+	# passwords because ALLOW_INSECURE_DEV=1 is set below.
+	ALLOW_INSECURE_DEV=1 PORT=8080 \
+		SEED_ADMIN_PASSWORD="${SEED_ADMIN_PASSWORD:-}" \
+		SEED_BUYER_PASSWORD="${SEED_BUYER_PASSWORD:-}" \
+		go run ./cmd/gateway &
 GATEWAY_PID=$!
 
 # Let vite start against a live backend, not a refused connection.

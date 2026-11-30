@@ -33,7 +33,7 @@ pnpm run coverage   # vitest --coverage
 
 5 specs in `e2e/` run against the gateway-served SPA
 (`playwright.config.ts`: gateway on `:18180`, `ALKO_GOOSE_WEB_DIR=web/dist`,
-seed admin `admin@alkogoose.local` / `admin123`).
+seed admin `admin@alkogoose.local` (per-run generated password, never committed)).
 
 ```bash
 pnpm run build        # dist/ must exist — gateway serves it
