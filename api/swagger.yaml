@@ -523,6 +523,44 @@ paths:
                 $ref: '#/components/schemas/ProductDetail'
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/shops:
+    get:
+      summary: List shops for the picker
+      description: The seeded shop roster in fixed fulfillment order, optionally filtered by a case-insensitive substring over name and address line and capped at limit.
+      operationId: listShops
+      tags:
+        - shops
+      security: []
+      parameters:
+        - in: query
+          name: q
+          required: false
+          schema:
+            type: string
+          description: Substring filter over shop name and address line
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+          description: Max shops returned, default 20
+      responses:
+        '200':
+          description: Shop roster
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - shops
+                properties:
+                  shops:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Shop'
+
   /v1/cart:
     get:
       summary: Get my cart
@@ -1794,12 +1832,11 @@ components:
           $ref: '#/components/schemas/Shop'
     Shop:
       type: object
-      description: Picked shop snapshot embedded in the cart, present only when a shop is picked
+      description: A physical store; the picked shop snapshot in the cart, the picker roster item
       required:
         - id
         - name
         - address_line
-        - city
       properties:
         id:
           type: string
