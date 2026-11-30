@@ -109,6 +109,12 @@ export interface ProductCard {
   brand?: string;
   price: Money;
   photo_url?: string;
+  /**
+   * Per-item stock hint for the picked shop (present only on shop-scoped listings). Absent
+   * pre-pick: no availability signals are shown at all.
+   */
+  in_stock?: boolean;
+  stock_qty?: number;
 }
 
 export interface ProductDetail {
