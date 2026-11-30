@@ -42,6 +42,14 @@ _Avoid_: Event, Mood tag
 
 ### Storefront
 
+**Shop**:
+One physical place that holds alcohol in stock; a purchase always happens at exactly one shop.
+_Avoid_: Store
+
+**Stock**:
+On-hand units of a product at one shop; only a successful payment subtracts from it.
+_Avoid_: Availability, Inventory
+
 **Catalog**:
 The buyer-facing view of the assortment: cards for browsing, details for deciding.
 _Avoid_: Assortment, Product list
@@ -57,7 +65,7 @@ _Avoid_: Search results, Grid
 ### Cart and order
 
 **Cart**:
-One user's current pick list; exactly one per user, emptied at order creation.
+One user's current pick list at one picked shop; exactly one per user, emptied at order creation and wiped on shop switch.
 _Avoid_: Basket, Trolley
 
 **Cart line**:
@@ -65,7 +73,7 @@ One product plus quantity in a cart; priced at the current price.
 _Avoid_: Cart entry, Position
 
 **Order**:
-A placed purchase: frozen product lines with prices, a delivery address snapshot, and a time slot.
+A placed purchase at one shop: frozen product lines with prices, the shop's address snapshot, and a pickup time slot.
 _Avoid_: Purchase, Transaction, Checkout
 
 **Order line**:
@@ -73,7 +81,7 @@ One frozen line inside an order; keeps the name and price from placement time ev
 _Avoid_: Order entry, Snapshot
 
 **Delivery slot**:
-The promised delivery window attached to an order.
+The promised pickup window attached to an order.
 _Avoid_: Time window, Slot time
 
 **Order cancellation**:
