@@ -10,12 +10,37 @@ import { getTestClient, useSession } from "@/auth/session";
 import { loadTokens } from "@/auth/storage";
 import { Banner, Pagination, Skeleton } from "@/ui/components";
 import type { CatalogFilterValues } from "@/ui/catalog";
-import { CatalogFilters, ProductCardGrid } from "@/ui/catalog";
+import { CatalogFilters, KIND_OPTIONS, ProductCardGrid } from "@/ui/catalog";
 import { useShopPick } from "@/shop/ShopPickContext";
 import { loadPickedShop } from "@/shop/pickedShop";
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies page-scoped catalog styles
 import "./CatalogPage.css";
 const PAGE_SIZE = 20;
+
+/** Pre-pick teaser: at most this many cards per kind, in stable id order. */
+const TEASER_PER_KIND = 6;
+const TEASER_PAGE_SIZE = 100;
+
+function teaserSlice(all: ProductCard[]): ProductCard[] {
+  const order = KIND_OPTIONS.map((o) => o.value).filter((v) => v !== "");
+  const byKind = new Map<string, ProductCard[]>();
+  const sorted = all.toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const p of sorted) {
+    const list = byKind.get(p.kind) ?? [];
+    if (list.length >= TEASER_PER_KIND) continue;
+    list.push(p);
+    byKind.set(p.kind, list);
+  }
+  const out: ProductCard[] = [];
+  for (const kind of order) {
+    const list = byKind.get(kind);
+    if (list) out.push(...list);
+  }
+  for (const [kind, list] of byKind) {
+    if (!order.includes(kind)) out.push(...list);
+  }
+  return out;
+}
 
 /** Stable keys for the loading skeletons (static placeholders, never reorder). */
 const SKELETON_KEYS = [
@@ -154,9 +179,10 @@ export function CatalogPage(): ReactNode {
         setItems(null);
         setError(null);
       }
+      const teaser = !picked?.id;
       const query: Record<string, string | number | undefined> = {
-        page: filters.page,
-        page_size: PAGE_SIZE,
+        page: teaser ? 1 : filters.page,
+        page_size: teaser ? TEASER_PAGE_SIZE : PAGE_SIZE,
       };
       if (filters.kind) query["kind"] = filters.kind;
       if (filters.brand) query["brand"] = filters.brand;
@@ -328,6 +354,11 @@ export function CatalogPage(): ReactNode {
     if (wasDrawerOpenRef.current && !drawerOpen) filterButtonRef.current?.focus();
     wasDrawerOpenRef.current = drawerOpen;
   }, [drawerOpen]);
+  const teaser = !picked?.id;
+  const displayItems = useMemo(
+    () => (items && teaser ? teaserSlice(items) : items),
+    [items, teaser],
+  );
 
   return (
     <div data-testid="catalog-page">
@@ -349,15 +380,27 @@ export function CatalogPage(): ReactNode {
           </button>
           {error ? (
             <Banner tone="error" message={error} onRetry={() => void load(false)} />
-          ) : items === null ? (
+          ) : displayItems === null ? (
             <div>
               {SKELETON_KEYS.map((key) => (
                 <Skeleton key={key} data-testid="skeleton-loading" />
               ))}
             </div>
-          ) : items.length === 0 ? (
+          ) : displayItems.length === 0 ? (
             <ProductCardGrid
               items={[]}
+              availability={teaser ? "hidden" : "hinted"}
+              onAdd={(id) => void addOne(id)}
+              onDecrement={(id) => changeQty(id, -1)}
+              onRemove={(id) => removeLine(id)}
+              onResetFilters={resetFilters}
+            />
+          ) : teaser ? (
+            <ProductCardGrid
+              items={displayItems}
+              quantities={quantities}
+              pendingIds={pendingIds}
+              availability="hidden"
               onAdd={(id) => void addOne(id)}
               onDecrement={(id) => changeQty(id, -1)}
               onRemove={(id) => removeLine(id)}
@@ -373,9 +416,10 @@ export function CatalogPage(): ReactNode {
                 onChange={goToPage}
               />
               <ProductCardGrid
-                items={items}
+                items={displayItems}
                 quantities={quantities}
                 pendingIds={pendingIds}
+                availability="hinted"
                 onAdd={(id) => void addOne(id)}
                 onDecrement={(id) => changeQty(id, -1)}
                 onRemove={(id) => removeLine(id)}

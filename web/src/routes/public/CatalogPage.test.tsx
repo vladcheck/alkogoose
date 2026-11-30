@@ -391,6 +391,7 @@ function threePageCatalog(): void {
 
 describe("CatalogPage top pagination", () => {
   beforeEach(() => {
+    localStorage.setItem(PICKED_SHOP_KEY, JSON.stringify(makeShop("s-center")));
     setTestClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
   });
 
@@ -612,6 +613,7 @@ describe("CatalogPage filter drawer (phones)", () => {
 
 describe("ProductCard two-div structure", () => {
   beforeEach(() => {
+    localStorage.setItem(PICKED_SHOP_KEY, JSON.stringify(makeShop("s-center")));
     setTestClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
   });
 

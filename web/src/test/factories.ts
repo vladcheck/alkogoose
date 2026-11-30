@@ -57,7 +57,7 @@ export function productPhoto(id: string): string {
   return PRODUCT_PHOTOS[hash % PRODUCT_PHOTOS.length];
 }
 
-export function makeProductCard(id = "p-1"): ProductCard {
+export function makeProductCard(id = "p-1", overrides: Partial<ProductCard> = {}): ProductCard {
   return {
     id,
     name: "Виски Выдержанный",
@@ -65,6 +65,7 @@ export function makeProductCard(id = "p-1"): ProductCard {
     brand: "Гусь",
     price: { amount_minor: 299900, currency: "RUB" },
     photo_url: productPhoto(id),
+    ...overrides,
   };
 }
 

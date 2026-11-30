@@ -195,16 +195,28 @@ export interface ProductCardGridProps {
   items: ProductCard[];
   quantities?: Record<string, number>;
   pendingIds?: Record<string, boolean>;
+  /**
+   * `hidden` (pre-pick teaser): no availability signals at all. `hinted` (post-pick listing):
+   * per-item stock hint for the picked shop; out-of-stock adds are disabled inline, with no popup.
+   */
+  availability?: "hidden" | "hinted";
   onAdd: (id: string) => void;
   onDecrement: (id: string) => void;
   onRemove: (id: string) => void;
   onResetFilters: () => void;
 }
 
+function isOutOfStock(p: ProductCard): boolean {
+  if (p.in_stock === false) return true;
+  if (p.stock_qty !== undefined && p.stock_qty <= 0) return true;
+  return false;
+}
+
 export function ProductCardGrid({
   items,
   quantities = {},
   pendingIds = {},
+  availability = "hinted",
   onAdd,
   onDecrement,
   onRemove,
@@ -237,7 +249,16 @@ export function ProductCardGrid({
               <ProductPhoto kind={p.kind} name={p.name} url={p.photo_url} />
               <h3>{p.name}</h3>
             </Link>
-            <Badge tone="success">В наличии</Badge>
+            {availability === "hidden" ? null : isOutOfStock(p) ? (
+              <Badge tone="error" data-testid={`stock-out-${p.id}`}>
+                Нет в наличии
+              </Badge>
+            ) : (
+              <Badge tone="success" data-testid={`stock-in-${p.id}`}>
+                В наличии
+                {p.stock_qty !== undefined ? ` · ${p.stock_qty}` : ""}
+              </Badge>
+            )}
           </div>
           <div data-testid="product-card-actions">
             <PriceTag money={p.price} />
@@ -258,7 +279,7 @@ export function ProductCardGrid({
               <IconButton
                 label={`Добавить ${p.name} в корзину`}
                 data-testid={`add-to-cart-${p.id}`}
-                disabled={pendingIds[p.id]}
+                disabled={pendingIds[p.id] || (availability === "hinted" && isOutOfStock(p))}
                 onClick={() => onAdd(p.id)}
               >
                 <Plus size={13} aria-hidden="true" />
