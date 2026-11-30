@@ -83,6 +83,20 @@ export interface CartPut {
   /** Rebind the cart to a shop (used by the shop-pick flow). */
   shop_id?: string | null;
 }
+export type CartLineChangeReason = "adjusted" | "dropped" | "out_of_stock";
+
+export interface CartLineChange {
+  product_id: string;
+  name?: string;
+  old_qty: number;
+  new_qty: number;
+  reason: CartLineChangeReason;
+}
+
+export interface CartRevalidateResult {
+  cart: Cart;
+  changes: CartLineChange[];
+}
 
 export interface MeAggregate {
   user: User;

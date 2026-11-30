@@ -18,6 +18,7 @@ function setup(cart = makeCart([makeCartItem("p-1", 2)])): void {
   server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
   setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
   server.use(http.get("/v1/cart", () => HttpResponse.json(cart)));
+  server.use(http.post("/v1/cart/revalidate", () => HttpResponse.json({ cart, changes: [] })));
   render(
     <MemoryRouter initialEntries={["/cart"]}>
       <SessionProvider>
@@ -57,7 +58,7 @@ describe("CartPage", () => {
   it("shows error with retry", async () => {
     setup();
     server.use(
-      http.get("/v1/cart", () =>
+      http.post("/v1/cart/revalidate", () =>
         HttpResponse.json({ code: "internal", message: "boom" }, { status: 500 }),
       ),
     );
@@ -141,5 +142,102 @@ describe("CartPage", () => {
     expect(within(summary).getByTestId("cart-total")).toBeInTheDocument();
     expect(within(summary).getByTestId("cart-clear")).toBeInTheDocument();
     expect(within(summary).getByTestId("cart-checkout")).toBeInTheDocument();
+  });
+});
+describe("CartPage stock revalidation (#11)", () => {
+  it("shows before→after preview popup on visit", async () => {
+    const user = userEvent.setup();
+    const fresh = makeCart([makeCartItem("p-1", 1)]);
+    setup(makeCart([makeCartItem("p-1", 2)]));
+    server.use(
+      http.post("/v1/cart/revalidate", () =>
+        HttpResponse.json({
+          cart: fresh,
+          changes: [
+            {
+              product_id: "p-1",
+              name: "Виски Выдержанный",
+              old_qty: 2,
+              new_qty: 1,
+              reason: "adjusted",
+            },
+          ],
+        }),
+      ),
+    );
+    await screen.findByTestId("cart-page");
+    expect(await screen.findByTestId("cart-sync-preview")).toBeInTheDocument();
+    expect(screen.getByTestId("sync-line-p-1")).toHaveTextContent("2 → 1");
+    await user.click(screen.getByTestId("cart-sync-ok"));
+    await waitFor(() => expect(screen.queryByTestId("cart-sync-preview")).not.toBeInTheDocument());
+    expect(screen.getByTestId("cart-qty-p-1")).toHaveTextContent("1");
+  });
+
+  it("dropped lines need no action; out-of-stock lines are removal-only", async () => {
+    const user = userEvent.setup();
+    const fresh = makeCart([]);
+    setup(makeCart([makeCartItem("p-1", 1)]));
+    server.use(
+      http.post("/v1/cart/revalidate", () =>
+        HttpResponse.json({
+          cart: fresh,
+          changes: [
+            { product_id: "p-9", name: "Снятый товар", old_qty: 1, new_qty: 0, reason: "dropped" },
+            {
+              product_id: "p-1",
+              name: "Виски Выдержанный",
+              old_qty: 1,
+              new_qty: 0,
+              reason: "out_of_stock",
+            },
+          ],
+        }),
+      ),
+      http.put("/v1/cart", () => HttpResponse.json(makeCart([]))),
+    );
+    await screen.findByTestId("cart-page");
+    expect(await screen.findByTestId("cart-sync-preview")).toBeInTheDocument();
+    expect(screen.getByTestId("sync-dropped-p-9")).toHaveTextContent("действий не нужно");
+    expect(screen.getByTestId("sync-oos-p-1")).toHaveTextContent("можно только удалить");
+    await user.click(screen.getByTestId("cart-sync-ok"));
+    await waitFor(() => expect(screen.queryByTestId("cart-sync-preview")).not.toBeInTheDocument());
+  });
+
+  it("out-of-stock line stepper is disabled, removal still works", async () => {
+    const user = userEvent.setup();
+    const oosCart = makeCart([makeCartItem("p-1", 1)]);
+    setup(oosCart);
+    server.use(
+      http.post("/v1/cart/revalidate", () =>
+        HttpResponse.json({
+          cart: oosCart,
+          changes: [
+            {
+              product_id: "p-1",
+              name: "Виски Выдержанный",
+              old_qty: 2,
+              new_qty: 1,
+              reason: "out_of_stock",
+            },
+          ],
+        }),
+      ),
+      http.put("/v1/cart", () => HttpResponse.json(makeCart([]))),
+    );
+    await screen.findByTestId("cart-page");
+    expect(await screen.findByTestId("cart-sync-preview")).toBeInTheDocument();
+    await user.click(screen.getByTestId("cart-sync-ok"));
+    expect(screen.getByTestId("cart-decr-p-1")).toBeDisabled();
+    expect(screen.getByTestId("cart-incr-p-1")).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Удалить Виски Выдержанный" }));
+    expect(await screen.findByText("Корзина пуста")).toBeInTheDocument();
+  });
+
+  it("falls back to plain cart load when revalidation is unavailable", async () => {
+    setup(makeCart([makeCartItem("p-1", 2)]));
+    server.use(http.post("/v1/cart/revalidate", () => HttpResponse.json({}, { status: 404 })));
+    await screen.findByTestId("cart-lines");
+    expect(screen.getByTestId("cart-qty-p-1")).toHaveTextContent("2");
+    expect(screen.queryByTestId("cart-sync-preview")).not.toBeInTheDocument();
   });
 });
