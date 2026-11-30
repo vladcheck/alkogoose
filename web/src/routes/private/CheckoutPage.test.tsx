@@ -1,40 +1,45 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "@/api/client";
 import { RequireAuth } from "@/auth/guards";
+import { isRecord } from "@/api/guards";
 import { setTestClient, SessionProvider } from "@/auth/session";
 import { server } from "@/test/handlers";
 import {
-  makeAddress,
   makeBuyer,
   makeCart,
   makeCartItem,
   makeMe,
   makeOrder,
   makeOrderWithPayment,
+  makeShop,
 } from "@/test/factories";
+import { PICKED_SHOP_KEY } from "@/shop/pickedShop";
+import { ShopPickProvider } from "@/shop/ShopPickContext";
 import { CheckoutPage } from "@/routes/private/CheckoutPage";
 
 function renderAt(path = "/checkout"): void {
   render(
     <MemoryRouter initialEntries={[path]}>
       <SessionProvider>
-        <Routes>
-          <Route path="/login" element={<div data-testid="login-page" />} />
-          <Route path="/cart" element={<div data-testid="cart-page" />} />
-          <Route path="/orders/:id" element={<div data-testid="order-page" />} />
-          <Route
-            path="/checkout"
-            element={
-              <RequireAuth>
-                <CheckoutPage />
-              </RequireAuth>
-            }
-          />
-        </Routes>
+        <ShopPickProvider>
+          <Routes>
+            <Route path="/login" element={<div data-testid="login-page" />} />
+            <Route path="/cart" element={<div data-testid="cart-page" />} />
+            <Route path="/orders/:id" element={<div data-testid="order-page" />} />
+            <Route
+              path="/checkout"
+              element={
+                <RequireAuth>
+                  <CheckoutPage />
+                </RequireAuth>
+              }
+            />
+          </Routes>
+        </ShopPickProvider>
       </SessionProvider>
     </MemoryRouter>,
   );
@@ -45,9 +50,14 @@ function authed(): void {
     "alkogoose.session.v1",
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
+  localStorage.setItem(PICKED_SHOP_KEY, JSON.stringify(makeShop("s-center")));
   server.use(http.get("/v1/me", () => HttpResponse.json(makeMe(makeBuyer()))));
   setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
 }
+
+beforeEach(() => {
+  localStorage.removeItem(PICKED_SHOP_KEY);
+});
 
 describe("CheckoutPage", () => {
   it("renders form with slots and summary", async () => {
@@ -59,12 +69,59 @@ describe("CheckoutPage", () => {
     expect(screen.getByTestId("checkout-summary")).toBeInTheDocument();
   });
 
+  it("shows picked shop address read-only and pickup window, no address form", async () => {
+    authed();
+    server.use(http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))));
+    renderAt();
+    expect(await screen.findByTestId("checkout-form")).toBeInTheDocument();
+    expect(screen.getByTestId("checkout-shop-address")).toHaveTextContent("Tverskaya");
+    expect(screen.getByTestId("checkout-shop-address")).toHaveTextContent(
+      "ул. Тверская, 12, Москва",
+    );
+    expect(screen.getByLabelText("Окно самовывоза")).toBeInTheDocument();
+    expect(screen.queryByText("Новый адрес")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Название")).not.toBeInTheDocument();
+  });
+
+  it("prompts to pick a shop when none is picked", async () => {
+    authed();
+    localStorage.removeItem(PICKED_SHOP_KEY);
+    server.use(http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))));
+    const user = userEvent.setup();
+    renderAt();
+    expect(await screen.findByTestId("checkout-pick-shop")).toBeInTheDocument();
+    expect(screen.queryByTestId("checkout-form")).not.toBeInTheDocument();
+    await user.click(screen.getByText("Выбрать магазин"));
+    expect(await screen.findByTestId("shop-picker")).toBeInTheDocument();
+  });
+
+  it("creates the order with the pickup slot only (address comes from the shop)", async () => {
+    const user = userEvent.setup();
+    authed();
+    const postBodies: unknown[] = [];
+    server.use(
+      http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))),
+      http.post("/v1/orders", async ({ request }) => {
+        const body: unknown = await request.json();
+        postBodies.push(body);
+        return HttpResponse.json(makeOrder("o-new"));
+      }),
+    );
+    renderAt();
+    await screen.findByTestId("checkout-form");
+    await user.click(screen.getByText("Создать заказ"));
+    expect(await screen.findByTestId("checkout-pay")).toBeInTheDocument();
+    expect(postBodies).toHaveLength(1);
+    // No address travels on the order path; the snapshot comes from the shop.
+    expect(isRecord(postBodies[0]) && postBodies[0]["slot"]).toBe("10:00–12:00");
+    expect(isRecord(postBodies[0]) && "address_line" in postBodies[0]).toBe(false);
+  });
+
   it("uses centered container, hides the form after order creation, shows summary card", async () => {
     const user = userEvent.setup();
     authed();
     server.use(
       http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))),
-      http.post("/v1/me/addresses", () => HttpResponse.json(makeAddress("a-1"))),
       http.post("/v1/orders", () => HttpResponse.json(makeOrder("o-new"))),
       http.post("/v1/orders/o-new/pay", () =>
         HttpResponse.json({
@@ -86,13 +143,6 @@ describe("CheckoutPage", () => {
     expect(document.querySelector("form.checkout-form")).not.toBeNull();
     expect(document.querySelector(".checkout-address-row")).not.toBeNull();
     expect(document.querySelector(".checkout-total")).not.toBeNull();
-    await user.click(screen.getByText("Новый адрес"));
-    await user.type(screen.getByLabelText("Название"), "Дом");
-    await user.type(screen.getByLabelText("Адрес"), "ул. Ленина, 1");
-    await user.click(screen.getByText("Добавить адрес"));
-    await waitFor(() =>
-      expect(screen.queryByTestId("checkout-new-address")).not.toBeInTheDocument(),
-    );
     await user.click(screen.getByText("Создать заказ"));
     expect(await screen.findByTestId("checkout-pay")).toBeInTheDocument();
     expect(screen.queryByTestId("checkout-form")).not.toBeInTheDocument();
@@ -130,7 +180,6 @@ describe("CheckoutPage", () => {
     authed();
     server.use(
       http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))),
-      http.post("/v1/me/addresses", () => HttpResponse.json(makeAddress("a-1"))),
       http.post("/v1/orders", () => HttpResponse.json(makeOrder("o-new"))),
       http.post("/v1/orders/o-new/pay", () =>
         HttpResponse.json({
@@ -155,13 +204,6 @@ describe("CheckoutPage", () => {
     );
     renderAt();
     await screen.findByTestId("checkout-form");
-    await user.click(screen.getByText("Новый адрес"));
-    await user.type(screen.getByLabelText("Название"), "Дом");
-    await user.type(screen.getByLabelText("Адрес"), "ул. Ленина, 1");
-    await user.click(screen.getByText("Добавить адрес"));
-    await waitFor(() =>
-      expect(screen.queryByTestId("checkout-new-address")).not.toBeInTheDocument(),
-    );
     await user.click(screen.getByText("Создать заказ"));
     expect(await screen.findByTestId("checkout-pay")).toBeInTheDocument();
     await user.click(screen.getByText("Оплатить (stub)"));
@@ -177,7 +219,6 @@ describe("CheckoutPage", () => {
     let polls = 0;
     server.use(
       http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))),
-      http.post("/v1/me/addresses", () => HttpResponse.json(makeAddress("a-1"))),
       http.post("/v1/orders", () => HttpResponse.json(makeOrder("o-new"))),
       http.post("/v1/orders/o-new/pay", () =>
         HttpResponse.json({
@@ -205,13 +246,6 @@ describe("CheckoutPage", () => {
     );
     renderAt();
     await screen.findByTestId("checkout-form");
-    await user.click(screen.getByText("Новый адрес"));
-    await user.type(screen.getByLabelText("Название"), "Дом");
-    await user.type(screen.getByLabelText("Адрес"), "ул. Ленина, 1");
-    await user.click(screen.getByText("Добавить адрес"));
-    await waitFor(() =>
-      expect(screen.queryByTestId("checkout-new-address")).not.toBeInTheDocument(),
-    );
     await user.click(screen.getByText("Создать заказ"));
     expect(await screen.findByTestId("checkout-pay")).toBeInTheDocument();
     await user.click(screen.getByText("Оплатить (stub)"));
@@ -230,7 +264,6 @@ describe("CheckoutPage", () => {
     let polls = 0;
     server.use(
       http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))),
-      http.post("/v1/me/addresses", () => HttpResponse.json(makeAddress("a-1"))),
       http.post("/v1/orders", () => HttpResponse.json(makeOrder("o-new"))),
       http.post("/v1/orders/o-new/pay", () =>
         HttpResponse.json({
@@ -252,13 +285,6 @@ describe("CheckoutPage", () => {
     );
     renderAt();
     await screen.findByTestId("checkout-form");
-    await user.click(screen.getByText("Новый адрес"));
-    await user.type(screen.getByLabelText("Название"), "Дом");
-    await user.type(screen.getByLabelText("Адрес"), "ул. Ленина, 1");
-    await user.click(screen.getByText("Добавить адрес"));
-    await waitFor(() =>
-      expect(screen.queryByTestId("checkout-new-address")).not.toBeInTheDocument(),
-    );
     await user.click(screen.getByText("Создать заказ"));
     expect(await screen.findByTestId("checkout-pay")).toBeInTheDocument();
     await user.click(screen.getByText("Оплатить (stub)"));
@@ -278,17 +304,12 @@ describe("CheckoutPage", () => {
     authed();
     server.use(
       http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))),
-      http.post("/v1/me/addresses", () => HttpResponse.json(makeAddress("a-1"))),
       http.post("/v1/orders", () =>
         HttpResponse.json({ code: "unprocessable", message: "пустая корзина" }, { status: 422 }),
       ),
     );
     renderAt();
     await screen.findByTestId("checkout-form");
-    await user.click(screen.getByText("Новый адрес"));
-    await user.type(screen.getByLabelText("Название"), "Дом");
-    await user.type(screen.getByLabelText("Адрес"), "ул. Ленина, 1");
-    await user.click(screen.getByText("Добавить адрес"));
     await user.click(screen.getByText("Создать заказ"));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
@@ -299,7 +320,6 @@ describe("CheckoutPage", () => {
     let calls = 0;
     server.use(
       http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))),
-      http.post("/v1/me/addresses", () => HttpResponse.json(makeAddress("a-1"))),
       http.post("/v1/orders", () => {
         calls += 1;
         if (calls === 1) {
@@ -313,10 +333,6 @@ describe("CheckoutPage", () => {
     );
     renderAt();
     await screen.findByTestId("checkout-form");
-    await user.click(screen.getByText("Новый адрес"));
-    await user.type(screen.getByLabelText("Название"), "Дом");
-    await user.type(screen.getByLabelText("Адрес"), "ул. Ленина, 1");
-    await user.click(screen.getByText("Добавить адрес"));
     await user.click(screen.getByText("Создать заказ"));
     expect(await screen.findByTestId("slot-busy-banner")).toHaveTextContent("12:00–14:00");
     await user.click(screen.getByTestId("use-suggested-slot"));
