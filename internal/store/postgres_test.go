@@ -8,6 +8,7 @@ package store_test
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -572,4 +573,141 @@ func TestPostgresSeededServing(t *testing.T) {
 		t.Fatalf("feedback round-trip: %+v", fbs)
 	}
 	st.ClearCart(buyer.ID)
+}
+
+// Finding 1 (Postgres twin): payment clears the cart lines but keeps the
+// picked shop, matching Memory. Skips without a DB like the rest.
+func TestPostgresNotePaymentSucceededKeepsShopPick(t *testing.T) {
+	st := newTestPostgres(t)
+	_, userID := pgSeedShopFixtures(t, st, "payshop-pg@x.t", "PAY-SHOP-PG", 1)
+	shops := st.ListShops()
+	o, err := st.CreateOrderFromCart(userID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pay, err := st.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.MarkPaymentSucceeded(pay.ID, "ext"); err != nil {
+		t.Fatal(err)
+	}
+	st.NotePaymentSucceeded(o.ID)
+	if got := st.CartOf(userID); len(got) != 0 {
+		t.Fatalf("cart = %+v, want cleared after payment", got)
+	}
+	if got := st.CartShopOf(userID); got != shops[0].ID {
+		t.Fatalf("cart shop = %q, want picked shop %q kept after payment", got, shops[0].ID)
+	}
+}
+
+// Finding 2 (Postgres twin): the same pickup window at another shop must
+// not conflict, while the same shop still blocks it.
+func TestPostgresSlotBusyScopedByShop(t *testing.T) {
+	st := newTestPostgres(t)
+	st.SeedShops()
+	shops := st.ListShops()
+	pr := mustProduct(t, st, "SLOT-SHOP-PG")
+	slot := "10:00–12:00"
+	u1 := mustUser(t, st, "slots1-pg@x.t")
+	u2 := mustUser(t, st, "slots2-pg@x.t")
+	if err := st.SetCartShop(u1.ID, shops[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ReplaceCart(u1.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetCartShop(u2.ID, shops[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ReplaceCart(u2.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateOrderFromCart(u1.ID, slot); err != nil {
+		t.Fatalf("first create: %v", err)
+	}
+	if _, err := st.CreateOrderFromCart(u2.ID, slot); err != nil {
+		t.Fatalf("same slot at another shop must not be busy, got %v", err)
+	}
+	if err := st.ReplaceCart(u1.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateOrderFromCart(u1.ID, slot); err != store.ErrSlotBusy {
+		t.Fatalf("second create at the same shop = %v, want ErrSlotBusy", err)
+	}
+}
+
+// Finding 3 (Postgres twin): recreating with the cart picked to another
+// shop than the unpayable order's is rejected with ErrShopConflict.
+func TestPostgresRecreateCrossShopConflict(t *testing.T) {
+	st := newTestPostgres(t)
+	st.SeedShops()
+	shops := st.ListShops()
+	shopA, shopB := shops[0].ID, shops[1].ID
+	pr := mustProduct(t, st, "REC-SHOP-PG")
+	have := st.StockOf(pr.ID, shopA)
+	drainer := mustUser(t, st, "recshop-drain-pg@x.t")
+	if err := st.SetCartShop(drainer.ID, shopA); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ReplaceCart(drainer.ID, []store.CartLine{{ProductID: pr.ID, Qty: have - 1}}); err != nil {
+		t.Fatal(err)
+	}
+	drainOrder, err := st.CreateOrderFromCart(drainer.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	drainPay, err := st.CreatePayment(drainOrder.ID, drainOrder.TotalMinor, drainOrder.Currency, "stub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.MarkPaymentSucceeded(drainPay.ID, "ext"); err != nil {
+		t.Fatal(err)
+	}
+	loser := mustUser(t, st, "recshop-loser-pg@x.t")
+	if err := st.SetCartShop(loser.ID, shopA); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ReplaceCart(loser.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	o, err := st.CreateOrderFromCart(loser.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	winner := mustUser(t, st, "recshop-winner-pg@x.t")
+	if err := st.SetCartShop(winner.ID, shopA); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ReplaceCart(winner.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	winnerOrder, err := st.CreateOrderFromCart(winner.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	winnerPay, err := st.CreatePayment(winnerOrder.ID, winnerOrder.TotalMinor, winnerOrder.Currency, "stub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.MarkPaymentSucceeded(winnerPay.ID, "ext"); err != nil {
+		t.Fatal(err)
+	}
+	pay, err := st.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lerr *store.InsufficientStockError
+	if err := st.MarkPaymentSucceeded(pay.ID, "ext"); !errors.As(err, &lerr) {
+		t.Fatalf("lost race = %v, want *InsufficientStockError", err)
+	}
+	if err := st.SetCartShop(loser.ID, shopB); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ReplaceCart(loser.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.RecreateOrder(loser.ID, o.ID, ""); !errors.Is(err, store.ErrShopConflict) {
+		t.Fatalf("recreate across shops = %v, want ErrShopConflict", err)
+	}
 }
