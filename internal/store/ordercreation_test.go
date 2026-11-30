@@ -1,0 +1,53 @@
+package store_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/vladcheck/alkogoose/internal/store"
+)
+
+// Ticket #8 + #13: creation uses the cart's picked shop (auto-assign gone),
+// the address snapshot comes from the shop, and unfulfillable orders are
+// refused before anything is written.
+func TestOrderCreationUsesPickedShop(t *testing.T) {
+	s := store.NewMemory()
+	p := s.SeedProduct(store.Product{SKU: "ORD-SHOP-1", Name: "Order Wine", Kind: "wine", PriceMinor: 700, Currency: "RUB", InStock: true})
+	shop := mustPickShop(t, s, "u")
+	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	var want string
+	for _, sh := range s.ListShops() {
+		if sh.ID == shop {
+			want = sh.AddressLine
+		}
+	}
+	o, err := s.CreateOrderFromCart("u", "10:00–12:00")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.ShopID != shop {
+		t.Fatalf("order ShopID = %q, want picked %q", o.ShopID, shop)
+	}
+	if o.AddressLine != want || want == "" {
+		t.Fatalf("order address = %q, want shop snapshot %q", o.AddressLine, want)
+	}
+	if o.Slot != "10:00–12:00" {
+		t.Fatalf("slot = %q, want the pickup window kept", o.Slot)
+	}
+}
+
+func TestOrderCreationRequiresShop(t *testing.T) {
+	s := store.NewMemory()
+	p := s.SeedProduct(store.Product{SKU: "ORD-SHOP-2", Name: "No Shop Wine", Kind: "wine", PriceMinor: 100, Currency: "RUB", InStock: true})
+	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateOrderFromCart("u", ""); !errors.Is(err, store.ErrNoShop) {
+		t.Fatalf("creation without picked shop = %v, want ErrNoShop", err)
+	}
+	if len(s.OrdersOf("u")) != 0 {
+		t.Fatal("refused creation must write nothing")
+	}
+}

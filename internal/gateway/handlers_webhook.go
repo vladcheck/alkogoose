@@ -5,8 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
+
+	"github.com/vladcheck/alkogoose/internal/store"
 )
 
 func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
@@ -52,10 +55,14 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	// Only success transitions the order; anything else is acked without change.
 	if body.Payload.Status == "" || body.Payload.Status == "succeeded" {
-		if err := s.Store.MarkPaymentSucceeded(paymentID, body.Provider+":"+paymentID); err == nil {
-			if p, err := s.Store.PaymentByID(paymentID); err == nil {
-				s.Store.NotePaymentSucceeded(p.OrderID)
+		if err := s.Store.MarkPaymentSucceeded(paymentID, body.Provider+":"+paymentID); err != nil {
+			var shortage *store.InsufficientStockError
+			if errors.As(err, &shortage) {
+				writeStockConflict(w, shortage.Items)
+				return
 			}
+		} else if p, err := s.Store.PaymentByID(paymentID); err == nil {
+			s.Store.NotePaymentSucceeded(p.OrderID)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"payment_id": paymentID, "processed": true})
