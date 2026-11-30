@@ -131,7 +131,9 @@ describe("CatalogPage", () => {
     seedCart(5);
     renderCatalog();
     await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
-    const controls = await screen.findByTestId("cart-controls-p-1");
+    // cart-controls renders before cart data loads; wait for the data-driven count.
+    await screen.findByTestId("cart-count-p-1");
+    const controls = screen.getByTestId("cart-controls-p-1");
     const order = ["card-decr-p-1", "cart-count-p-1", "add-to-cart-p-1", "card-remove-p-1"].map(
       (id) => controls.querySelector(`[data-testid="${id}"]`),
     );
