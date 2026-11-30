@@ -50,8 +50,23 @@ func firstCatalogID(t *testing.T, s *Server) string {
 	return cat.Items[0].ID
 }
 
+func pickShop(t *testing.T, s *Server, tok string) string {
+	t.Helper()
+	shops := s.Store.ListShops()
+	if len(shops) == 0 {
+		s.Store.SeedShops()
+		shops = s.Store.ListShops()
+	}
+	rec := doReq(t, s, "PUT", "/v1/cart/shop", tok, map[string]string{"shop_id": shops[0].ID})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pick shop code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	return shops[0].ID
+}
+
 func putCart(t *testing.T, s *Server, tok, pid string) {
 	t.Helper()
+	pickShop(t, s, tok)
 	rec := doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
 		"items": []any{map[string]any{"product_id": pid, "qty": 1}},
 	})
@@ -62,7 +77,7 @@ func putCart(t *testing.T, s *Server, tok, pid string) {
 
 func createOrder(t *testing.T, s *Server, tok string) string {
 	t.Helper()
-	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": ""})
+	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": ""})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("order create code=%d body=%s", rec.Code, rec.Body.String())
 	}

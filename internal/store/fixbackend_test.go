@@ -16,13 +16,14 @@ func TestSlotBusyAndSuggest(t *testing.T) {
 	s := store.NewMemory()
 	p := seedProd(t, s)
 	slot := "10:00–12:00"
+	mustPickShop(t, s, "u1")
 	_ = s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 1}})
-	o, err := s.CreateOrderFromCart("u1", "a", slot)
+	o, err := s.CreateOrderFromCart("u1", slot)
 	if err != nil {
 		t.Fatalf("first create: %v", err)
 	}
 	_ = s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 1}})
-	if _, err := s.CreateOrderFromCart("u1", "a", slot); !errors.Is(err, store.ErrSlotBusy) {
+	if _, err := s.CreateOrderFromCart("u1", slot); !errors.Is(err, store.ErrSlotBusy) {
 		t.Fatalf("second create must be ErrSlotBusy, got %v", err)
 	}
 	if got := s.SuggestSlot(slot); got != "12:00–14:00" {
@@ -38,11 +39,11 @@ func TestSlotBusyAndSuggest(t *testing.T) {
 		t.Fatalf("cancel: %v", err)
 	}
 	_ = s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 1}})
-	if _, err := s.CreateOrderFromCart("u1", "a", slot); err != nil {
+	if _, err := s.CreateOrderFromCart("u1", slot); err != nil {
 		t.Fatalf("create after cancel: %v", err)
 	}
 	_ = s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 1}})
-	if _, err := s.CreateOrderFromCart("u1", "a", ""); err != nil {
+	if _, err := s.CreateOrderFromCart("u1", ""); err != nil {
 		t.Fatalf("empty slot must always succeed: %v", err)
 	}
 }
@@ -50,8 +51,9 @@ func TestSlotBusyAndSuggest(t *testing.T) {
 func TestNotePaymentSucceededClearsCart(t *testing.T) {
 	s := store.NewMemory()
 	p := seedProd(t, s)
+	mustPickShop(t, s, "u1")
 	_ = s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 2}})
-	o, err := s.CreateOrderFromCart("u1", "a", "")
+	o, err := s.CreateOrderFromCart("u1", "")
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -75,8 +77,9 @@ func TestDeleteUser(t *testing.T) {
 	s.UpdateProfile(u.ID, func(pp *store.Profile) { pp.FullName = "Gone" })
 	s.AddAddress(store.Address{UserID: u.ID, Label: "home", Line: "A"})
 	p := seedProd(t, s)
+	mustPickShop(t, s, u.ID)
 	_ = s.ReplaceCart(u.ID, []store.CartLine{{ProductID: p.ID, Qty: 1}})
-	o, err := s.CreateOrderFromCart(u.ID, "A", "")
+	o, err := s.CreateOrderFromCart(u.ID, "")
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}

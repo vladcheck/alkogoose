@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -541,7 +542,8 @@ func (p *Postgres) productExists(ctx context.Context, id string) bool {
 }
 
 // ReplaceCart validates every line (unknown product → ErrNotFound, qty < 1 →
-// ErrConflict, per-line product check first like Memory) then swaps the cart.
+// ErrConflict, per-line product check first like Memory), rejects qty above
+// the picked shop's live stock, then swaps the cart.
 func (p *Postgres) ReplaceCart(userID string, lines []CartLine) error {
 	ctx := pgCtx()
 	for _, l := range lines {
@@ -563,6 +565,36 @@ func (p *Postgres) ReplaceCart(userID string, lines []CartLine) error {
 		}
 		return err
 	}
+	var shopID string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(shop_id::text,'') FROM carts WHERE user_id=$1::uuid`, uuidOrNil(userID)).Scan(&shopID); err != nil {
+		return err
+	}
+	if shopID != "" {
+		var pids []string
+		for _, l := range lines {
+			pids = append(pids, l.ProductID)
+		}
+		if _, err := ensureShopsAndStock(ctx, tx, pids); err != nil {
+			return err
+		}
+		var short []StockShortage
+		for _, l := range lines {
+			var name string
+			var have int
+			if err := tx.QueryRow(ctx,
+				`SELECT pr.name, COALESCE((SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid),0)
+				 FROM products pr WHERE pr.id=$1::uuid`,
+				uuidOrNil(l.ProductID), uuidOrNil(shopID)).Scan(&name, &have); err != nil {
+				return err
+			}
+			if l.Qty > have {
+				short = append(short, StockShortage{ProductID: l.ProductID, Name: name, Want: l.Qty, Have: have})
+			}
+		}
+		if len(short) > 0 {
+			return &InsufficientStockError{Items: short}
+		}
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM cart_items WHERE cart_user_id=$1::uuid`, uuidOrNil(userID)); err != nil {
 		return err
 	}
@@ -578,6 +610,103 @@ func (p *Postgres) ReplaceCart(userID string, lines []CartLine) error {
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+// CartShopOf returns the cart's picked shop id ("" when none picked).
+func (p *Postgres) CartShopOf(userID string) string {
+	var shopID string
+	if err := p.pool.QueryRow(pgCtx(),
+		`SELECT COALESCE(shop_id::text,'') FROM carts WHERE user_id=$1::uuid`,
+		uuidOrNil(userID)).Scan(&shopID); err != nil {
+		return ""
+	}
+	return shopID
+}
+
+// SetCartShop picks the shop for the cart; switching to a different shop
+// wipes all lines (no carry-over). Unknown shop → ErrNotFound.
+func (p *Postgres) SetCartShop(userID, shopID string) error {
+	ctx := pgCtx()
+	if shopID != "" {
+		var one int
+		if err := p.pool.QueryRow(ctx, `SELECT 1 FROM shops WHERE id=$1::uuid`, uuidOrNil(shopID)).Scan(&one); err != nil {
+			return ErrNotFound
+		}
+	}
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `INSERT INTO carts(user_id) VALUES($1::uuid) ON CONFLICT(user_id) DO UPDATE SET updated_at=now()`, uuidOrNil(userID)); err != nil {
+		if pgFK(err) {
+			return ErrNotFound
+		}
+		return err
+	}
+	var cur string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(shop_id::text,'') FROM carts WHERE user_id=$1::uuid`, uuidOrNil(userID)).Scan(&cur); err != nil {
+		return err
+	}
+	if cur != shopID {
+		if _, err := tx.Exec(ctx, `DELETE FROM cart_items WHERE cart_user_id=$1::uuid`, uuidOrNil(userID)); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE carts SET shop_id=$2::uuid WHERE user_id=$1::uuid`, uuidOrNil(userID), uuidOrNil(shopID)); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// SyncCart clamps over-qty lines to live shop stock and drops out-of-stock
+// lines, persisting the result and reporting the before→after diff.
+func (p *Postgres) SyncCart(userID string) (before, after []CartLine, changes []CartSyncChange) {
+	ctx := pgCtx()
+	before = p.CartOf(userID)
+	shopID := p.CartShopOf(userID)
+	if shopID == "" {
+		return before, slices.Clone(before), nil
+	}
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return before, slices.Clone(before), nil
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, l := range before {
+		var have int
+		if err := tx.QueryRow(ctx,
+			`SELECT COALESCE((SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid),0)`,
+			uuidOrNil(l.ProductID), uuidOrNil(shopID)).Scan(&have); err != nil {
+			return before, slices.Clone(before), nil
+		}
+		switch {
+		case have <= 0:
+			changes = append(changes, CartSyncChange{ProductID: l.ProductID, Before: l.Qty})
+		case l.Qty > have:
+			changes = append(changes, CartSyncChange{ProductID: l.ProductID, Before: l.Qty, After: have})
+			after = append(after, CartLine{ProductID: l.ProductID, Qty: have})
+		default:
+			after = append(after, l)
+		}
+	}
+	if len(changes) > 0 {
+		for _, c := range changes {
+			if c.After == 0 {
+				if _, err := tx.Exec(ctx, `DELETE FROM cart_items WHERE cart_user_id=$1::uuid AND product_id=$2::uuid`,
+					uuidOrNil(userID), uuidOrNil(c.ProductID)); err != nil {
+					return before, slices.Clone(before), nil
+				}
+			} else if _, err := tx.Exec(ctx, `UPDATE cart_items SET qty=$3 WHERE cart_user_id=$1::uuid AND product_id=$2::uuid`,
+				uuidOrNil(userID), uuidOrNil(c.ProductID), c.After); err != nil {
+				return before, slices.Clone(before), nil
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return before, slices.Clone(before), nil
+		}
+	}
+	return before, after, changes
 }
 
 // CartOf returns lines ordered by product_id (insertion order is not stored).
@@ -600,9 +729,9 @@ func (p *Postgres) CartOf(userID string) []CartLine {
 	return out
 }
 
-// ClearCart drops the cart entirely.
+// ClearCart empties the lines but keeps the picked shop (like Memory).
 func (p *Postgres) ClearCart(userID string) {
-	_, _ = p.pool.Exec(pgCtx(), `DELETE FROM carts WHERE user_id=$1::uuid`, uuidOrNil(userID))
+	_, _ = p.pool.Exec(pgCtx(), `DELETE FROM cart_items WHERE cart_user_id=$1::uuid`, uuidOrNil(userID))
 }
 
 // SuggestSlot returns the next slot after busy, wrapping around.
@@ -637,14 +766,89 @@ func (p *Postgres) DeleteUser(userID string) error {
 	return nil
 }
 
-// CreateOrderFromCart snapshots the cart into an order; the cart survives.
-func (p *Postgres) CreateOrderFromCart(userID, addrLine, slot string) (Order, error) {
+func (p *Postgres) CreateOrderFromCart(userID, slot string) (Order, error) {
 	ctx := pgCtx()
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
 		return Order{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	o, err := p.createOrderTx(ctx, tx, userID, slot, nil)
+	if err != nil {
+		return Order{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Order{}, err
+	}
+	return o, nil
+}
+
+// RecreateOrder builds a fresh order from the current cart minus the dead
+// lines of an unpayable order; the conflicted order stays unpayable.
+func (p *Postgres) RecreateOrder(userID, orderID, slot string) (Order, error) {
+	ctx := pgCtx()
+	o, err := p.scanOrder(ctx, orderID)
+	if err != nil {
+		return Order{}, err
+	}
+	if o.UserID != userID {
+		return Order{}, ErrNotFound
+	}
+	if o.Status != "unpayable" {
+		return Order{}, ErrConflict
+	}
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return Order{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	dead := map[string]bool{}
+	rows, err := tx.Query(ctx,
+		`SELECT oi.product_id::text, oi.qty, COALESCE(ps.qty,0)
+		 FROM order_items oi LEFT JOIN product_stock ps
+		   ON ps.product_id=oi.product_id AND ps.shop_id=$2::uuid
+		 WHERE oi.order_id=$1::uuid`, uuidOrNil(orderID), uuidOrNil(o.ShopID))
+	if err != nil {
+		return Order{}, err
+	}
+	for rows.Next() {
+		var pid string
+		var qty, have int
+		if err := rows.Scan(&pid, &qty, &have); err != nil {
+			rows.Close()
+			return Order{}, err
+		}
+		if have < qty {
+			dead[pid] = true
+		}
+	}
+	rows.Close()
+	if slot == "" {
+		slot = o.Slot
+	}
+	nu, err := p.createOrderTx(ctx, tx, userID, slot, dead)
+	if err != nil {
+		return Order{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Order{}, err
+	}
+	return nu, nil
+}
+
+type cartOrderLine struct {
+	productID string
+	qty       int
+	name      string
+	price     int64
+}
+
+// createOrderTx snapshots the cart at its picked shop into an order whose
+// address line is the shop's address snapshot. Dead product ids (lost-race
+// leftovers) and out-of-stock lines are silently dropped, then an emptied
+// cart → ErrEmptyCart and remaining shortfalls → *InsufficientStockError.
+// Nothing is written on refusal.
+func (p *Postgres) createOrderTx(ctx context.Context, tx pgx.Tx, userID, slot string, dead map[string]bool) (Order, error) {
 	rows, err := tx.Query(ctx,
 		`SELECT ci.product_id::text, ci.qty, pr.name, pr.price_minor
 		 FROM cart_items ci JOIN products pr ON pr.id=ci.product_id
@@ -652,29 +856,66 @@ func (p *Postgres) CreateOrderFromCart(userID, addrLine, slot string) (Order, er
 	if err != nil {
 		return Order{}, err
 	}
-	type line struct {
-		productID string
-		qty       int
-		name      string
-		price     int64
-	}
-	var lines []line
+	var raw []cartOrderLine
 	for rows.Next() {
-		var l line
+		var l cartOrderLine
 		if err := rows.Scan(&l.productID, &l.qty, &l.name, &l.price); err != nil {
 			rows.Close()
 			return Order{}, err
 		}
-		lines = append(lines, l)
+		raw = append(raw, l)
 	}
 	rows.Close()
+	var shopID string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(shop_id::text,'') FROM carts WHERE user_id=$1::uuid`, uuidOrNil(userID)).Scan(&shopID); err != nil {
+		return Order{}, err
+	}
+	if shopID == "" {
+		return Order{}, ErrNoShop
+	}
+	var pids []string
+	for _, l := range raw {
+		pids = append(pids, l.productID)
+	}
+	if _, err := ensureShopsAndStock(ctx, tx, pids); err != nil {
+		return Order{}, err
+	}
+	var shopAddr string
+	if err := tx.QueryRow(ctx, `SELECT address_line FROM shops WHERE id=$1::uuid`, uuidOrNil(shopID)).Scan(&shopAddr); err != nil {
+		return Order{}, ErrNoShop
+	}
+	stock := map[string]int{}
+	srows, err := tx.Query(ctx, `SELECT product_id::text, qty FROM product_stock WHERE shop_id=$1::uuid`, uuidOrNil(shopID))
+	if err != nil {
+		return Order{}, err
+	}
+	for srows.Next() {
+		var pid string
+		var qty int
+		if err := srows.Scan(&pid, &qty); err != nil {
+			srows.Close()
+			return Order{}, err
+		}
+		stock[pid] = qty
+	}
+	srows.Close()
+	var lines []cartOrderLine
+	for _, l := range raw {
+		if dead[l.productID] {
+			continue
+		}
+		if stock[l.productID] <= 0 {
+			continue
+		}
+		lines = append(lines, l)
+	}
 	if len(lines) == 0 {
 		return Order{}, ErrEmptyCart
 	}
 	if slot != "" {
 		var busy bool
 		if err := tx.QueryRow(ctx,
-			`SELECT exists(SELECT 1 FROM orders WHERE slot=$1 AND status NOT IN ('cancelled','delivered'))`,
+			`SELECT exists(SELECT 1 FROM orders WHERE slot=$1 AND status NOT IN ('cancelled','delivered','unpayable'))`,
 			slot).Scan(&busy); err != nil {
 			return Order{}, err
 		}
@@ -682,58 +923,25 @@ func (p *Postgres) CreateOrderFromCart(userID, addrLine, slot string) (Order, er
 			return Order{}, ErrSlotBusy
 		}
 	}
-	o := Order{ID: uuid.NewString(), UserID: userID, Status: "created",
-		AddressLine: addrLine, Slot: slot, Currency: "RUB", CreatedAt: time.Now().UTC()}
+	var short []StockShortage
+	for _, l := range lines {
+		if have := stock[l.productID]; l.qty > have {
+			short = append(short, StockShortage{ProductID: l.productID, Name: l.name, Want: l.qty, Have: have})
+		}
+	}
+	if len(short) > 0 {
+		return Order{}, &InsufficientStockError{Items: short}
+	}
+	o := Order{ID: uuid.NewString(), UserID: userID, Status: "created", ShopID: shopID,
+		AddressLine: shopAddr, Slot: slot, Currency: "RUB", CreatedAt: time.Now().UTC()}
 	for _, l := range lines {
 		o.Items = append(o.Items, OrderItem{ProductID: l.productID, Name: l.name, Qty: l.qty, PriceMinor: l.price})
 		o.TotalMinor += int64(l.qty) * l.price
 	}
-	// Assign the first shop (fixed order) that can fully fulfill the cart;
-	// creation never fails on stock, so fall back to shop 1 and let payment
-	// enforce. Shops/cells are ensured here so orders always carry a shop.
-	var pids []string
-	for _, l := range lines {
-		pids = append(pids, l.productID)
-	}
-	shops, err := ensureShopsAndStock(ctx, tx, pids)
-	if err != nil {
-		return Order{}, err
-	}
-	stock := map[string]map[string]int{}
-	for _, s := range shops {
-		stock[s.ID] = map[string]int{}
-		srows, err := tx.Query(ctx, `SELECT product_id::text,qty FROM product_stock WHERE shop_id=$1::uuid`, uuidOrNil(s.ID))
-		if err != nil {
-			return Order{}, err
-		}
-		for srows.Next() {
-			var pid string
-			var qty int
-			if err := srows.Scan(&pid, &qty); err != nil {
-				srows.Close()
-				return Order{}, err
-			}
-			stock[s.ID][pid] = qty
-		}
-		srows.Close()
-	}
-	if len(shops) > 0 {
-		o.ShopID = shops[0].ID
-	outer:
-		for _, s := range shops {
-			for _, it := range o.Items {
-				if stock[s.ID][it.ProductID] < it.Qty {
-					continue outer
-				}
-			}
-			o.ShopID = s.ID
-			break
-		}
-	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO orders(id,user_id,status,shop_id,address_line,slot,total_minor,currency,created_at)
 		 VALUES($1::uuid,$2,'created',$3::uuid,$4,$5,$6,'RUB',$7)`,
-		o.ID, uuidOrNil(userID), uuidOrNil(o.ShopID), addrLine, slot, o.TotalMinor, o.CreatedAt); err != nil {
+		o.ID, uuidOrNil(userID), uuidOrNil(o.ShopID), shopAddr, slot, o.TotalMinor, o.CreatedAt); err != nil {
 		if pgFK(err) {
 			return Order{}, ErrNotFound
 		}
@@ -746,9 +954,6 @@ func (p *Postgres) CreateOrderFromCart(userID, addrLine, slot string) (Order, er
 			o.ID, uuidOrNil(it.ProductID), it.Name, it.Qty, it.PriceMinor); err != nil {
 			return Order{}, err
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return Order{}, err
 	}
 	return o, nil
 }
@@ -853,12 +1058,16 @@ func (p *Postgres) CancelOrder(userID, id string) (Order, error) {
 // CreatePayment is idempotent per order: repeats return the existing payment.
 func (p *Postgres) CreatePayment(orderID string, amount int64, currency, provider string) (Payment, error) {
 	ctx := pgCtx()
-	var one int
-	if err := p.pool.QueryRow(ctx, `SELECT 1 FROM orders WHERE id=$1::uuid`, uuidOrNil(orderID)).Scan(&one); err != nil {
+	var status string
+	if err := p.pool.QueryRow(ctx, `SELECT status FROM orders WHERE id=$1::uuid`, uuidOrNil(orderID)).Scan(&status); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Payment{}, ErrNotFound
 		}
 		return Payment{}, err
+	}
+	// A conflicted order stays unpayable: no charge for a failed attempt.
+	if status == "unpayable" {
+		return Payment{}, ErrUnpayable
 	}
 	if existing, err := p.PaymentByOrder(orderID); err == nil {
 		return existing, nil
@@ -911,6 +1120,49 @@ func (p *Postgres) PaymentByOrder(orderID string) (Payment, error) {
 		 FROM payments WHERE order_id=$1::uuid`, uuidOrNil(orderID)))
 }
 
+// stockNeed is one order line with its live cell quantity to decrement.
+type stockNeed struct {
+	productID string
+	qty       int
+	name      string
+}
+
+// shortLinesTx locks the shop's stock cells in fixed product order and
+// names the order lines the shop cannot fulfill right now.
+func shortLinesTx(ctx context.Context, tx pgx.Tx, orderID, shopID string) (needs []stockNeed, short []StockShortage, err error) {
+	rows, err := tx.Query(ctx,
+		`SELECT product_id::text, qty, name FROM order_items WHERE order_id=$1::uuid ORDER BY product_id`,
+		uuidOrNil(orderID))
+	if err != nil {
+		return nil, nil, err
+	}
+	for rows.Next() {
+		var n stockNeed
+		if err := rows.Scan(&n.productID, &n.qty, &n.name); err != nil {
+			rows.Close()
+			return nil, nil, err
+		}
+		needs = append(needs, n)
+	}
+	rows.Close()
+	for _, n := range needs {
+		var have int
+		if err := tx.QueryRow(ctx,
+			`SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid FOR UPDATE`,
+			uuidOrNil(n.productID), uuidOrNil(shopID)).Scan(&have); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				short = append(short, StockShortage{ProductID: n.productID, Name: n.name, Want: n.qty})
+				continue
+			}
+			return nil, nil, err
+		}
+		if have < n.qty {
+			short = append(short, StockShortage{ProductID: n.productID, Name: n.name, Want: n.qty, Have: have})
+		}
+	}
+	return needs, short, nil
+}
+
 // MarkPaymentSucceeded atomically verifies the order's shop stock, decrements
 // every line, then flips payment + order to succeeded/paid. On any shortage
 // the transaction rolls back (no partial writes) and ErrInsufficientStock is
@@ -935,48 +1187,39 @@ func (p *Postgres) MarkPaymentSucceeded(paymentID, providerPayment string) error
 	if status == "succeeded" {
 		return tx.Commit(ctx) // idempotent: stock went down on first success
 	}
-	var shopID string
+	var orderStatus, shopID string
 	if err := tx.QueryRow(ctx,
-		`SELECT COALESCE(shop_id::text,'') FROM orders WHERE id=$1::uuid FOR UPDATE`,
-		uuidOrNil(orderID)).Scan(&shopID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		`SELECT status, COALESCE(shop_id::text,'') FROM orders WHERE id=$1::uuid FOR UPDATE`,
+		uuidOrNil(orderID)).Scan(&orderStatus, &shopID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	if shopID != "" {
-		rows, err := tx.Query(ctx,
-			`SELECT product_id::text,qty FROM order_items WHERE order_id=$1::uuid ORDER BY product_id`,
-			uuidOrNil(orderID))
+	// A conflicted order stays unpayable: retries are refused even if stock
+	// recovered, only RecreateOrder spins a fresh order off the cart.
+	if orderStatus == "unpayable" {
+		_, short, err := shortLinesTx(ctx, tx, orderID, shopID)
 		if err != nil {
 			return err
 		}
-		type need struct {
-			productID string
-			qty       int
+		if err := tx.Commit(ctx); err != nil {
+			return err
 		}
-		var needs []need
-		for rows.Next() {
-			var n need
-			if err := rows.Scan(&n.productID, &n.qty); err != nil {
-				rows.Close()
+		return &InsufficientStockError{Items: short}
+	}
+	if shopID != "" {
+		needs, short, err := shortLinesTx(ctx, tx, orderID, shopID)
+		if err != nil {
+			return err
+		}
+		// A shortfall marks the order unpayable and names the dead lines;
+		// the payment stays pending so no money moves.
+		if len(short) > 0 {
+			if _, err := tx.Exec(ctx, `UPDATE orders SET status='unpayable' WHERE id=$1::uuid`, uuidOrNil(orderID)); err != nil {
 				return err
 			}
-			needs = append(needs, n)
-		}
-		rows.Close()
-		// Lock the shop's cells first (fixed product order), verify, then
-		// decrement — all inside this transaction.
-		for _, n := range needs {
-			var have int
-			if err := tx.QueryRow(ctx,
-				`SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid FOR UPDATE`,
-				uuidOrNil(n.productID), uuidOrNil(shopID)).Scan(&have); err != nil {
-				if errors.Is(err, pgx.ErrNoRows) {
-					return ErrInsufficientStock
-				}
+			if err := tx.Commit(ctx); err != nil {
 				return err
 			}
-			if have < n.qty {
-				return ErrInsufficientStock
-			}
+			return &InsufficientStockError{Items: short}
 		}
 		for _, n := range needs {
 			if _, err := tx.Exec(ctx,

@@ -51,51 +51,37 @@ func TestPayInsufficientStock409(t *testing.T) {
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "stock409@x.t")
 	pid := firstCatalogID(t, s)
-	// More than any shop holds (seed rule caps at 12): creation succeeds,
-	// payment must refuse with 409.
+	shop := pickShop(t, s, tok)
+	// More than the picked shop holds (seed rule caps at 12): the write
+	// is rejected with 409 naming the dead line and live count.
 	rec := doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
 		"items": []any{map[string]any{"product_id": pid, "qty": 100}},
 	})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("cart code=%d body=%s", rec.Code, rec.Body.String())
-	}
-	oid := createOrder(t, s, tok)
-	o, err := s.Store.OrderByID(oid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := stockOf(t, s, pid, o.ShopID)
-	payRec := doReq(t, s, "POST", "/v1/orders/"+oid+"/pay", tok, map[string]string{"provider": "stub"})
-	if payRec.Code != http.StatusConflict {
-		t.Fatalf("pay code=%d body=%s, want 409", payRec.Code, payRec.Body.String())
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("cart code=%d body=%s, want 409", rec.Code, rec.Body.String())
 	}
 	var conflict struct {
-		Code string `json:"code"`
+		Code      string `json:"code"`
+		DeadLines []struct {
+			ProductID string `json:"product_id"`
+			Name      string `json:"name"`
+			Want      int    `json:"want"`
+			Have      int    `json:"have"`
+		} `json:"dead_lines"`
 	}
-	if err := json.Unmarshal(payRec.Body.Bytes(), &conflict); err != nil {
+	if err := json.Unmarshal(rec.Body.Bytes(), &conflict); err != nil {
 		t.Fatal(err)
 	}
-	if conflict.Code != "conflict" {
-		t.Fatalf("code=%q, want conflict", conflict.Code)
+	if conflict.Code != "stock_conflict" {
+		t.Fatalf("code=%q, want stock_conflict", conflict.Code)
 	}
-	// Payment stays pending, stock untouched, cart survives.
-	pay, err := s.Store.PaymentByOrder(oid)
-	if err != nil {
-		t.Fatal(err)
+	if len(conflict.DeadLines) != 1 || conflict.DeadLines[0].ProductID != pid {
+		t.Fatalf("dead_lines=%+v, want the over-qty line", conflict.DeadLines)
 	}
-	if pay.Status != "pending" {
-		t.Fatalf("payment status=%q, want pending", pay.Status)
+	if want := stockOf(t, s, pid, shop); conflict.DeadLines[0].Have != want || conflict.DeadLines[0].Want != 100 {
+		t.Fatalf("dead line=%+v, want want=100 have=%d", conflict.DeadLines[0], want)
 	}
-	if got := stockOf(t, s, pid, o.ShopID); got != before {
-		t.Fatalf("stock changed on refused payment: %d -> %d", before, got)
-	}
-	got, err := s.Store.OrderByID(oid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Status == "paid" {
-		t.Fatal("order must not be paid after 409")
-	}
+	// The refused write persists nothing.
 	cart := doReq(t, s, "GET", "/v1/cart", tok, nil)
 	var cv struct {
 		Items []any `json:"items"`
@@ -103,7 +89,81 @@ func TestPayInsufficientStock409(t *testing.T) {
 	if err := json.Unmarshal(cart.Body.Bytes(), &cv); err != nil {
 		t.Fatal(err)
 	}
-	if len(cv.Items) != 1 {
-		t.Fatalf("cart must survive refused pay, body=%s", cart.Body.String())
+	if len(cv.Items) != 0 {
+		t.Fatalf("refused cart write must persist nothing, body=%s", cart.Body.String())
+	}
+}
+
+func TestPayLostRaceNamesDeadLines(t *testing.T) {
+	s := newTestServer()
+	tokA, _ := registerToken(t, s, "racerA@x.t")
+	tokB, _ := registerToken(t, s, "racerB@x.t")
+	pid := firstCatalogID(t, s)
+	shopA := pickShop(t, s, tokA)
+	// Both buyers pick the same shop so they contest the same units.
+	rec := doReq(t, s, "PUT", "/v1/cart/shop", tokB, map[string]string{"shop_id": shopA})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pick shop code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	have := stockOf(t, s, pid, shopA)
+	if have < 2 {
+		t.Fatalf("setup: stock = %d, want >= 2", have)
+	}
+	// A takes everything, B takes one: both writes fit at write time.
+	if rec := doReq(t, s, "PUT", "/v1/cart", tokA, map[string]any{
+		"items": []any{map[string]any{"product_id": pid, "qty": have}},
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("cart A code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	putCart(t, s, tokB, pid)
+	oidA := createOrder(t, s, tokA)
+	oidB := createOrder(t, s, tokB)
+	if rec := doReq(t, s, "POST", "/v1/orders/"+oidA+"/pay", tokA, map[string]string{"provider": "stub"}); rec.Code != http.StatusOK {
+		t.Fatalf("pay A code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	// B loses the race: 409 names the dead line, B's order is unpayable,
+	// B's payment stays pending so no money moves, stock is A's alone.
+	payRec := doReq(t, s, "POST", "/v1/orders/"+oidB+"/pay", tokB, map[string]string{"provider": "stub"})
+	if payRec.Code != http.StatusConflict {
+		t.Fatalf("pay B code=%d body=%s, want 409", payRec.Code, payRec.Body.String())
+	}
+	var conflict struct {
+		Code      string `json:"code"`
+		DeadLines []struct {
+			ProductID string `json:"product_id"`
+			Name      string `json:"name"`
+			Want      int    `json:"want"`
+			Have      int    `json:"have"`
+		} `json:"dead_lines"`
+	}
+	if err := json.Unmarshal(payRec.Body.Bytes(), &conflict); err != nil {
+		t.Fatal(err)
+	}
+	if conflict.Code != "stock_conflict" {
+		t.Fatalf("code=%q, want stock_conflict", conflict.Code)
+	}
+	if len(conflict.DeadLines) != 1 || conflict.DeadLines[0].ProductID != pid || conflict.DeadLines[0].Name == "" {
+		t.Fatalf("dead_lines=%+v, want the lost line by name", conflict.DeadLines)
+	}
+	got, err := s.Store.OrderByID(oidB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "unpayable" {
+		t.Fatalf("loser status=%q, want unpayable", got.Status)
+	}
+	pay, err := s.Store.PaymentByOrder(oidB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pay.Status != "pending" {
+		t.Fatalf("loser payment status=%q, want pending (no money moves)", pay.Status)
+	}
+	if q := stockOf(t, s, pid, shopA); q != 0 {
+		t.Fatalf("stock = %d, want 0 (winner took all)", q)
+	}
+	// Retry is refused with the same conflict.
+	if rec := doReq(t, s, "POST", "/v1/orders/"+oidB+"/pay", tokB, map[string]string{"provider": "stub"}); rec.Code != http.StatusConflict {
+		t.Fatalf("retry code=%d body=%s, want 409", rec.Code, rec.Body.String())
 	}
 }

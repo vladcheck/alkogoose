@@ -96,12 +96,15 @@ func (s *Server) routes() {
 	m.Handle("GET /v1/users/{id}", authn(http.HandlerFunc(s.handleUserPublic)))
 	m.Handle("GET /v1/cart", authn(http.HandlerFunc(s.handleCartGet)))
 	m.Handle("PUT /v1/cart", authn(http.HandlerFunc(s.handleCartPut)))
+	m.Handle("PUT /v1/cart/shop", authn(http.HandlerFunc(s.handleCartShopSet)))
+	m.Handle("POST /v1/cart/sync", authn(http.HandlerFunc(s.handleCartSync)))
 	m.Handle("DELETE /v1/cart", authn(http.HandlerFunc(s.handleCartClear)))
 	m.Handle("POST /v1/orders", authn(http.HandlerFunc(s.handleOrderCreate)))
 	m.Handle("GET /v1/orders", authn(http.HandlerFunc(s.handleOrderList)))
 	m.Handle("GET /v1/orders/{id}", authn(http.HandlerFunc(s.handleOrderGet)))
 	m.Handle("POST /v1/orders/{id}/cancel", authn(http.HandlerFunc(s.handleOrderCancel)))
 	m.Handle("POST /v1/orders/{id}/pay", authn(http.HandlerFunc(s.handleOrderPay)))
+	m.Handle("POST /v1/orders/{id}/recreate", authn(http.HandlerFunc(s.handleOrderRecreate)))
 	m.Handle("POST /v1/vibe/recommendations/{id}/feedback", authn(http.HandlerFunc(s.handleFeedback)))
 	m.Handle("POST /v1/uploads", authn(http.HandlerFunc(s.handleUploadCreate)))
 	m.Handle("DELETE /v1/uploads/{id}", authn(http.HandlerFunc(s.handleUploadDelete)))
@@ -266,10 +269,23 @@ func (s *Server) cartView(userID string) map[string]any {
 	if items == nil {
 		items = []any{}
 	}
-	return map[string]any{
-		"items": items,
-		"total": map[string]any{"amount_minor": total, "currency": "RUB"},
+	view := map[string]any{
+		"items":   items,
+		"total":   map[string]any{"amount_minor": total, "currency": "RUB"},
+		"shop_id": s.Store.CartShopOf(userID),
 	}
+	if shopID, ok := view["shop_id"].(string); ok && shopID != "" {
+		for _, sh := range s.Store.ListShops() {
+			if sh.ID == shopID {
+				view["shop"] = map[string]any{
+					"id": sh.ID, "name": sh.Name,
+					"address_line": sh.AddressLine, "city": sh.City,
+				}
+				break
+			}
+		}
+	}
+	return view
 }
 
 func toOrderView(o store.Order) map[string]any {

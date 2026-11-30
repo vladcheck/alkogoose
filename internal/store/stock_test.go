@@ -52,15 +52,16 @@ func TestPaymentDecrementsStockExactly(t *testing.T) {
 	s := store.NewMemory()
 	s.SeedShops()
 	p := seedShopProduct(t, s, "DEC-1")
+	shop := mustPickShop(t, s, "u1")
 	if err := s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 2}}); err != nil {
 		t.Fatal(err)
 	}
-	o, err := s.CreateOrderFromCart("u1", "line", "")
+	o, err := s.CreateOrderFromCart("u1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.ShopID == "" {
-		t.Fatal("order must carry a ShopID")
+	if o.ShopID != shop {
+		t.Fatalf("order ShopID = %q, want picked %q", o.ShopID, shop)
 	}
 	before := s.StockOf(p.ID, o.ShopID)
 	pay, err := s.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
@@ -74,61 +75,86 @@ func TestPaymentDecrementsStockExactly(t *testing.T) {
 		t.Fatalf("stock after pay = %d, want %d", got, before-2)
 	}
 }
-
 func TestPaymentInsufficientStock409(t *testing.T) {
 	s := store.NewMemory()
 	s.SeedShops()
 	p := seedShopProduct(t, s, "SHORT-1")
-	// Cart holds more than any shop can have (rule caps at 12); creation
-	// must still succeed, payment must refuse atomically.
-	if err := s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 100}}); err != nil {
+	shop := mustPickShop(t, s, "u1")
+	// Cart holds more than the picked shop has (rule caps at 12): the
+	// write is refused with the dead line and live count, nothing persists.
+	if err := s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 100}}); !errors.Is(err, store.ErrInsufficientStock) {
+		t.Fatalf("ReplaceCart = %v, want ErrInsufficientStock", err)
+	}
+	var werr *store.InsufficientStockError
+	if err := s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 100}}); !errors.As(err, &werr) {
+		t.Fatalf("ReplaceCart = %v, want *InsufficientStockError", err)
+	} else if len(werr.Items) != 1 || werr.Items[0].ProductID != p.ID || werr.Items[0].Want != 100 || werr.Items[0].Have != s.StockOf(p.ID, shop) {
+		t.Fatalf("dead lines = %+v", werr.Items)
+	}
+	if len(s.CartOf("u1")) != 0 {
+		t.Fatal("refused cart write must persist nothing")
+	}
+	// A stock race that opens between a fitting write and order creation
+	// refuses the order before anything is written, naming dead lines.
+	have := s.StockOf(p.ID, shop)
+	if err := s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: have}}); err != nil {
 		t.Fatal(err)
 	}
-	o, err := s.CreateOrderFromCart("u1", "line", "")
-	if err != nil {
-		t.Fatalf("creation must never fail on stock: %v", err)
+	drainer := "drainer"
+	if err := s.SetCartShop(drainer, shop); err != nil {
+		t.Fatal(err)
 	}
-	pay, err := s.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
+	if err := s.ReplaceCart(drainer, []store.CartLine{{ProductID: p.ID, Qty: have - 1}}); err != nil {
+		t.Fatal(err)
+	}
+	do, err := s.CreateOrderFromCart(drainer, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := s.StockOf(p.ID, o.ShopID)
-	if err := s.MarkPaymentSucceeded(pay.ID, "ext-1"); !errors.Is(err, store.ErrInsufficientStock) {
-		t.Fatalf("MarkPaymentSucceeded = %v, want ErrInsufficientStock", err)
+	dpay, err := s.CreatePayment(do.ID, do.TotalMinor, do.Currency, "stub")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got, _ := s.PaymentByID(pay.ID); got.Status != "pending" {
-		t.Fatalf("payment status = %q, want pending", got.Status)
+	if err := s.MarkPaymentSucceeded(dpay.ID, "ext-drain"); err != nil {
+		t.Fatal(err)
 	}
-	if got := s.StockOf(p.ID, o.ShopID); got != before {
-		t.Fatalf("stock changed on refused payment: %d -> %d", before, got)
+	var cerr *store.InsufficientStockError
+	if _, err := s.CreateOrderFromCart("u1", ""); !errors.As(err, &cerr) {
+		t.Fatalf("CreateOrderFromCart = %v, want *InsufficientStockError", err)
+	} else if len(cerr.Items) != 1 || cerr.Items[0].Name != p.Name || cerr.Items[0].Want != have || cerr.Items[0].Have != 1 {
+		t.Fatalf("dead lines = %+v, want the short line named with want=%d have=1", cerr.Items, have)
+	}
+	if len(s.OrdersOf("u1")) != 0 {
+		t.Fatal("refused creation must write nothing")
 	}
 }
-
 func TestOversellConcurrencyOneWinner(t *testing.T) {
 	s := store.NewMemory()
 	s.SeedShops()
 	p := seedShopProduct(t, s, "RACE-1")
-	// Drain every shop except one unit at the order's shop by buying stock
-	// down: simplest is to buy from the assigned shop until 1 left.
+	shop := mustPickShop(t, s, "probe")
+	// Buyers contest one shop: drain it to a single unit through orders
+	// pinned to that shop.
 	if err := s.ReplaceCart("probe", []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	probe, err := s.CreateOrderFromCart("probe", "line", "")
-	if err != nil {
+	if _, err := s.CreateOrderFromCart("probe", ""); err != nil {
 		t.Fatal(err)
 	}
-	shop := probe.ShopID
 	for s.StockOf(p.ID, shop) > 1 {
 		buyer := fmt.Sprintf("drain-%d", s.StockOf(p.ID, shop))
+		if err := s.SetCartShop(buyer, shop); err != nil {
+			t.Fatal(err)
+		}
 		if err := s.ReplaceCart(buyer, []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
 			t.Fatal(err)
 		}
-		o, err := s.CreateOrderFromCart(buyer, "line", "")
+		o, err := s.CreateOrderFromCart(buyer, "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if o.ShopID != shop {
-			continue // another shop fulfilled; keep draining ours via direct pays below
+			t.Fatalf("drain order on %s, want contested %s", o.ShopID, shop)
 		}
 		pay, err := s.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
 		if err != nil {
@@ -144,13 +170,17 @@ func TestOversellConcurrencyOneWinner(t *testing.T) {
 
 	const racers = 8
 	pays := make([]store.Payment, racers)
+	orders := make([]store.Order, racers)
 	for i := range pays {
 		buyer := fmt.Sprintf("racer-%d", i)
+		if err := s.SetCartShop(buyer, shop); err != nil {
+			t.Fatal(err)
+		}
 		if err := s.ReplaceCart(buyer, []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
 			t.Fatal(err)
 		}
-		// Force every racer onto the contested shop.
-		o, err := s.CreateOrderFromCart(buyer, "line", "")
+		// Every racer is pinned to the contested shop.
+		o, err := s.CreateOrderFromCart(buyer, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -162,6 +192,7 @@ func TestOversellConcurrencyOneWinner(t *testing.T) {
 			t.Fatal(err)
 		}
 		pays[i] = pay
+		orders[i] = o
 	}
 	var wg sync.WaitGroup
 	errs := make([]error, racers)
@@ -189,5 +220,17 @@ func TestOversellConcurrencyOneWinner(t *testing.T) {
 	}
 	if q := s.StockOf(p.ID, shop); q != 0 {
 		t.Fatalf("stock = %d, want 0 (never negative)", q)
+	}
+	for i, err := range errs {
+		got, oerr := s.OrderByID(orders[i].ID)
+		if oerr != nil {
+			t.Fatal(oerr)
+		}
+		if err == nil && got.Status != "paid" {
+			t.Fatalf("winner status = %q, want paid", got.Status)
+		}
+		if errors.Is(err, store.ErrInsufficientStock) && got.Status != "unpayable" {
+			t.Fatalf("loser status = %q, want unpayable", got.Status)
+		}
 	}
 }
