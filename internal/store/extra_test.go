@@ -112,20 +112,21 @@ func TestMemoryProductsFilters(t *testing.T) {
 func TestMemoryCartErrors(t *testing.T) {
 	s := store.NewMemory()
 	p := s.SeedProduct(store.Product{SKU: "C", Name: "C", Kind: "wine", PriceMinor: 10})
+	mustPickShop(t, s, "u")
 	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: "nope", Qty: 1}}); err == nil {
 		t.Fatal("unknown product must fail")
 	}
 	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 0}}); err == nil {
 		t.Fatal("qty 0 must fail")
 	}
-	if _, err := s.CreateOrderFromCart("u", "a", "s"); err == nil {
+	if _, err := s.CreateOrderFromCart("u", "s"); err == nil {
 		t.Fatal("empty cart must fail")
 	}
 	_ = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
 	if _, err := s.CreatePayment("nope", 1, "RUB", "x"); err == nil {
 		t.Fatal("payment for missing order must fail")
 	}
-	o, _ := s.CreateOrderFromCart("u", "a", "s")
+	o, _ := s.CreateOrderFromCart("u", "s")
 	pay, _ := s.CreatePayment(o.ID, 10, "RUB", "stub")
 	pay2, _ := s.CreatePayment(o.ID, 10, "RUB", "stub")
 	if pay.ID != pay2.ID {
@@ -153,7 +154,7 @@ func TestMemoryCartErrors(t *testing.T) {
 		t.Fatal("expected not-found")
 	}
 	_ = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
-	o2, _ := s.CreateOrderFromCart("u", "a", "s")
+	o2, _ := s.CreateOrderFromCart("u", "s")
 	if _, err := s.CancelOrder("other", o2.ID); err == nil {
 		t.Fatal("other user cancel must fail")
 	}
@@ -168,7 +169,7 @@ func TestMemoryCartErrors(t *testing.T) {
 		t.Fatal("second refund must fail")
 	}
 	_ = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
-	o3, _ := s.CreateOrderFromCart("u", "a", "s3")
+	o3, _ := s.CreateOrderFromCart("u", "s3")
 	pay3, _ := s.CreatePayment(o3.ID, 100, "RUB", "stub")
 	if err := s.MarkPaymentRefunded(pay3.ID, 40); err != nil {
 		t.Fatal(err)
@@ -178,7 +179,7 @@ func TestMemoryCartErrors(t *testing.T) {
 		t.Fatalf("status=%q", got3.Status)
 	}
 	_ = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
-	o4, _ := s.CreateOrderFromCart("u", "a", "s4")
+	o4, _ := s.CreateOrderFromCart("u", "s4")
 	pay4, _ := s.CreatePayment(o4.ID, 100, "RUB", "stub")
 	if err := s.MarkPaymentRefunded(pay4.ID, 100); err != nil {
 		t.Fatal(err)

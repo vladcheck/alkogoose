@@ -6,6 +6,19 @@ import (
 	"github.com/vladcheck/alkogoose/internal/store"
 )
 
+func mustPickShop(t *testing.T, st store.Store, userID string) string {
+	t.Helper()
+	st.SeedShops()
+	shops := st.ListShops()
+	if len(shops) == 0 {
+		t.Fatal("no shops after SeedShops")
+	}
+	if err := st.SetCartShop(userID, shops[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	return shops[0].ID
+}
+
 func TestMemoryUserCRUD(t *testing.T) {
 	s := store.NewMemory()
 	u, err := s.CreateUser("a@b.c", "hash", "buyer")
@@ -57,8 +70,9 @@ func TestMemoryCatalogAndCart(t *testing.T) {
 func TestMemoryOrdersPayments(t *testing.T) {
 	s := store.NewMemory()
 	p := s.SeedProduct(store.Product{SKU: "B-1", Name: "Beer", Kind: "beer", PriceMinor: 200, Currency: "RUB", InStock: true})
+	mustPickShop(t, s, "u1")
 	_ = s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 3}})
-	o, err := s.CreateOrderFromCart("u1", "line", "slot")
+	o, err := s.CreateOrderFromCart("u1", "slot")
 	if err != nil {
 		t.Fatalf("CreateOrderFromCart: %v", err)
 	}
@@ -72,7 +86,7 @@ func TestMemoryOrdersPayments(t *testing.T) {
 	if len(s.CartOf("u1")) != 0 {
 		t.Fatal("cart must be cleared after payment")
 	}
-	if _, err := s.CreateOrderFromCart("u1", "l", "s"); err == nil {
+	if _, err := s.CreateOrderFromCart("u1", "s"); err == nil {
 		t.Fatal("expected empty-cart error")
 	}
 	pay, err := s.CreatePayment(o.ID, 600, "RUB", "stub")

@@ -21,6 +21,7 @@ type Memory struct {
 	order     []string
 	products_ []string
 	carts     map[string][]CartLine
+	cartShops map[string]string
 	orders    map[string]*Order
 	payments  map[string]*Payment
 	payByOrd  map[string]string
@@ -43,6 +44,7 @@ func NewMemory() *Memory {
 		products:  make(map[string]*Product),
 		skuIndex:  make(map[string]string),
 		carts:     make(map[string][]CartLine),
+		cartShops: make(map[string]string),
 		orders:    make(map[string]*Order),
 		payments:  make(map[string]*Payment),
 		payByOrd:  make(map[string]string),
@@ -271,13 +273,27 @@ func (m *Memory) UpdateProduct(id string, fn func(*Product)) (Product, error) {
 func (m *Memory) ReplaceCart(userID string, lines []CartLine) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	var short []StockShortage
 	for _, l := range lines {
-		if _, ok := m.products[l.ProductID]; !ok {
+		p, ok := m.products[l.ProductID]
+		if !ok {
 			return ErrNotFound
 		}
 		if l.Qty < 1 {
 			return ErrConflict
 		}
+		if shop := m.cartShops[userID]; shop != "" {
+			m.ensureShopsLocked()
+			m.ensureStockLocked(p.ID)
+			if have := m.stock[stockKey{productID: p.ID, shopID: shop}]; l.Qty > have {
+				short = append(short, StockShortage{
+					ProductID: p.ID, Name: p.Name, Want: l.Qty, Have: have,
+				})
+			}
+		}
+	}
+	if len(short) > 0 {
+		return &InsufficientStockError{Items: short}
 	}
 	m.carts[userID] = slices.Clone(lines)
 	return nil
@@ -293,6 +309,61 @@ func (m *Memory) ClearCart(userID string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.carts, userID)
+}
+
+// CartShopOf returns the cart's picked shop id ("" when none picked).
+func (m *Memory) CartShopOf(userID string) string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.cartShops[userID]
+}
+
+// SetCartShop picks the shop for the cart; switching to a different shop
+// wipes all lines (no carry-over).
+func (m *Memory) SetCartShop(userID, shopID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if shopID != "" {
+		m.ensureShopsLocked()
+		if _, ok := m.shopIdx[shopID]; !ok {
+			return ErrNotFound
+		}
+	}
+	if m.cartShops[userID] != shopID {
+		delete(m.carts, userID)
+		m.cartShops[userID] = shopID
+	}
+	return nil
+}
+
+// SyncCart clamps over-qty lines to live shop stock and drops out-of-stock
+// lines, persisting the result and reporting the before→after diff.
+func (m *Memory) SyncCart(userID string) (before, after []CartLine, changes []CartSyncChange) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	before = slices.Clone(m.carts[userID])
+	shop := m.cartShops[userID]
+	if shop == "" {
+		return before, slices.Clone(before), nil
+	}
+	m.ensureShopsLocked()
+	for _, l := range before {
+		m.ensureStockLocked(l.ProductID)
+		have := m.stock[stockKey{productID: l.ProductID, shopID: shop}]
+		switch {
+		case have <= 0:
+			changes = append(changes, CartSyncChange{ProductID: l.ProductID, Before: l.Qty})
+		case l.Qty > have:
+			changes = append(changes, CartSyncChange{ProductID: l.ProductID, Before: l.Qty, After: have})
+			after = append(after, CartLine{ProductID: l.ProductID, Qty: have})
+		default:
+			after = append(after, l)
+		}
+	}
+	if len(changes) > 0 {
+		m.carts[userID] = slices.Clone(after)
+	}
+	return before, after, changes
 }
 
 // Slots is the delivery-slot vocabulary (EN DASH U+2013), in order.
@@ -336,60 +407,111 @@ func (m *Memory) DeleteUser(userID string) error {
 	delete(m.profiles, userID)
 	delete(m.addresses, userID)
 	delete(m.carts, userID)
+	delete(m.cartShops, userID)
 	return nil
 }
-
-func (m *Memory) CreateOrderFromCart(userID, addrLine, slot string) (Order, error) {
+func (m *Memory) CreateOrderFromCart(userID, slot string) (Order, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	lines := m.carts[userID]
-	if len(lines) == 0 {
+	return m.createOrderLocked(userID, m.carts[userID], "", slot, nil)
+}
+
+// createOrderLocked snapshots explicit lines at the cart's picked shop. Dead
+// product ids (lost-race leftovers) are dropped up front; out-of-stock lines
+// are silently dropped, then an emptied cart → ErrEmptyCart and remaining
+// shortfalls → *InsufficientStockError. Nothing is written on refusal.
+// Caller must hold m.mu.
+func (m *Memory) createOrderLocked(userID string, lines []CartLine, orderID, slot string, dead map[string]bool) (Order, error) {
+	shopID := m.cartShops[userID]
+	if shopID == "" {
+		return Order{}, ErrNoShop
+	}
+	m.ensureShopsLocked()
+	shop, ok := m.shopIdx[shopID]
+	if !ok {
+		return Order{}, ErrNoShop
+	}
+	var kept []CartLine
+	for _, l := range lines {
+		if dead[l.ProductID] {
+			continue
+		}
+		m.ensureStockLocked(l.ProductID)
+		if m.stock[stockKey{productID: l.ProductID, shopID: shopID}] <= 0 {
+			continue
+		}
+		kept = append(kept, l)
+	}
+	if len(kept) == 0 {
 		return Order{}, ErrEmptyCart
 	}
 	if slot != "" {
 		for _, o := range m.orders {
-			if o.Slot == slot && o.Status != "cancelled" && o.Status != "delivered" {
+			// Unpayable orders are dead: they hold no stock and no slot.
+			if o.Slot == slot && o.Status != "cancelled" && o.Status != "delivered" && o.Status != "unpayable" {
 				return Order{}, ErrSlotBusy
 			}
 		}
 	}
-	m.ensureShopsLocked()
-	o := Order{
-		ID: uuid.NewString(), UserID: userID, Status: "created",
-		AddressLine: addrLine, Slot: slot, Currency: "RUB", CreatedAt: time.Now().UTC(),
-	}
-	for _, l := range lines {
+	var short []StockShortage
+	for _, l := range kept {
 		p, ok := m.products[l.ProductID]
 		if !ok {
 			return Order{}, ErrNotFound
 		}
-		m.ensureStockLocked(p.ID)
+		if have := m.stock[stockKey{productID: l.ProductID, shopID: shopID}]; l.Qty > have {
+			short = append(short, StockShortage{ProductID: p.ID, Name: p.Name, Want: l.Qty, Have: have})
+		}
+	}
+	if len(short) > 0 {
+		return Order{}, &InsufficientStockError{Items: short}
+	}
+	shopRow := m.shops[shop]
+	o := Order{
+		ID: orderID, UserID: userID, Status: "created", ShopID: shopID,
+		AddressLine: shopRow.AddressLine, Slot: slot, Currency: "RUB", CreatedAt: time.Now().UTC(),
+	}
+	if o.ID == "" {
+		o.ID = uuid.NewString()
+	}
+	for _, l := range kept {
+		p := m.products[l.ProductID]
 		o.Items = append(o.Items, OrderItem{ProductID: p.ID, Name: p.Name, Qty: l.Qty, PriceMinor: p.PriceMinor})
 		o.TotalMinor += int64(l.Qty) * p.PriceMinor
 		if o.Currency == "" {
 			o.Currency = p.Currency
 		}
 	}
-	// Assign the first shop (fixed order) that can fully fulfill the cart;
-	// creation never fails on stock, so fall back to shop 1 and let payment
-	// enforce.
-	if len(m.shops) > 0 {
-		o.ShopID = m.shops[0].ID
-	outer:
-		for _, s := range m.shops {
-			for _, it := range o.Items {
-				if m.stock[stockKey{productID: it.ProductID, shopID: s.ID}] < it.Qty {
-					continue outer
-				}
-			}
-			o.ShopID = s.ID
-			break
-		}
-	}
 	cp := o
 	m.orders[cp.ID] = &cp
 	m.order = append(m.order, cp.ID)
 	return cp, nil
+}
+
+// RecreateOrder builds a fresh order from the current cart minus the dead
+// lines of an unpayable order; the conflicted order stays unpayable.
+func (m *Memory) RecreateOrder(userID, orderID, slot string) (Order, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	o, ok := m.orders[orderID]
+	if !ok || o.UserID != userID {
+		return Order{}, ErrNotFound
+	}
+	if o.Status != "unpayable" {
+		return Order{}, ErrConflict
+	}
+	m.ensureShopsLocked()
+	dead := map[string]bool{}
+	for _, it := range o.Items {
+		m.ensureStockLocked(it.ProductID)
+		if m.stock[stockKey{productID: it.ProductID, shopID: o.ShopID}] < it.Qty {
+			dead[it.ProductID] = true
+		}
+	}
+	if slot == "" {
+		slot = o.Slot
+	}
+	return m.createOrderLocked(userID, m.carts[userID], "", slot, dead)
 }
 
 func (m *Memory) OrdersOf(userID string) []Order {
@@ -446,8 +568,13 @@ func (m *Memory) CancelOrder(userID, id string) (Order, error) {
 func (m *Memory) CreatePayment(orderID string, amount int64, currency, provider string) (Payment, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, ok := m.orders[orderID]; !ok {
+	o, ok := m.orders[orderID]
+	if !ok {
 		return Payment{}, ErrNotFound
+	}
+	// A conflicted order stays unpayable: no charge for a failed attempt.
+	if o.Status == "unpayable" {
+		return Payment{}, ErrUnpayable
 	}
 	if id, dup := m.payByOrd[orderID]; dup {
 		return *m.payments[id], nil
@@ -459,12 +586,11 @@ func (m *Memory) CreatePayment(orderID string, amount int64, currency, provider 
 	}
 	m.payments[p.ID] = &p
 	m.payByOrd[orderID] = p.ID
-	if o := m.orders[orderID]; o.Status == "created" {
+	if o.Status == "created" {
 		o.Status = "payment_pending"
 	}
 	return p, nil
 }
-
 func (m *Memory) PaymentByID(id string) (Payment, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -485,6 +611,19 @@ func (m *Memory) PaymentByOrder(orderID string) (Payment, error) {
 	return *m.payments[id], nil
 }
 
+// deadLinesLocked names the order's lines the shop cannot fulfill right
+// now. Caller must hold m.mu.
+func (m *Memory) deadLinesLocked(o *Order) []StockShortage {
+	var short []StockShortage
+	for _, it := range o.Items {
+		m.ensureStockLocked(it.ProductID)
+		if have := m.stock[stockKey{productID: it.ProductID, shopID: o.ShopID}]; have < it.Qty {
+			short = append(short, StockShortage{ProductID: it.ProductID, Name: it.Name, Want: it.Qty, Have: have})
+		}
+	}
+	return short
+}
+
 func (m *Memory) MarkPaymentSucceeded(paymentID, providerPayment string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -496,12 +635,18 @@ func (m *Memory) MarkPaymentSucceeded(paymentID, providerPayment string) error {
 		return nil // idempotent: stock was decremented on first success
 	}
 	o := m.orders[p.OrderID]
+	// A conflicted order stays unpayable: retries are refused even if stock
+	// recovered, only RecreateOrder spins a fresh order off the cart.
+	if o != nil && o.Status == "unpayable" {
+		return &InsufficientStockError{Items: m.deadLinesLocked(o)}
+	}
 	if o != nil && o.ShopID != "" {
 		// Verify every line before touching anything: all-or-nothing.
-		for _, it := range o.Items {
-			if m.stock[stockKey{productID: it.ProductID, shopID: o.ShopID}] < it.Qty {
-				return ErrInsufficientStock
-			}
+		// A shortfall marks the order unpayable and names the dead lines;
+		// the payment stays pending so no money moves.
+		if short := m.deadLinesLocked(o); len(short) > 0 {
+			o.Status = "unpayable"
+			return &InsufficientStockError{Items: short}
 		}
 		for _, it := range o.Items {
 			k := stockKey{productID: it.ProductID, shopID: o.ShopID}

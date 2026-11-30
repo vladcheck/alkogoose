@@ -17,12 +17,12 @@ func TestSlotConflict409(t *testing.T) {
 	pid := firstCatalogID(t, s)
 	slot := "10:00–12:00"
 	putCart(t, s, tok, pid)
-	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": slot})
+	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": slot})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("first create code=%d body=%s", rec.Code, rec.Body.String())
 	}
 	putCart(t, s, tok, pid)
-	rec2 := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": slot})
+	rec2 := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": slot})
 	if rec2.Code != http.StatusConflict {
 		t.Fatalf("second create code=%d body=%s", rec2.Code, rec2.Body.String())
 	}
@@ -38,7 +38,7 @@ func TestCartSurvivesCreateClearedOnPay(t *testing.T) {
 	tok, _ := registerToken(t, s, "cartpay@x.t")
 	pid := firstCatalogID(t, s)
 	putCart(t, s, tok, pid)
-	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": ""})
+	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": ""})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -77,7 +77,7 @@ func TestWebhookFailedKeepsCart(t *testing.T) {
 	tok, _ := registerToken(t, s, "whfail@x.t")
 	pid := firstCatalogID(t, s)
 	putCart(t, s, tok, pid)
-	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": ""})
+	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": ""})
 	var o struct {
 		ID string `json:"id"`
 	}
@@ -117,7 +117,7 @@ func TestDeleteMe(t *testing.T) {
 	tok, refresh := registerToken(t, s, "gone@x.t")
 	pid := firstCatalogID(t, s)
 	putCart(t, s, tok, pid)
-	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": ""})
+	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": ""})
 	var o struct {
 		ID string `json:"id"`
 	}

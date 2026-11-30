@@ -59,7 +59,7 @@ func newTestPostgres(t *testing.T) *store.Postgres {
 		t.Fatalf("connect throwaway db: %v", err)
 	}
 	migDir := filepath.Join("..", "..", "db", "migrations")
-	for _, f := range []string{"0001_init.up.sql", "0002_uploads_blob.up.sql", "0003_shops_stock.up.sql"} {
+	for _, f := range []string{"0001_init.up.sql", "0002_uploads_blob.up.sql", "0003_shops_stock.up.sql", "0004_cart_shop.up.sql"} {
 		sql, err := os.ReadFile(filepath.Join(migDir, f))
 		if err != nil {
 			t.Fatalf("read migration %s: %v", f, err)
@@ -364,20 +364,21 @@ func TestPostgresOrderPayment(t *testing.T) {
 	st := newTestPostgres(t)
 	u := mustUser(t, st, "ord@x.t")
 	pr := mustProduct(t, st, "ORD-1")
+	mustPickShop(t, st, u.ID)
 	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: "00000000-0000-0000-0000-000000000000", Qty: 1}}); err != store.ErrNotFound {
 		t.Fatalf("unknown product must be ErrNotFound, got %v", err)
 	}
 	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 0}}); err != store.ErrConflict {
 		t.Fatalf("qty 0 must be ErrConflict, got %v", err)
 	}
-	if _, err := st.CreateOrderFromCart(u.ID, "a", "s"); err != store.ErrEmptyCart {
+	if _, err := st.CreateOrderFromCart(u.ID, "s"); err != store.ErrEmptyCart {
 		t.Fatalf("empty cart must be ErrEmptyCart, got %v", err)
 	}
 	slot := "10:00–12:00"
 	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 3}}); err != nil {
 		t.Fatal(err)
 	}
-	o, err := st.CreateOrderFromCart(u.ID, "line", slot)
+	o, err := st.CreateOrderFromCart(u.ID, slot)
 	if err != nil {
 		t.Fatalf("CreateOrderFromCart: %v", err)
 	}
@@ -390,7 +391,7 @@ func TestPostgresOrderPayment(t *testing.T) {
 	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CreateOrderFromCart(u.ID, "a", slot); err != store.ErrSlotBusy {
+	if _, err := st.CreateOrderFromCart(u.ID, slot); err != store.ErrSlotBusy {
 		t.Fatalf("second order on slot must be ErrSlotBusy, got %v", err)
 	}
 	if _, err := st.CancelOrder("other", o.ID); err != store.ErrNotFound {
@@ -402,7 +403,7 @@ func TestPostgresOrderPayment(t *testing.T) {
 	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CreateOrderFromCart(u.ID, "a", slot); err != nil {
+	if _, err := st.CreateOrderFromCart(u.ID, slot); err != nil {
 		t.Fatalf("create after cancel must succeed: %v", err)
 	}
 	if _, err := st.CreatePayment("00000000-0000-0000-0000-000000000000", 1, "RUB", "x"); err != store.ErrNotFound {
@@ -454,7 +455,7 @@ func TestPostgresOrderPayment(t *testing.T) {
 		if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: qty}}); err != nil {
 			t.Fatal(err)
 		}
-		o, err := st.CreateOrderFromCart(u.ID, "a", slot)
+		o, err := st.CreateOrderFromCart(u.ID, slot)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -493,10 +494,11 @@ func TestPostgresDeleteUserKeepsHistory(t *testing.T) {
 	st.UpdateProfile(u.ID, func(pp *store.Profile) { pp.FullName = "Gone" })
 	st.AddAddress(store.Address{UserID: u.ID, Label: "home", Line: "A"})
 	pr := mustProduct(t, st, "DEL-1")
+	mustPickShop(t, st, u.ID)
 	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	o, err := st.CreateOrderFromCart(u.ID, "A", "")
+	o, err := st.CreateOrderFromCart(u.ID, "")
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}

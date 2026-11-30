@@ -26,6 +26,10 @@ func pgSeedShopFixtures(t *testing.T, st *store.Postgres, email, sku string, qty
 		t.Fatalf("CreateProduct: %v", err)
 	}
 	u := mustUser(t, st, email)
+	shops := st.ListShops()
+	if err := st.SetCartShop(u.ID, shops[0].ID); err != nil {
+		t.Fatalf("SetCartShop: %v", err)
+	}
 	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: qty}}); err != nil {
 		t.Fatalf("ReplaceCart: %v", err)
 	}
@@ -69,12 +73,13 @@ func TestPostgresShopsStockSeed(t *testing.T) {
 func TestPostgresPaymentDecrementsAndRefuses(t *testing.T) {
 	st := newTestPostgres(t)
 	pr, buyer := pgSeedShopFixtures(t, st, "pgdec@x.t", "PGDEC-1", 2)
-	o, err := st.CreateOrderFromCart(buyer, "line", "")
+	shop := st.CartShopOf(buyer)
+	o, err := st.CreateOrderFromCart(buyer, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.ShopID == "" {
-		t.Fatal("order must carry a ShopID")
+	if o.ShopID != shop {
+		t.Fatalf("order ShopID = %q, want picked %q", o.ShopID, shop)
 	}
 	before := st.StockOf(pr.ID, o.ShopID)
 	pay, err := st.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
@@ -88,50 +93,44 @@ func TestPostgresPaymentDecrementsAndRefuses(t *testing.T) {
 		t.Fatalf("stock after pay = %d, want %d", got, before-2)
 	}
 
-	// Oversized cart: creation succeeds, payment refuses atomically.
+	// Oversized cart: the write is refused with the dead line and live count.
 	u2 := mustUser(t, st, "pgshort@x.t")
-	if err := st.ReplaceCart(u2.ID, []store.CartLine{{ProductID: pr.ID, Qty: 100}}); err != nil {
+	if err := st.SetCartShop(u2.ID, shop); err != nil {
 		t.Fatal(err)
 	}
-	o2, err := st.CreateOrderFromCart(u2.ID, "line", "")
-	if err != nil {
-		t.Fatalf("creation must never fail on stock: %v", err)
+	var werr *store.InsufficientStockError
+	if err := st.ReplaceCart(u2.ID, []store.CartLine{{ProductID: pr.ID, Qty: 100}}); !errors.As(err, &werr) {
+		t.Fatalf("ReplaceCart = %v, want *InsufficientStockError", err)
+	} else if len(werr.Items) != 1 || werr.Items[0].ProductID != pr.ID || werr.Items[0].Want != 100 {
+		t.Fatalf("dead lines = %+v", werr.Items)
 	}
-	pay2, err := st.CreatePayment(o2.ID, o2.TotalMinor, o2.Currency, "stub")
-	if err != nil {
-		t.Fatal(err)
-	}
-	before2 := st.StockOf(pr.ID, o2.ShopID)
-	if err := st.MarkPaymentSucceeded(pay2.ID, "ext-1"); !errors.Is(err, store.ErrInsufficientStock) {
-		t.Fatalf("MarkPaymentSucceeded = %v, want ErrInsufficientStock", err)
-	}
-	if got, _ := st.PaymentByID(pay2.ID); got.Status != "pending" {
-		t.Fatalf("payment status = %q, want pending", got.Status)
-	}
-	if got := st.StockOf(pr.ID, o2.ShopID); got != before2 {
-		t.Fatalf("stock changed on refused payment: %d -> %d", before2, got)
+	if len(st.CartOf(u2.ID)) != 0 {
+		t.Fatal("refused cart write must persist nothing")
 	}
 }
 
 func TestPostgresOversellConcurrencyOneWinner(t *testing.T) {
 	st := newTestPostgres(t)
 	pr, buyer := pgSeedShopFixtures(t, st, "pgrace@x.t", "PGRACE-1", 1)
-	probe, err := st.CreateOrderFromCart(buyer, "line", "")
+	probe, err := st.CreateOrderFromCart(buyer, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	shop := probe.ShopID
 	for st.StockOf(pr.ID, shop) > 1 {
 		d := mustUser(t, st, fmt.Sprintf("pgdrain-%d@x.t", st.StockOf(pr.ID, shop)))
+		if err := st.SetCartShop(d.ID, shop); err != nil {
+			t.Fatal(err)
+		}
 		if err := st.ReplaceCart(d.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
 			t.Fatal(err)
 		}
-		o, err := st.CreateOrderFromCart(d.ID, "line", "")
+		o, err := st.CreateOrderFromCart(d.ID, "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if o.ShopID != shop {
-			continue
+			t.Fatalf("drain order on %s, want contested %s", o.ShopID, shop)
 		}
 		pay, err := st.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
 		if err != nil {
@@ -149,10 +148,13 @@ func TestPostgresOversellConcurrencyOneWinner(t *testing.T) {
 	pays := make([]store.Payment, racers)
 	for i := range pays {
 		u := mustUser(t, st, fmt.Sprintf("pgracer-%d@x.t", i))
+		if err := st.SetCartShop(u.ID, shop); err != nil {
+			t.Fatal(err)
+		}
 		if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
 			t.Fatal(err)
 		}
-		o, err := st.CreateOrderFromCart(u.ID, "line", "")
+		o, err := st.CreateOrderFromCart(u.ID, "")
 		if err != nil {
 			t.Fatal(err)
 		}

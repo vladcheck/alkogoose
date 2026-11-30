@@ -323,7 +323,7 @@ func TestOrders(t *testing.T) {
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "ord@x.t")
 	t.Run("empty cart 422", func(t *testing.T) {
-		rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": "S"})
+		rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": "S"})
 		if rec.Code != 422 {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
@@ -336,10 +336,11 @@ func TestOrders(t *testing.T) {
 			} `json:"items"`
 		}
 		_ = json.Unmarshal(list.Body.Bytes(), &cat)
+		pickShop(t, s, tok)
 		_ = doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
 			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 		})
-		rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": ""})
+		rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": ""})
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("create code=%d body=%s", rec.Code, rec.Body.String())
 		}
@@ -386,10 +387,11 @@ func TestOrders(t *testing.T) {
 			} `json:"items"`
 		}
 		_ = json.Unmarshal(list.Body.Bytes(), &cat)
+		pickShop(t, s, tok2)
 		_ = doReq(t, s, "PUT", "/v1/cart", tok2, map[string]any{
 			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 		})
-		rec := doReq(t, s, "POST", "/v1/orders", tok2, map[string]string{"address_line": "A", "slot": ""})
+		rec := doReq(t, s, "POST", "/v1/orders", tok2, map[string]string{"slot": ""})
 		var o struct {
 			ID string `json:"id"`
 		}
@@ -660,10 +662,11 @@ func TestAdmin(t *testing.T) {
 			} `json:"items"`
 		}
 		_ = json.Unmarshal(list.Body.Bytes(), &cat)
+		pickShop(t, s, btok)
 		_ = doReq(t, s, "PUT", "/v1/cart", btok, map[string]any{
 			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 		})
-		rec := doReq(t, s, "POST", "/v1/orders", btok, map[string]string{"address_line": "A", "slot": ""})
+		rec := doReq(t, s, "POST", "/v1/orders", btok, map[string]string{"slot": ""})
 		var o struct {
 			ID string `json:"id"`
 		}

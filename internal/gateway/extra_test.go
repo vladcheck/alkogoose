@@ -21,10 +21,11 @@ func TestWebhookSuccessMarksPaid(t *testing.T) {
 		} `json:"items"`
 	}
 	_ = json.Unmarshal(list.Body.Bytes(), &cat)
+	pickShop(t, s, tok)
 	_ = doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
 		"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 	})
-	ordRec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": "S"})
+	ordRec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": "S"})
 	var o struct {
 		ID string `json:"id"`
 	}
@@ -45,10 +46,11 @@ func TestWebhookSuccessMarksPaid(t *testing.T) {
 	_ = err
 	// reset order to payment_pending by creating a fresh order without paying
 	tok2, _ := registerToken(t, s, "wh2@x.t")
+	pickShop(t, s, tok2)
 	_ = doReq(t, s, "PUT", "/v1/cart", tok2, map[string]any{
 		"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 	})
-	ordRec2 := doReq(t, s, "POST", "/v1/orders", tok2, map[string]string{"address_line": "A", "slot": "12:00–14:00"})
+	ordRec2 := doReq(t, s, "POST", "/v1/orders", tok2, map[string]string{"slot": "12:00–14:00"})
 	var o2 struct {
 		ID string `json:"id"`
 	}
@@ -226,10 +228,11 @@ func TestPaginationParity(t *testing.T) {
 	}
 	_ = json.Unmarshal(list.Body.Bytes(), &cat)
 	for i := 0; i < 3; i++ {
+		pickShop(t, s, tok)
 		_ = doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
 			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 		})
-		_ = doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "A", "slot": ""})
+		_ = doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": ""})
 	}
 	p1 := doReq(t, s, "GET", "/v1/orders?page=1&page_size=2", tok, nil)
 	var o1 struct {

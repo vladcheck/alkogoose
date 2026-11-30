@@ -14,9 +14,17 @@ var (
 	ErrConflict  = errors.New("conflict")
 	ErrEmptyCart = errors.New("cart is empty")
 	ErrSlotBusy  = errors.New("slot is busy")
+	// ErrNoShop is returned when an operation needs the cart's picked shop
+	// but none is picked yet.
+	ErrNoShop = errors.New("no shop picked")
+	// ErrUnpayable is returned when payment is attempted on an order marked
+	// unpayable after losing a stock race; the conflicted order stays
+	// unpayable and only RecreateOrder can spin a fresh order off the cart.
+	ErrUnpayable = errors.New("order is unpayable")
 	// ErrInsufficientStock is returned by MarkPaymentSucceeded when the
 	// order's shop cannot fulfill every line. The payment stays pending and
-	// no stock is decremented (all-or-nothing).
+	// no stock is decremented (all-or-nothing). Use errors.As for
+	// *InsufficientStockError to name the dead lines and live counts.
 	ErrInsufficientStock = errors.New("insufficient stock")
 )
 
@@ -88,6 +96,32 @@ type ProductFilter struct {
 type CartLine struct {
 	ProductID string `json:"product_id"`
 	Qty       int    `json:"qty"`
+}
+
+// StockShortage names one unfulfillable line: wanted qty versus live
+// on-hand units at the relevant shop.
+type StockShortage struct {
+	ProductID string `json:"product_id"`
+	Name      string `json:"name"`
+	Want      int    `json:"want"`
+	Have      int    `json:"have"`
+}
+
+// InsufficientStockError carries the dead lines behind ErrInsufficientStock.
+type InsufficientStockError struct {
+	Items []StockShortage `json:"dead_lines"`
+}
+
+func (e *InsufficientStockError) Error() string { return ErrInsufficientStock.Error() }
+
+func (e *InsufficientStockError) Unwrap() error { return ErrInsufficientStock }
+
+// CartSyncChange is one line adjusted by SyncCart: After == 0 means the
+// line was dropped (out of stock), otherwise clamped down to live stock.
+type CartSyncChange struct {
+	ProductID string `json:"product_id"`
+	Before    int    `json:"before_qty"`
+	After     int    `json:"after_qty"`
 }
 
 // OrderItem is a snapshot line in an order.
@@ -178,9 +212,28 @@ type Store interface {
 	ReplaceCart(userID string, lines []CartLine) error
 	CartOf(userID string) []CartLine
 	ClearCart(userID string)
+	// CartShopOf returns the cart's picked shop id ("" when none picked).
+	CartShopOf(userID string) string
+	// SetCartShop picks the shop for the cart; switching to a different
+	// shop wipes all lines (no carry-over). Unknown shop → ErrNotFound.
+	SetCartShop(userID, shopID string) error
+	// SyncCart revalidates cart lines against live stock at the picked
+	// shop: over-qty lines are clamped, out-of-stock lines dropped. It
+	// returns the lines before and after plus the per-line diff, and
+	// persists the after set. With no shop picked it is a no-op.
+	SyncCart(userID string) (before, after []CartLine, changes []CartSyncChange)
 	SuggestSlot(busy string) string
 	NotePaymentSucceeded(orderID string)
-	CreateOrderFromCart(userID, addrLine, slot string) (Order, error)
+	// CreateOrderFromCart snapshots the cart at its picked shop into an
+	// order whose address line is the shop's address snapshot. No shop
+	// picked → ErrNoShop; out-of-stock lines are silently dropped, then an
+	// emptied cart → ErrEmptyCart and remaining shortfalls →
+	// *InsufficientStockError. Nothing is written on refusal.
+	CreateOrderFromCart(userID, slot string) (Order, error)
+	// RecreateOrder builds a fresh order from the current cart minus the
+	// dead lines of an unpayable order. The conflicted order stays
+	// unpayable; anything else → ErrConflict, strangers → ErrNotFound.
+	RecreateOrder(userID, orderID, slot string) (Order, error)
 	OrdersOf(userID string) []Order
 	OrderByID(id string) (Order, error)
 	SetOrderStatus(id, status string) (Order, error)
