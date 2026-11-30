@@ -35,7 +35,8 @@ func TestOrderCreateNeedsShop(t *testing.T) {
 }
 
 // Ticket #8 (webhook): the loser gets a stock-conflict naming the dead
-// lines; the order is marked unpayable; no money moves.
+// lines, acked 200 so the provider does not retry; the order is marked
+// unpayable; no money moves.
 func TestWebhookStockConflict(t *testing.T) {
 	s := newTestServer()
 	tokA, _ := registerToken(t, s, "whA@x.t")
@@ -73,11 +74,15 @@ func TestWebhookStockConflict(t *testing.T) {
 	req.Header.Set("X-Signature", hex.EncodeToString(mac.Sum(nil)))
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, req)
-	if w.Code != http.StatusConflict {
-		t.Fatalf("webhook code=%d body=%s, want 409", w.Code, w.Body.String())
+	// The provider webhook is acked 200 carrying the stock_conflict body
+	// (providers retry on 4xx/5xx); the order is still marked unpayable.
+	if w.Code != http.StatusOK {
+		t.Fatalf("webhook code=%d body=%s, want 200 ack", w.Code, w.Body.String())
 	}
 	var conflict struct {
 		Code      string `json:"code"`
+		Processed bool   `json:"processed"`
+		PaymentID string `json:"payment_id"`
 		DeadLines []struct {
 			ProductID string `json:"product_id"`
 			Name      string `json:"name"`
@@ -86,6 +91,9 @@ func TestWebhookStockConflict(t *testing.T) {
 	decodeBody(t, w.Body.Bytes(), &conflict)
 	if conflict.Code != "stock_conflict" || len(conflict.DeadLines) != 1 || conflict.DeadLines[0].ProductID != pid {
 		t.Fatalf("webhook conflict = %+v", conflict)
+	}
+	if conflict.Processed || conflict.PaymentID != payB.ID {
+		t.Fatalf("webhook ack = %+v, want processed=false for the conflicted payment", conflict)
 	}
 	got, err := s.Store.OrderByID(oidB)
 	if err != nil {

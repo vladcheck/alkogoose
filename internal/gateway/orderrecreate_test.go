@@ -109,3 +109,90 @@ func TestOrderRecreateEndpoint(t *testing.T) {
 		t.Fatalf("stranger recreate code=%d, want 404", rec.Code)
 	}
 }
+
+// Finding 3: recreating after switching the cart to another shop is
+// rejected with 409 shop_conflict naming both shops; re-picking the
+// order's shop unblocks the recreate.
+func TestOrderRecreateCrossShopConflict(t *testing.T) {
+	s := newTestServer()
+	p1, p2 := firstTwoCatalogIDs(t, s)
+	tokU, _ := registerToken(t, s, "recshopU@x.t")
+	tokW, _ := registerToken(t, s, "recshopW@x.t")
+	shopA := pickShop(t, s, tokU)
+	shops := s.Store.ListShops()
+	if len(shops) < 2 {
+		t.Fatalf("shops = %d, want >= 2", len(shops))
+	}
+	shopB := shops[1].ID
+	if rec := doReq(t, s, "PUT", "/v1/cart/shop", tokW, map[string]string{"shop_id": shopA}); rec.Code != http.StatusOK {
+		t.Fatalf("pick shop code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	// Leave exactly one p2 unit, then U orders {p1:1, p2:1}.
+	have2 := s.Store.StockOf(p2, shopA)
+	if rec := doReq(t, s, "PUT", "/v1/cart", tokU, map[string]any{
+		"items": []any{map[string]any{"product_id": p2, "qty": have2 - 1}},
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("setup write code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	// Drain all but one p2 unit through U's own cart, then rewrite it to
+	// {p1:1, p2:1} for the raced order.
+	oidDrain := createOrder(t, s, tokU)
+	if rec := doReq(t, s, "POST", "/v1/orders/"+oidDrain+"/pay", tokU, map[string]string{"provider": "stub"}); rec.Code != http.StatusOK {
+		t.Fatalf("drain pay code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(t, s, "PUT", "/v1/cart", tokU, map[string]any{
+		"items": []any{
+			map[string]any{"product_id": p1, "qty": 1},
+			map[string]any{"product_id": p2, "qty": 1},
+		},
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("U write code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	oidU := createOrder(t, s, tokU)
+	// W takes the last p2 unit; U loses the race at payment.
+	if rec := doReq(t, s, "PUT", "/v1/cart", tokW, map[string]any{
+		"items": []any{map[string]any{"product_id": p2, "qty": 1}},
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("W write code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	oidW := createOrder(t, s, tokW)
+	if rec := doReq(t, s, "POST", "/v1/orders/"+oidW+"/pay", tokW, map[string]string{"provider": "stub"}); rec.Code != http.StatusOK {
+		t.Fatalf("W pay code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(t, s, "POST", "/v1/orders/"+oidU+"/pay", tokU, map[string]string{"provider": "stub"}); rec.Code != http.StatusConflict {
+		t.Fatalf("U pay code=%d body=%s, want 409", rec.Code, rec.Body.String())
+	}
+	// U switches the cart to another shop, then recreates: 409 shop_conflict.
+	if rec := doReq(t, s, "PUT", "/v1/cart/shop", tokU, map[string]string{"shop_id": shopB}); rec.Code != http.StatusOK {
+		t.Fatalf("switch shop code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(t, s, "PUT", "/v1/cart", tokU, map[string]any{
+		"items": []any{map[string]any{"product_id": p1, "qty": 1}},
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("U rewrite code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	rec := doReq(t, s, "POST", "/v1/orders/"+oidU+"/recreate", tokU, nil)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("cross-shop recreate code=%d body=%s, want 409", rec.Code, rec.Body.String())
+	}
+	var shopConflict struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	decodeBody(t, rec.Body.Bytes(), &shopConflict)
+	if shopConflict.Code != "shop_conflict" || shopConflict.Message == "" {
+		t.Fatalf("recreate conflict = %+v, want shop_conflict naming the shops", shopConflict)
+	}
+	// Re-pick the order's shop and the recreate goes through.
+	if rec := doReq(t, s, "PUT", "/v1/cart/shop", tokU, map[string]string{"shop_id": shopA}); rec.Code != http.StatusOK {
+		t.Fatalf("re-pick code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(t, s, "PUT", "/v1/cart", tokU, map[string]any{
+		"items": []any{map[string]any{"product_id": p1, "qty": 1}},
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("U refill code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if rec := doReq(t, s, "POST", "/v1/orders/"+oidU+"/recreate", tokU, nil); rec.Code != http.StatusCreated {
+		t.Fatalf("recreate at order shop code=%d body=%s, want 201", rec.Code, rec.Body.String())
+	}
+}
