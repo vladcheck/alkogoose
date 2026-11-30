@@ -26,6 +26,10 @@ var (
 	// no stock is decremented (all-or-nothing). Use errors.As for
 	// *InsufficientStockError to name the dead lines and live counts.
 	ErrInsufficientStock = errors.New("insufficient stock")
+	// ErrShopConflict is returned by RecreateOrder when the cart is picked
+	// to a different shop than the unpayable order's shop: the fresh order
+	// would mix shops, so the caller must re-pick the order's shop first.
+	ErrShopConflict = errors.New("cart shop differs from order shop")
 )
 
 // User is an account row.
@@ -232,7 +236,8 @@ type Store interface {
 	CreateOrderFromCart(userID, slot string) (Order, error)
 	// RecreateOrder builds a fresh order from the current cart minus the
 	// dead lines of an unpayable order. The conflicted order stays
-	// unpayable; anything else → ErrConflict, strangers → ErrNotFound.
+	// unpayable; anything else → ErrConflict, strangers → ErrNotFound. A
+	// cart picked to another shop than the order's → ErrShopConflict.
 	RecreateOrder(userID, orderID, slot string) (Order, error)
 	OrdersOf(userID string) []Order
 	OrderByID(id string) (Order, error)

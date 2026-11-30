@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log"
 	"slices"
 	"strings"
 	"time"
@@ -31,6 +33,9 @@ import (
 //   - feedback referencing a nonexistent product is skipped; Memory keeps it.
 //   - cart/order line order and product tag order are normalized
 //     (ORDER BY product_id / tag); Memory preserves insertion order.
+//   - order creation over a ghost cart line (product deleted mid-flight;
+//     no product-delete endpoint exists) drops the line via the products
+//     JOIN, while Memory returns ErrNotFound; kept in sync by convention.
 type Postgres struct {
 	pool *pgxpool.Pool
 }
@@ -660,7 +665,9 @@ func (p *Postgres) SetCartShop(userID, shopID string) error {
 }
 
 // SyncCart clamps over-qty lines to live shop stock and drops out-of-stock
-// lines, persisting the result and reporting the before→after diff.
+// lines, persisting the result and reporting the before→after diff. The
+// signature reports in-sync on DB errors, so failures are logged
+// server-side to stay diagnosable.
 func (p *Postgres) SyncCart(userID string) (before, after []CartLine, changes []CartSyncChange) {
 	ctx := pgCtx()
 	before = p.CartOf(userID)
@@ -670,6 +677,7 @@ func (p *Postgres) SyncCart(userID string) (before, after []CartLine, changes []
 	}
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
+		log.Printf("store: SyncCart begin for user %s: %v", userID, err)
 		return before, slices.Clone(before), nil
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
@@ -678,6 +686,7 @@ func (p *Postgres) SyncCart(userID string) (before, after []CartLine, changes []
 		if err := tx.QueryRow(ctx,
 			`SELECT COALESCE((SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid),0)`,
 			uuidOrNil(l.ProductID), uuidOrNil(shopID)).Scan(&have); err != nil {
+			log.Printf("store: SyncCart stock read for user %s: %v", userID, err)
 			return before, slices.Clone(before), nil
 		}
 		switch {
@@ -695,14 +704,17 @@ func (p *Postgres) SyncCart(userID string) (before, after []CartLine, changes []
 			if c.After == 0 {
 				if _, err := tx.Exec(ctx, `DELETE FROM cart_items WHERE cart_user_id=$1::uuid AND product_id=$2::uuid`,
 					uuidOrNil(userID), uuidOrNil(c.ProductID)); err != nil {
+					log.Printf("store: SyncCart drop line for user %s: %v", userID, err)
 					return before, slices.Clone(before), nil
 				}
 			} else if _, err := tx.Exec(ctx, `UPDATE cart_items SET qty=$3 WHERE cart_user_id=$1::uuid AND product_id=$2::uuid`,
 				uuidOrNil(userID), uuidOrNil(c.ProductID), c.After); err != nil {
+				log.Printf("store: SyncCart clamp line for user %s: %v", userID, err)
 				return before, slices.Clone(before), nil
 			}
 		}
 		if err := tx.Commit(ctx); err != nil {
+			log.Printf("store: SyncCart commit for user %s: %v", userID, err)
 			return before, slices.Clone(before), nil
 		}
 	}
@@ -744,14 +756,15 @@ func (p *Postgres) SuggestSlot(busy string) string {
 	return Slots[0]
 }
 
-// NotePaymentSucceeded clears the buyer's cart; missing order is a no-op.
+// NotePaymentSucceeded clears the buyer's cart lines but keeps the picked
+// shop (like Memory and ClearCart): the next order starts at the same shop.
 func (p *Postgres) NotePaymentSucceeded(orderID string) {
 	ctx := pgCtx()
 	var userID string
 	if err := p.pool.QueryRow(ctx, `SELECT user_id::text FROM orders WHERE id=$1::uuid`, uuidOrNil(orderID)).Scan(&userID); err != nil {
 		return
 	}
-	_, _ = p.pool.Exec(ctx, `DELETE FROM carts WHERE user_id=$1::uuid`, uuidOrNil(userID))
+	_, _ = p.pool.Exec(ctx, `DELETE FROM cart_items WHERE cart_user_id=$1::uuid`, uuidOrNil(userID))
 }
 
 // DeleteUser hard-deletes account rows; orders/payments/feedback survive.
@@ -796,6 +809,12 @@ func (p *Postgres) RecreateOrder(userID, orderID, slot string) (Order, error) {
 	}
 	if o.Status != "unpayable" {
 		return Order{}, ErrConflict
+	}
+	// The fresh order rebuilds at the original order's shop: a cart picked
+	// to another shop would mix shops, so reject and name the conflict
+	// instead of silently re-pointing the cart.
+	if cs := p.CartShopOf(userID); cs != "" && cs != o.ShopID {
+		return Order{}, fmt.Errorf("%w: cart picked to shop %s, order is at shop %s", ErrShopConflict, cs, o.ShopID)
 	}
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
@@ -850,6 +869,9 @@ type cartOrderLine struct {
 // Nothing is written on refusal.
 func (p *Postgres) createOrderTx(ctx context.Context, tx pgx.Tx, userID, slot string, dead map[string]bool) (Order, error) {
 	rows, err := tx.Query(ctx,
+		// No product-delete endpoint exists: ghost cart lines (if any) are
+		// silently dropped by this JOIN, while Memory returns ErrNotFound
+		// (see createOrderLocked) — kept in sync by convention.
 		`SELECT ci.product_id::text, ci.qty, pr.name, pr.price_minor
 		 FROM cart_items ci JOIN products pr ON pr.id=ci.product_id
 		 WHERE ci.cart_user_id=$1::uuid ORDER BY ci.product_id`, uuidOrNil(userID))
@@ -914,9 +936,11 @@ func (p *Postgres) createOrderTx(ctx context.Context, tx pgx.Tx, userID, slot st
 	}
 	if slot != "" {
 		var busy bool
+		// Pickup windows are per-shop capacity (each shop fulfills its own
+		// orders), so only the same shop blocks the slot.
 		if err := tx.QueryRow(ctx,
-			`SELECT exists(SELECT 1 FROM orders WHERE slot=$1 AND status NOT IN ('cancelled','delivered','unpayable'))`,
-			slot).Scan(&busy); err != nil {
+			`SELECT exists(SELECT 1 FROM orders WHERE slot=$1 AND shop_id=$2::uuid AND status NOT IN ('cancelled','delivered','unpayable'))`,
+			slot, uuidOrNil(shopID)).Scan(&busy); err != nil {
 			return Order{}, err
 		}
 		if busy {
