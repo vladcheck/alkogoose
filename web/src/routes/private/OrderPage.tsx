@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ApiError } from "@/api/client";
 import { isRecord } from "@/api/guards";
-import { cancelOrder, createOrder, getCart, getOrder, payOrder, putCart } from "@/api/endpoints";
+import { cancelOrder, getOrder, payOrder, recreateOrder } from "@/api/endpoints";
 import type { OrderWithPayment } from "@/api/types";
 import { Badge, Banner, Button, Modal, PriceTag, Skeleton, Table } from "@/ui/components";
 import { formatMoney } from "@/ui/format";
@@ -33,7 +33,8 @@ export function extractStockConflict(e: unknown): DeadLine[] | null {
   const body: Record<string, unknown> = isRecord(e.detail["detail"])
     ? e.detail["detail"]
     : e.detail;
-  const rawLines: unknown = body["lines"] ?? body["items"] ?? body["product_ids"];
+  const rawLines: unknown =
+    body["dead_lines"] ?? body["lines"] ?? body["items"] ?? body["product_ids"];
   if (!Array.isArray(rawLines)) return null;
   const out: DeadLine[] = [];
   for (const raw of rawLines) {
@@ -137,28 +138,15 @@ export function OrderPage(): ReactNode {
     }
   }
   /**
-   * One-tap recreate: rebuild a new order from the current cart minus the dead lines, keeping the
-   * same address and slot.
+   * One-tap recreate: the backend rebuilds a fresh order from the current cart minus the dead
+   * lines, keeping the same slot.
    */
   async function recreate(): Promise<void> {
-    if (!order || !deadLines) return;
+    if (!order) return;
     setBusy(true);
     setError(null);
     try {
-      const dead = new Set(deadLines.map((d) => d.product_id));
-      const cart = await getCart(client);
-      const kept = cart.items
-        .filter((i) => !dead.has(i.product_id))
-        .map((i) => ({ product_id: i.product_id, qty: i.qty }));
-      if (kept.length === 0) {
-        setError("В корзине не осталось доступных товаров");
-        return;
-      }
-      await putCart(client, { items: kept });
-      const fresh = await createOrder(client, {
-        address_line: order.address_line,
-        slot: order.slot,
-      });
+      const fresh = await recreateOrder(client, id, { slot: order.slot });
       await navigate(`/orders/${fresh.id}`);
     } catch (e) {
       setError(errorMessage(e));

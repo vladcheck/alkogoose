@@ -73,6 +73,7 @@ describe("Shop picking (#9)", () => {
   it("picking with an empty cart applies directly and scopes the catalog", async () => {
     const seen: string[] = [];
     const putBodies: unknown[] = [];
+    const shopBodies: unknown[] = [];
     server.use(
       http.get("/v1/catalog", ({ request }) => {
         seen.push(request.url);
@@ -82,7 +83,11 @@ describe("Shop picking (#9)", () => {
         });
       }),
       http.get("/v1/cart", () => HttpResponse.json(makeCart([]))),
-      http.delete("/v1/cart", () => HttpResponse.json(makeCart([]))),
+      http.put("/v1/cart/shop", async ({ request }) => {
+        const body: unknown = await request.json();
+        shopBodies.push(body);
+        return HttpResponse.json(makeCart([], "s-center"));
+      }),
       http.put("/v1/cart", async ({ request }) => {
         const body: unknown = await request.json();
         putBodies.push(body);
@@ -96,10 +101,11 @@ describe("Shop picking (#9)", () => {
     expect(await screen.findByTestId("shop-picker")).toBeInTheDocument();
     await user.click(await screen.findByTestId("shop-pick-s-center"));
     await waitFor(() => expect(screen.queryByTestId("shop-picker")).not.toBeInTheDocument());
-    // Rebind (wipe + shop_id), then the deferred add lands on top.
-    expect(putBodies.length).toBe(2);
-    expect(isRecord(putBodies[0]) && putBodies[0]["shop_id"]).toBe("s-center");
-    expect(isRecord(putBodies[1]) && putBodies[1]["items"]).toStrictEqual([
+    // Single server-side bind, then the deferred add lands on top.
+    expect(shopBodies).toHaveLength(1);
+    expect(isRecord(shopBodies[0]) && shopBodies[0]["shop_id"]).toBe("s-center");
+    expect(putBodies.length).toBe(1);
+    expect(isRecord(putBodies[0]) && putBodies[0]["items"]).toStrictEqual([
       { product_id: "p-1", qty: 1 },
     ]);
     await waitFor(() => expect(seen.some((u) => u.includes("shop_id=s-center"))).toBe(true));
@@ -108,7 +114,7 @@ describe("Shop picking (#9)", () => {
   it("picking with a non-empty cart asks confirm; confirm wipes and rebinds", async () => {
     authed(makeCart([makeCartItem("p-1", 2)]));
     const seen: string[] = [];
-    const deleted: number[] = [];
+    const shopBodies: unknown[] = [];
     const putBodies: unknown[] = [];
     server.use(
       http.get("/v1/catalog", ({ request }) => {
@@ -119,9 +125,10 @@ describe("Shop picking (#9)", () => {
         });
       }),
       http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 2)]))),
-      http.delete("/v1/cart", () => {
-        deleted.push(1);
-        return HttpResponse.json(makeCart([]));
+      http.put("/v1/cart/shop", async ({ request }) => {
+        const body: unknown = await request.json();
+        shopBodies.push(body);
+        return HttpResponse.json(makeCart([], "s-north"));
       }),
       http.put("/v1/cart", async ({ request }) => {
         const body: unknown = await request.json();
@@ -135,15 +142,15 @@ describe("Shop picking (#9)", () => {
     await user.click(screen.getByTestId("add-to-cart-p-1"));
     expect(await screen.findByTestId("shop-picker")).toBeInTheDocument();
     await user.click(await screen.findByTestId("shop-pick-s-north"));
-    // Confirm step appears; nothing wiped yet.
+    // Confirm step appears; nothing bound yet.
     expect(await screen.findByTestId("shop-pick-confirm")).toBeInTheDocument();
-    expect(deleted.length).toBe(0);
+    expect(shopBodies).toHaveLength(0);
     await user.click(screen.getByTestId("shop-pick-confirm-yes"));
     await waitFor(() => expect(screen.queryByTestId("shop-picker")).not.toBeInTheDocument());
-    expect(deleted.length).toBe(1);
-    expect(putBodies.length).toBe(2);
-    expect(isRecord(putBodies[0]) && putBodies[0]["shop_id"]).toBe("s-north");
-    expect(isRecord(putBodies[1]) && putBodies[1]["items"]).toStrictEqual([
+    expect(shopBodies).toHaveLength(1);
+    expect(isRecord(shopBodies[0]) && shopBodies[0]["shop_id"]).toBe("s-north");
+    expect(putBodies.length).toBe(1);
+    expect(isRecord(putBodies[0]) && putBodies[0]["items"]).toStrictEqual([
       { product_id: "p-1", qty: 3 },
     ]);
     await waitFor(() => expect(seen.some((u) => u.includes("shop_id=s-north"))).toBe(true));

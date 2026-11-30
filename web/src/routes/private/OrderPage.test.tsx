@@ -8,14 +8,7 @@ import { RequireAuth } from "@/auth/guards";
 import { setTestClient, SessionProvider } from "@/auth/session";
 import { isRecord } from "@/api/guards";
 import { server } from "@/test/handlers";
-import {
-  makeBuyer,
-  makeCart,
-  makeCartItem,
-  makeMe,
-  makeOrder,
-  makeOrderWithPayment,
-} from "@/test/factories";
+import { makeBuyer, makeMe, makeOrder, makeOrderWithPayment } from "@/test/factories";
 import { OrderPage } from "@/routes/private/OrderPage";
 
 function setup(orderId = "o-1"): void {
@@ -216,9 +209,9 @@ describe("OrderPage lost race (#12)", () => {
       http.post("/v1/orders/o-1/pay", () =>
         HttpResponse.json(
           {
-            code: "insufficient_stock",
-            message: "нет остатка",
-            detail: { lines: [{ product_id: "p-1", name: "Виски" }] },
+            code: "stock_conflict",
+            message: "insufficient stock: first successful payment wins",
+            dead_lines: [{ product_id: "p-1", name: "Виски", want: 2, have: 0 }],
           },
           { status: 409 },
         ),
@@ -235,28 +228,19 @@ describe("OrderPage lost race (#12)", () => {
     const user = userEvent.setup();
     setup("o-1");
     await screen.findByTestId("order-detail");
-    const putBodies: unknown[] = [];
     const postBodies: unknown[] = [];
     server.use(
       http.post("/v1/orders/o-1/pay", () =>
         HttpResponse.json(
           {
             code: "stock_conflict",
-            message: "гонка проиграна",
-            detail: { lines: [{ product_id: "p-1", name: "Виски" }] },
+            message: "insufficient stock: first successful payment wins",
+            dead_lines: [{ product_id: "p-1", name: "Виски", want: 1, have: 0 }],
           },
           { status: 409 },
         ),
       ),
-      http.get("/v1/cart", () =>
-        HttpResponse.json(makeCart([makeCartItem("p-1", 1), makeCartItem("p-2", 2)])),
-      ),
-      http.put("/v1/cart", async ({ request }) => {
-        const body: unknown = await request.json();
-        putBodies.push(body);
-        return HttpResponse.json(makeCart([makeCartItem("p-2", 2)]));
-      }),
-      http.post("/v1/orders", async ({ request }) => {
+      http.post("/v1/orders/o-1/recreate", async ({ request }) => {
         const body: unknown = await request.json();
         postBodies.push(body);
         return HttpResponse.json(makeOrder("o-new"), { status: 201 });
@@ -266,11 +250,7 @@ describe("OrderPage lost race (#12)", () => {
     expect(await screen.findByTestId("stock-conflict")).toBeInTheDocument();
     await user.click(screen.getByTestId("order-recreate"));
     expect(await screen.findByText("Заказ #o-new")).toBeInTheDocument();
-    expect(putBodies).toHaveLength(1);
-    expect(isRecord(putBodies[0]) && putBodies[0]["items"]).toStrictEqual([
-      { product_id: "p-2", qty: 2 },
-    ]);
     expect(postBodies).toHaveLength(1);
-    expect(isRecord(postBodies[0]) && postBodies[0]["address_line"]).toBe("ул. Ленина, 1");
+    expect(isRecord(postBodies[0]) && postBodies[0]["slot"]).toBe("2026-11-04T10:00:00Z");
   });
 });

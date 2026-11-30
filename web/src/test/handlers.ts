@@ -211,7 +211,21 @@ export function buildHandlers(state: ServerState): HttpHandler[] {
       state.cart = makeCart([]);
       return HttpResponse.json(state.cart);
     }),
-    http.post("/v1/cart/revalidate", () => HttpResponse.json({ cart: state.cart, changes: [] })),
+    http.post("/v1/cart/sync", () =>
+      HttpResponse.json({
+        shop_id: state.cart.shop_id ?? null,
+        before: [],
+        after: [],
+        changes: [],
+        cart: state.cart,
+      }),
+    ),
+    http.put("/v1/cart/shop", async ({ request }) => {
+      const body: unknown = await request.json();
+      const shopId = isRecord(body) && typeof body["shop_id"] === "string" ? body["shop_id"] : "";
+      state.cart = makeCart([], shopId || undefined);
+      return HttpResponse.json(state.cart);
+    }),
     http.get("/v1/shops", ({ request }) => {
       const q = new URL(request.url).searchParams.get("q")?.toLowerCase() ?? "";
       const limit = Number(new URL(request.url).searchParams.get("limit") ?? "20") || 20;
@@ -251,6 +265,9 @@ export function buildHandlers(state: ServerState): HttpHandler[] {
       const p = makePayment("pay-1", String(params["id"]));
       return HttpResponse.json({ payment: p, payment_url: "https://pay.example/p/pay-1" });
     }),
+    http.post("/v1/orders/:id/recreate", () =>
+      HttpResponse.json(makeOrder("o-recreated"), { status: 201 }),
+    ),
     http.get("/v1/admin/users", () =>
       HttpResponse.json({ users: state.users, page: makePage(1, 20, state.users.length) }),
     ),

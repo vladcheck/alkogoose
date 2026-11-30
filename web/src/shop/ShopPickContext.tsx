@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState } fro
 import type { ReactNode } from "react";
 import type { Shop } from "@/api/types";
 import { ApiError } from "@/api/client";
-import { rebindCartShop } from "@/api/endpoints";
+import { setCartShop } from "@/api/endpoints";
 import { usePrivateClient } from "@/routes/private/client";
 import { useSession } from "@/auth/session";
 import { Banner } from "@/ui/components";
@@ -40,7 +40,7 @@ export function ShopPickProvider({ children }: { children: ReactNode }): ReactNo
       setBusy(true);
       setError(null);
       try {
-        await rebindCartShop(client, shop.id);
+        await setCartShop(client, shop.id);
         savePickedShop(shop);
         setPicked(shop);
         try {

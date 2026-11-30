@@ -345,7 +345,7 @@ export interface FeedbackBody {
 }
 
 export interface CreateOrderBody {
-  address_line: string;
+  /** Pickup window. The address snapshot comes from the picked shop. */
   slot: string;
 }
 
