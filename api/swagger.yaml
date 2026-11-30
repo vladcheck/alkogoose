@@ -484,6 +484,7 @@ paths:
         - $ref: '#/components/parameters/MinVintageQuery'
         - $ref: '#/components/parameters/MaxVintageQuery'
         - $ref: '#/components/parameters/SearchQuery'
+        - $ref: '#/components/parameters/ShopQuery'
         - $ref: '#/components/parameters/PageQuery'
         - $ref: '#/components/parameters/PageSizeQuery'
       responses:
@@ -1432,6 +1433,13 @@ components:
       required: false
       schema:
         type: string
+    ShopQuery:
+      in: query
+      name: shop_id
+      required: false
+      description: Scope the listing to a shop — each card gains live in_stock/stock_qty hints; unknown shop_id is rejected with 400
+      schema:
+        type: string
     PageQuery:
       in: query
       name: page
@@ -1716,6 +1724,12 @@ components:
         photo_url:
           type: string
           format: uri
+        in_stock:
+          type: boolean
+          description: Live availability at the scoped shop — present only on shop-scoped listings
+        stock_qty:
+          type: integer
+          description: Live on-hand units at the scoped shop — present only on shop-scoped listings
     ProductDetail:
       type: object
       required:
