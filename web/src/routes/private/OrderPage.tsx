@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { useParams } from "react-router";
-import { cancelOrder, getOrder, payOrder } from "@/api/endpoints";
+import { useNavigate, useParams } from "react-router";
+import { ApiError } from "@/api/client";
+import { isRecord } from "@/api/guards";
+import { cancelOrder, createOrder, getCart, getOrder, payOrder, putCart } from "@/api/endpoints";
 import type { OrderWithPayment } from "@/api/types";
 import { Badge, Banner, Button, Modal, PriceTag, Skeleton, Table } from "@/ui/components";
 import { formatMoney } from "@/ui/format";
@@ -12,14 +14,50 @@ const sleep = async (ms: number): Promise<unknown> => {
   setTimeout(() => resolve(undefined), ms);
   return promise;
 };
+export interface DeadLine {
+  product_id: string;
+  name: string;
+}
+
+/**
+ * Pull the dead lines out of a pay-time 409 stock conflict (`detail.lines` / `detail.items` carry
+ * `{product_id, name}`, `detail.product_ids` carries bare ids). Returns null when the error is not
+ * a stock conflict.
+ */
+export function extractStockConflict(e: unknown): DeadLine[] | null {
+  if (!(e instanceof ApiError) || e.status !== 409) return null;
+  if (!["insufficient_stock", "stock_conflict", "out_of_stock"].includes(e.code)) return null;
+  if (!isRecord(e.detail)) return null;
+  // ApiError keeps the whole body in `detail`; the lines live either
+  // top-level or one `detail` nesting down.
+  const body: Record<string, unknown> = isRecord(e.detail["detail"])
+    ? e.detail["detail"]
+    : e.detail;
+  const rawLines: unknown = body["lines"] ?? body["items"] ?? body["product_ids"];
+  if (!Array.isArray(rawLines)) return null;
+  const out: DeadLine[] = [];
+  for (const raw of rawLines) {
+    const line: unknown = raw;
+    if (typeof line === "string") {
+      out.push({ product_id: line, name: line });
+    } else if (isRecord(line) && typeof line["product_id"] === "string") {
+      const name = typeof line["name"] === "string" ? line["name"] : line["product_id"];
+      out.push({ product_id: line["product_id"], name });
+    }
+  }
+  return out.length > 0 ? out : null;
+}
 export function OrderPage(): ReactNode {
   const { id = "" } = useParams();
+  const navigate = useNavigate();
   const client = usePrivateClient();
   const [order, setOrder] = useState<OrderWithPayment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [busy, setBusy] = useState(false);
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
+  const [deadLines, setDeadLines] = useState<DeadLine[] | null>(null);
+  const [unpayable, setUnpayable] = useState(false);
 
   const load = useCallback(
     async (orderId: string): Promise<void> => {
@@ -48,7 +86,15 @@ export function OrderPage(): ReactNode {
       const res = await payOrder(client, id, { provider: "stub" });
       setPaymentUrl(res.payment_url);
     } catch (e) {
-      setError(errorMessage(e));
+      const conflict = extractStockConflict(e);
+      if (conflict) {
+        // Lost the race: name the dead lines instead of a generic error and
+        // mark the order unpayable.
+        setDeadLines(conflict);
+        setUnpayable(true);
+      } else {
+        setError(errorMessage(e));
+      }
     } finally {
       setBusy(false);
     }
@@ -90,6 +136,36 @@ export function OrderPage(): ReactNode {
       setConfirmingCancel(false);
     }
   }
+  /**
+   * One-tap recreate: rebuild a new order from the current cart minus the dead lines, keeping the
+   * same address and slot.
+   */
+  async function recreate(): Promise<void> {
+    if (!order || !deadLines) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const dead = new Set(deadLines.map((d) => d.product_id));
+      const cart = await getCart(client);
+      const kept = cart.items
+        .filter((i) => !dead.has(i.product_id))
+        .map((i) => ({ product_id: i.product_id, qty: i.qty }));
+      if (kept.length === 0) {
+        setError("В корзине не осталось доступных товаров");
+        return;
+      }
+      await putCart(client, { items: kept });
+      const fresh = await createOrder(client, {
+        address_line: order.address_line,
+        slot: order.slot,
+      });
+      await navigate(`/orders/${fresh.id}`);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   if (!order && !error) return <Skeleton />;
   if (error && !order) return <Banner tone="error" message={error} onRetry={() => void load(id)} />;
@@ -129,7 +205,7 @@ export function OrderPage(): ReactNode {
       <p>
         Оплата: {order.payment.provider} · {order.payment.status}
       </p>
-      {payable ? (
+      {payable && !unpayable ? (
         <>
           <Button data-testid="order-pay" loading={busy} onClick={() => void pay()}>
             Оплатить
@@ -164,6 +240,21 @@ export function OrderPage(): ReactNode {
             </Modal>
           ) : null}
         </>
+      ) : null}
+      {unpayable && deadLines ? (
+        <div data-testid="stock-conflict" role="alert">
+          <p>Заказ не может быть оплачен: этих позиций больше нет в наличии:</p>
+          <ul>
+            {deadLines.map((d) => (
+              <li key={d.product_id} data-testid={`dead-line-${d.product_id}`}>
+                {d.name}
+              </li>
+            ))}
+          </ul>
+          <Button data-testid="order-recreate" loading={busy} onClick={() => void recreate()}>
+            Создать заказ заново без недоступных
+          </Button>
+        </div>
       ) : null}
     </div>
   );
