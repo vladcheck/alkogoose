@@ -2,21 +2,20 @@ package store_test
 
 // Postgres parity suite. Runs against a REAL postgres (compose db on :5433
 // or TEST_DATABASE_URL) using a throwaway database per test that is migrated
-// with db/migrations/*.up.sql and dropped afterwards — the shared dev
-// database is never touched. Skips gracefully when no DB is reachable
-// (CI has no services).
+// with db.MigrateUp (the embedded goose files production boot applies) and
+// dropped afterwards — the shared dev database is never touched. Skips
+// gracefully when no DB is reachable.
 
 import (
 	"context"
 	"errors"
 	"net/url"
 	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/vladcheck/alkogoose/db"
 	"github.com/vladcheck/alkogoose/internal/store"
 )
 
@@ -54,38 +53,12 @@ func newTestPostgres(t *testing.T) *store.Postgres {
 		t.Skipf("cannot create throwaway db: %v", err)
 	}
 
-	cfg.ConnConfig.Database = dbName
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatalf("connect throwaway db: %v", err)
+	// Schema comes from the embedded goose migrations via db.MigrateUp —
+	// the same path production boot takes, so no per-file list to keep
+	// in sync (see #14).
+	if err := db.MigrateUp(dsnWithDB(dsn, dbName)); err != nil {
+		t.Fatalf("migrate throwaway db: %v", err)
 	}
-	migDir := filepath.Join("..", "..", "db", "migrations")
-	for _, f := range []string{"0001_init.up.sql", "0002_uploads_blob.up.sql", "0003_shops_stock.up.sql", "0004_cart_shop.up.sql"} {
-		sql, err := os.ReadFile(filepath.Join(migDir, f))
-		if err != nil {
-			t.Fatalf("read migration %s: %v", f, err)
-		}
-		// One Exec per statement: the files are plain DDL with no
-		// function bodies, so splitting on ";" is safe. Full-line
-		// comments are stripped first (they may contain semicolons).
-		var lines []string
-		for _, ln := range strings.Split(string(sql), "\n") {
-			if strings.HasPrefix(strings.TrimSpace(ln), "--") {
-				continue
-			}
-			lines = append(lines, ln)
-		}
-		for _, stmt := range strings.Split(strings.Join(lines, "\n"), ";") {
-			stmt = strings.TrimSpace(stmt)
-			if stmt == "" {
-				continue
-			}
-			if _, err := pool.Exec(ctx, stmt); err != nil {
-				t.Fatalf("apply migration %s (%q): %v", f, stmt, err)
-			}
-		}
-	}
-	pool.Close()
 
 	st, err := store.NewPostgres(ctx, dsnWithDB(dsn, dbName))
 	if err != nil {

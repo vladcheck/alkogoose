@@ -52,26 +52,24 @@ while [ "$i" -lt 30 ]; do
 done
 [ "$DB_HEALTH" = "healthy" ] || fail "db not healthy within ~150s (db: $DB_HEALTH); inspect with 'docker compose ps' and 'docker compose logs db'"
 
-# 3. Migrate-if-needed. Migrations are NOT idempotent (0001 uses plain
-# CREATE TABLE), so never re-run them blindly: probe for the schema and only
-# migrate a database that has none. Fail hard if migration fails — an
-# unmigrated db seeds nothing and serves an empty catalog with a clean log.
-db_psql() {
-	# Runs psql inside the db container, using the container's own
-	# POSTGRES_USER/POSTGRES_DB env (no host psql or .env parsing needed).
-	# Extra args go to psql; SQL files are fed via stdin redirect.
-	docker compose exec -T db sh -c 'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 "$@"' sh "$@"
-}
-SCHEMA="$(db_psql -tAc "SELECT to_regclass('public.products')" 2>/dev/null || true)"
-if [ "$SCHEMA" = "products" ]; then
-	echo "redeploy: schema present, skipping migrations"
-else
-	echo "redeploy: no schema detected, applying db/migrations (0001..0003)..."
-	db_psql < db/migrations/0001_init.up.sql || fail "migration 0001_init failed"
-	db_psql < db/migrations/0002_uploads_blob.up.sql || fail "migration 0002_uploads_blob failed"
-	db_psql < db/migrations/0003_shops_stock.up.sql || fail "migration 0003_shops_stock failed"
-	echo "redeploy: migrations applied"
+# 3. Migrate (idempotent, goose-tracked): safe to run on every deploy —
+# pending migrations apply in order, a migrated DB is a clean no-op.
+# Fail hard if migration fails — an unmigrated db seeds nothing and serves
+# an empty catalog with a clean log.
+echo "redeploy: applying migrations (db/migrations via make migrate-up)..."
+if [ -f "$ROOT/.env" ]; then
+	set -a
+	# shellcheck disable=SC1091
+	. "$ROOT/.env"
+	set +a
 fi
+# pgx/libpq PG* convention (no password inside a URL here): cmd/migrate
+# falls back to these when DATABASE_URL is unset.
+PGHOST="${PGHOST:-localhost}" PGPORT="${PGPORT:-5433}" \
+PGUSER="${POSTGRES_USER:-alkogoose}" PGPASSWORD="${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}" \
+PGDATABASE="${POSTGRES_DB:-alkogoose}" PGSSLMODE="${PGSSLMODE:-disable}" \
+	make migrate-up || fail "migrations failed"
+echo "redeploy: migrations applied (or already current)"
 
 # 4. Rebuild + start.
 docker compose --profile frontend up -d --build

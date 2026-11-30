@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/vladcheck/alkogoose/db"
 	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/gateway"
 	"github.com/vladcheck/alkogoose/internal/store"
@@ -36,6 +37,12 @@ func run() error {
 
 	var st seeder
 	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
+		// Embedded goose migrations run before connect: a fresh volume
+		// migrates itself, re-running on a current DB is a no-op.
+		// Fail-hard: serving an unmigrated schema is worse than not serving.
+		if err := db.MigrateUp(dsn); err != nil {
+			return fmt.Errorf("postgres migrate (DATABASE_URL set): %w", err)
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		pg, err := store.NewPostgres(ctx, dsn)
@@ -43,7 +50,7 @@ func run() error {
 			return fmt.Errorf("postgres store (DATABASE_URL set): %w", err)
 		}
 		defer pg.Close()
-		log.Print("store: postgres (DATABASE_URL set; run `make migrate-up` first)")
+		log.Print("store: postgres (DATABASE_URL set; migrations applied)")
 		st = pg
 	} else {
 		log.Print("store: memory (DATABASE_URL empty)")
