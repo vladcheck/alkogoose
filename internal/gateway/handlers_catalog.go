@@ -17,6 +17,22 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 	f.MaxAbv = queryInt(r, "max_abv", 0)
 	f.MinVintage = queryInt(r, "min_vintage", 0)
 	f.MaxVintage = queryInt(r, "max_vintage", 0)
+	// Shop-scoped listings attach per-card live stock hints for the picked
+	// shop; unscoped listings carry no availability signals at all.
+	shopID := r.URL.Query().Get("shop_id")
+	if shopID != "" {
+		known := false
+		for _, sh := range s.Store.ListShops() {
+			if sh.ID == shopID {
+				known = true
+				break
+			}
+		}
+		if !known {
+			writeErr(w, http.StatusBadRequest, "bad_request", "unknown shop_id")
+			return
+		}
+	}
 	pageN := queryInt(r, "page", 1)
 	size := queryInt(r, "page_size", 20)
 	if size > 100 {
@@ -29,7 +45,13 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 	items, total := s.Store.ListProducts(f, pageN, size)
 	cards := make([]any, 0, len(items))
 	for _, p := range items {
-		cards = append(cards, toCard(p))
+		card := toCard(p)
+		if shopID != "" {
+			have := s.Store.StockOf(p.ID, shopID)
+			card["in_stock"] = have > 0
+			card["stock_qty"] = have
+		}
+		cards = append(cards, card)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items": cards,
