@@ -19,7 +19,7 @@ import (
 // (same domain errors, same idempotency, same defaults) so the gateway can
 // run wholly on Postgres with no hybrid reads.
 //
-// Schema notes (see db/migrations/0002_uploads_blob.up.sql):
+// Schema notes (see db/migrations/0002_uploads_blob.sql):
 //   - media.bytes holds upload blobs (NULL = no bytes yet).
 //   - profiles.age_verified / avatar_url persist Profile fields missing in 0001.
 //   - products.photo_urls persists catalog photo URL strings.

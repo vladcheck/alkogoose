@@ -1,3 +1,4 @@
+-- +goose Up
 -- 0003: per-shop stock with transactional decrement on payment.
 --
 -- shops is the fixed Moscow roster (center/north/south). The seeded ids
@@ -32,3 +33,10 @@ INSERT INTO shops(id,name,address_line,city,position) VALUES
   ('e69ce6c9-0aa8-3a7f-8f1d-1ed0dc9bf501','Alkogoose — Sever','Дмитровское шоссе, 55, Москва','Moscow',2),
   ('5cec695e-141e-3909-912c-63a8eaeaf71b','Alkogoose — Yug','Каширское шоссе, 39, Москва','Moscow',3)
 ON CONFLICT (id) DO NOTHING;
+
+-- +goose Down
+-- Down migration for 0003: drops per-shop stock and the orders.shop_id
+-- column. Stock data is derivable (SeedShops recomputes it), so no backup.
+ALTER TABLE orders DROP COLUMN IF EXISTS shop_id;
+DROP TABLE IF EXISTS product_stock;
+DROP TABLE IF EXISTS shops;

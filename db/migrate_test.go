@@ -1,0 +1,138 @@
+package db
+
+// Goose migration seam: the embedded db/migrations/*.sql files must bring a
+// blank database to the latest version, re-running must be a clean no-op,
+// and down must roll everything back (then up again).
+
+import (
+	"database/sql"
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+)
+
+// scratchDSN creates a throwaway database on the real postgres (compose db
+// on :5433 or TEST_DATABASE_URL) and returns a DSN pointing at it. Skips
+// when no DB is reachable, like the store parity suite.
+func scratchDSN(t *testing.T) string {
+	t.Helper()
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		dsn = "postgres://alkogoose@localhost:5433/alkogoose?sslmode=disable"
+	}
+	adb, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Skipf("bad TEST_DATABASE_URL: %v", err)
+	}
+	defer adb.Close()
+	if err := adb.Ping(); err != nil {
+		t.Skipf("postgres unreachable: %v", err)
+	}
+	name := fmt.Sprintf("goose_%d_%d", os.Getpid(), time.Now().UnixNano())
+	if _, err := adb.Exec(fmt.Sprintf(`CREATE DATABASE "%s"`, name)); err != nil {
+		t.Skipf("cannot create scratch db: %v", err)
+	}
+	t.Cleanup(func() {
+		clean, err := sql.Open("pgx", dsn)
+		if err != nil {
+			return
+		}
+		defer clean.Close()
+		_, _ = clean.Exec(fmt.Sprintf(`DROP DATABASE IF EXISTS "%s" WITH (FORCE)`, name))
+	})
+	u, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatalf("parse DSN: %v", err)
+	}
+	u.Path = "/" + name
+	return u.String()
+}
+
+func appliedVersion(t *testing.T, dsn string) int64 {
+	t.Helper()
+	conn, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer conn.Close()
+	var v int64
+	if err := conn.QueryRow(`SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version WHERE is_applied`).Scan(&v); err != nil {
+		t.Fatalf("goose_db_version unreadable: %v", err)
+	}
+	return v
+}
+
+func TestMigrateUpReachesLatestAndIsIdempotent(t *testing.T) {
+	dsn := scratchDSN(t)
+
+	if err := MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp on empty db: %v", err)
+	}
+	if v := appliedVersion(t, dsn); v != 4 {
+		t.Fatalf("applied version = %d, want 4", v)
+	}
+
+	// 0004 artifacts must exist (the bug in #14: fresh migrate omitted them).
+	conn, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer conn.Close()
+	var shopCol int
+	if err := conn.QueryRow(`SELECT COUNT(*) FROM information_schema.columns WHERE table_name='carts' AND column_name='shop_id'`).Scan(&shopCol); err != nil || shopCol != 1 {
+		t.Fatalf("carts.shop_id missing (err=%v count=%d)", err, shopCol)
+	}
+	var checkDef string
+	if err := conn.QueryRow(`SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='orders_status_check'`).Scan(&checkDef); err != nil || !strings.Contains(checkDef, "unpayable") {
+		t.Fatalf("orders_status_check lacks unpayable: %q err=%v", checkDef, err)
+	}
+	var shops int
+	if err := conn.QueryRow(`SELECT COUNT(*) FROM shops`).Scan(&shops); err != nil || shops != 3 {
+		t.Fatalf("shops rows = %d, want 3 (err=%v)", shops, err)
+	}
+
+	// Re-run on a migrated DB: clean no-op, still version 4.
+	if err := MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp rerun: %v", err)
+	}
+	if v := appliedVersion(t, dsn); v != 4 {
+		t.Fatalf("applied version after rerun = %d, want 4", v)
+	}
+}
+
+func TestMigrateDownToZeroThenUp(t *testing.T) {
+	dsn := scratchDSN(t)
+
+	if err := MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp: %v", err)
+	}
+	if err := MigrateDown(dsn); err != nil {
+		t.Fatalf("MigrateDown: %v", err)
+	}
+	conn, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer conn.Close()
+	var reg any
+	// to_regclass returns NULL when the schema is fully rolled back.
+	if err := conn.QueryRow(`SELECT to_regclass('public.products')`).Scan(&reg); err != nil {
+		t.Fatalf("to_regclass: %v", err)
+	}
+	if reg != nil {
+		t.Fatalf("products still present after MigrateDown")
+	}
+
+	// Down must not poison the version history: up again restores latest.
+	if err := MigrateUp(dsn); err != nil {
+		t.Fatalf("MigrateUp after down: %v", err)
+	}
+	if v := appliedVersion(t, dsn); v != 4 {
+		t.Fatalf("applied version after down+up = %d, want 4", v)
+	}
+}
