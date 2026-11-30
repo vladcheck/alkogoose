@@ -329,7 +329,7 @@ func (p *Postgres) insertProductRow(ctx context.Context, pr Product) error {
 // SeedProduct inserts unless the SKU exists (then returns the existing row).
 func (p *Postgres) SeedProduct(pr Product) Product {
 	if existing, err := p.productBySKU(pr.SKU); err == nil {
-		_, _ = ensureShopsAndStock(pgCtx(), p.pool, []string{existing.ID})
+		_ = ensureShopsAndStock(pgCtx(), p.pool, []string{existing.ID})
 		return existing
 	}
 	if pr.ID == "" {
@@ -341,11 +341,11 @@ func (p *Postgres) SeedProduct(pr Product) Product {
 	pr.CreatedAt = time.Now().UTC()
 	if err := p.insertProductRow(pgCtx(), pr); err != nil {
 		if existing, err2 := p.productBySKU(pr.SKU); err2 == nil {
-			_, _ = ensureShopsAndStock(pgCtx(), p.pool, []string{existing.ID})
+			_ = ensureShopsAndStock(pgCtx(), p.pool, []string{existing.ID})
 			return existing
 		}
 	}
-	_, _ = ensureShopsAndStock(pgCtx(), p.pool, []string{pr.ID})
+	_ = ensureShopsAndStock(pgCtx(), p.pool, []string{pr.ID})
 	if got, err := p.ProductByID(pr.ID); err == nil {
 		return got
 	}
@@ -382,7 +382,7 @@ func (p *Postgres) CreateProduct(pr Product) (Product, error) {
 		}
 		return Product{}, err
 	}
-	_, _ = ensureShopsAndStock(pgCtx(), p.pool, []string{pr.ID})
+	_ = ensureShopsAndStock(pgCtx(), p.pool, []string{pr.ID})
 	if got, err := p.ProductByID(pr.ID); err == nil {
 		return got, nil
 	}
@@ -579,7 +579,7 @@ func (p *Postgres) ReplaceCart(userID string, lines []CartLine) error {
 		for _, l := range lines {
 			pids = append(pids, l.ProductID)
 		}
-		if _, err := ensureShopsAndStock(ctx, tx, pids); err != nil {
+		if err := ensureShopsAndStock(ctx, tx, pids); err != nil {
 			return err
 		}
 		var short []StockShortage
@@ -899,7 +899,7 @@ func (p *Postgres) createOrderTx(ctx context.Context, tx pgx.Tx, userID, slot st
 	for _, l := range raw {
 		pids = append(pids, l.productID)
 	}
-	if _, err := ensureShopsAndStock(ctx, tx, pids); err != nil {
+	if err := ensureShopsAndStock(ctx, tx, pids); err != nil {
 		return Order{}, err
 	}
 	var shopAddr string
@@ -1534,21 +1534,21 @@ func queryShops(ctx context.Context, db pgExec) ([]Shop, error) {
 	return out, rows.Err()
 }
 
-// ensureShopsAndStock inserts missing seed shops, backfills missing stock
-// cells for the given products with the seed rule, and returns the shops in
-// fixed fulfillment order. Fully idempotent (ON CONFLICT DO NOTHING).
-func ensureShopsAndStock(ctx context.Context, db pgExec, productIDs []string) ([]Shop, error) {
+// ensureShopsAndStock inserts missing seed shops and backfills missing stock
+// cells for the given products with the seed rule.
+// Fully idempotent (ON CONFLICT DO NOTHING).
+func ensureShopsAndStock(ctx context.Context, db pgExec, productIDs []string) error {
 	for i, s := range seedShopDefs() {
 		if _, err := db.Exec(ctx,
 			`INSERT INTO shops(id,name,address_line,city,position)
 			 VALUES($1::uuid,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING`,
 			uuidOrNil(s.ID), s.Name, s.AddressLine, s.City, i+1); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	shops, err := queryShops(ctx, db)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, pid := range productIDs {
 		for _, s := range shops {
@@ -1556,11 +1556,11 @@ func ensureShopsAndStock(ctx context.Context, db pgExec, productIDs []string) ([
 				`INSERT INTO product_stock(product_id,shop_id,qty)
 				 VALUES($1::uuid,$2::uuid,$3) ON CONFLICT (product_id,shop_id) DO NOTHING`,
 				uuidOrNil(pid), uuidOrNil(s.ID), stockQtyFor(pid, s.ID)); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
-	return shops, nil
+	return nil
 }
 
 // ListShops returns the seed shops in fixed fulfillment order.

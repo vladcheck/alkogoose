@@ -24,7 +24,7 @@ func TestRecreateOrderAfterLostRace(t *testing.T) {
 	if err := s.ReplaceCart(drainer, []store.CartLine{{ProductID: p2.ID, Qty: have2 - 1}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mustPay(t, s, drainer); err != nil {
+	if err := mustPay(t, s, drainer); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ReplaceCart("u", []store.CartLine{
@@ -45,7 +45,7 @@ func TestRecreateOrderAfterLostRace(t *testing.T) {
 	if err := s.ReplaceCart(winner, []store.CartLine{{ProductID: p2.ID, Qty: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mustPay(t, s, winner); err != nil {
+	if err := mustPay(t, s, winner); err != nil {
 		t.Fatal(err)
 	}
 	pay, err := s.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
