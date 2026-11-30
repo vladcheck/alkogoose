@@ -116,4 +116,31 @@ describe("ProductPage", () => {
     await user.click(screen.getByTestId("add-to-cart"));
     await waitFor(() => expect(screen.getByText("Добавлено")).toBeInTheDocument());
   });
+
+  it("передаёт shop_id после выбора магазина", async () => {
+    localStorage.setItem(PICKED_SHOP_KEY, JSON.stringify(makeShop("s-center")));
+    const seen: string[] = [];
+    server.use(
+      http.get("/v1/catalog/:id", ({ request }) => {
+        seen.push(request.url);
+        return HttpResponse.json(makeProductDetail("p-1"));
+      }),
+    );
+    renderProduct();
+    await screen.findByTestId("product-detail");
+    expect(seen.some((u) => u.includes("shop_id=s-center"))).toBe(true);
+  });
+
+  it("без выбора магазина shop_id не передаётся", async () => {
+    const seen: string[] = [];
+    server.use(
+      http.get("/v1/catalog/:id", ({ request }) => {
+        seen.push(request.url);
+        return HttpResponse.json(makeProductDetail("p-1"));
+      }),
+    );
+    renderProduct();
+    await screen.findByTestId("product-detail");
+    expect(seen.some((u) => u.includes("shop_id"))).toBe(false);
+  });
 });

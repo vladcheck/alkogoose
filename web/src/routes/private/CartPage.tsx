@@ -15,7 +15,7 @@ export function CartPage(): ReactNode {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<CartLineChange[] | null>(null);
-  const [oosIds, setOosIds] = useState<Record<string, boolean>>({});
+  const [previewNames, setPreviewNames] = useState<Record<string, string>>({});
 
   const load = useCallback(async (): Promise<void> => {
     setError(null);
@@ -25,11 +25,13 @@ export function CartPage(): ReactNode {
       setCart(res.cart);
       if (res.changes.length > 0) {
         setPreview(res.changes);
-        const oos: Record<string, boolean> = {};
-        for (const c of res.changes) {
-          if (c.reason === "out_of_stock") oos[c.product_id] = true;
+        // The backend names nothing; label preview lines from the fresh
+        // cart's card names (dropped lines are gone — they fall back to id).
+        const names: Record<string, string> = {};
+        for (const item of res.cart.items) {
+          if (item.card?.name) names[item.product_id] = item.card.name;
         }
-        setOosIds(oos);
+        setPreviewNames(names);
       }
     } catch (e) {
       // Backends without the endpoint fall back to a plain cart load.
@@ -131,7 +133,7 @@ export function CartPage(): ReactNode {
                 <IconButton
                   label={`Уменьшить ${name}`}
                   data-testid={`cart-decr-${i.product_id}`}
-                  disabled={busy || i.qty <= 1 || oosIds[i.product_id]}
+                  disabled={busy || i.qty <= 1}
                   onClick={() => changeQty(i.product_id, -1)}
                 >
                   <span aria-hidden="true">−</span>
@@ -140,7 +142,7 @@ export function CartPage(): ReactNode {
                 <IconButton
                   label={`Увеличить ${name}`}
                   data-testid={`cart-incr-${i.product_id}`}
-                  disabled={busy || oosIds[i.product_id]}
+                  disabled={busy}
                   onClick={() => changeQty(i.product_id, 1)}
                 >
                   <span aria-hidden="true">+</span>
@@ -196,14 +198,10 @@ export function CartPage(): ReactNode {
             <p>Наличие изменилось, показали что стало:</p>
             <ul>
               {preview.map((c) => {
-                const label = c.name ?? c.product_id;
+                const label = previewNames[c.product_id] ?? c.product_id;
                 return c.reason === "dropped" ? (
                   <li key={c.product_id} data-testid={`sync-dropped-${c.product_id}`}>
                     {label}: убран (больше нет в продаже, действий не нужно)
-                  </li>
-                ) : c.reason === "out_of_stock" ? (
-                  <li key={c.product_id} data-testid={`sync-oos-${c.product_id}`}>
-                    {label}: {c.old_qty} → {c.new_qty} (нет в наличии, можно только удалить)
                   </li>
                 ) : (
                   <li key={c.product_id} data-testid={`sync-line-${c.product_id}`}>

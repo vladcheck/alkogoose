@@ -252,8 +252,8 @@ export function CatalogPage(): ReactNode {
     return (): void => {
       alive = false;
     };
-  }, [client, status]);
-
+    // Quantities are shop-scoped server-side: reload them when the pick changes.
+  }, [client, status, picked?.id]);
   async function writeCart(
     productId: string,
     compute: (items: Cart["items"]) => { product_id: string; qty: number }[],

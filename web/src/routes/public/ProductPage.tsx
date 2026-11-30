@@ -39,7 +39,7 @@ export function ProductPage(): ReactNode {
   const navigate = useNavigate();
   const client = useApi();
   const { status, refreshMe } = useSession();
-  const { openPicker } = useShopPick();
+  const { picked, openPicker } = useShopPick();
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,12 +51,15 @@ export function ProductPage(): ReactNode {
     setNotFound(false);
     setError(null);
     try {
-      setProduct(await getProduct(client, id));
+      // Shop-scoped hints only post-pick: pre-pick the teaser rule holds and
+      // no shop_id travels at all.
+      const shopId = picked?.id;
+      setProduct(await getProduct(client, id, shopId ? { shop_id: shopId } : undefined));
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 404) setNotFound(true);
       else setError(err instanceof ApiError ? err.message : "Не удалось загрузить товар");
     }
-  }, [client, id]);
+  }, [client, id, picked?.id]);
 
   useEffect(() => {
     // Effect-local task so the fetch stays off the effect's synchronous path

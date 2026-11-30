@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Navigate, useNavigate } from "react-router";
+import { Link, Navigate, useNavigate } from "react-router";
 import { createOrder, getCart, getOrder, payOrder, setCartShop } from "@/api/endpoints";
 import { ApiError } from "@/api/client";
 import type { Cart } from "@/api/types";
@@ -9,8 +9,8 @@ import { Banner, Button, PriceTag, Select, Skeleton } from "@/ui/components";
 import "./CheckoutPage.css";
 import { usePrivateClient, errorMessage } from "@/routes/private/client";
 import { useShopPick } from "@/shop/ShopPickContext";
+import type { DeadLine } from "@/routes/private/OrderPage";
 import { extractStockConflict } from "@/routes/private/OrderPage";
-
 const SLOTS = ["10:00–12:00", "12:00–14:00", "14:00–16:00", "16:00–18:00", "18:00–20:00"];
 
 async function sleep(ms: number): Promise<unknown> {
@@ -52,6 +52,7 @@ export function CheckoutPage(): ReactNode {
   const [paying, setPaying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [suggestedSlot, setSuggestedSlot] = useState<string | null>(null);
+  const [payConflict, setPayConflict] = useState<DeadLine[] | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -82,13 +83,21 @@ export function CheckoutPage(): ReactNode {
       setError("Выберите магазин для самовывоза");
       return;
     }
+    // A stale page can hold a cart bound to another shop: say so explicitly
+    // instead of silently wiping it and failing later.
+    const cartShopId = cart?.shop_id ?? "";
+    if (cartShopId !== "" && cartShopId !== picked.id) {
+      setError("Корзина принадлежит другому магазину — выберите его или очистите корзину");
+      return;
+    }
     setBusy(true);
     setError(null);
     setSuggestedSlot(null);
     try {
       // The order path carries no address: the snapshot comes from the
-      // picked shop. Rebind first so a stale server cart cannot 422.
-      await setCartShop(client, picked.id);
+      // picked shop. Rebind first (unless already bound) so a stale
+      // server cart cannot 422.
+      if (cartShopId !== picked.id) await setCartShop(client, picked.id);
       const order = await createOrder(client, { slot });
       setOrderId(order.id);
     } catch (e) {
@@ -106,11 +115,16 @@ export function CheckoutPage(): ReactNode {
     if (!orderId) return;
     setPaying(true);
     setError(null);
+    setPayConflict(null);
     try {
       const res = await payOrder(client, orderId, { provider: "stub" });
       setPaymentUrl(res.payment_url);
     } catch (e) {
-      setError(errorMessage(e));
+      // Lost the race at pay time: name the dead lines and point at the
+      // order — recreate lives there (see OrderPage).
+      const conflict = extractStockConflict(e);
+      if (conflict) setPayConflict(conflict);
+      setError(conflict ? namesList(conflict) : errorMessage(e));
     } finally {
       setPaying(false);
     }
@@ -238,6 +252,14 @@ export function CheckoutPage(): ReactNode {
               </Button>
             ) : null}
           </div>
+          {payConflict ? (
+            <div data-testid="checkout-stock-conflict" role="alert">
+              <p>Нет в наличии: {payConflict.map((d) => d.name).join(", ")}</p>
+              <Link to={`/orders/${orderId}`} data-testid="checkout-conflict-order-link">
+                Перейти к заказу — там можно создать его заново
+              </Link>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>
