@@ -9,6 +9,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"testing"
@@ -337,8 +338,22 @@ func TestPostgresProductsFilters(t *testing.T) {
 func TestPostgresOrderPayment(t *testing.T) {
 	st := newTestPostgres(t)
 	u := mustUser(t, st, "ord@x.t")
-	pr := mustProduct(t, st, "ORD-1")
-	mustPickShop(t, st, u.ID)
+	shopID := mustPickShop(t, st, u.ID)
+	// Seed rule deals 3-12 units per product x shop cell (FNV-1a32 mod 10),
+	// but this test pays for 3 units and later orders 1+1 more against
+	// live stock - a roll of 3 starves the tail (ErrInsufficientStock).
+	// Draw products until one holds >=5 at the picked shop, so the outcome
+	// is deterministic; every assertion below is unchanged.
+	var pr store.Product
+	for i := 0; i < 50 && pr.ID == ""; i++ {
+		cand := mustProduct(t, st, fmt.Sprintf("ORD-1-%d", i))
+		if st.StockOf(cand.ID, shopID) >= 5 {
+			pr = cand
+		}
+	}
+	if pr.ID == "" {
+		t.Fatal("no product with ample seed stock after 50 draws")
+	}
 	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: "00000000-0000-0000-0000-000000000000", Qty: 1}}); err != store.ErrNotFound {
 		t.Fatalf("unknown product must be ErrNotFound, got %v", err)
 	}
