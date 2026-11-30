@@ -31,7 +31,7 @@ function ensureLocalStorage(): void {
 
 beforeAll(() => {
   ensureLocalStorage();
-  server.listen({ onUnhandledRequest: "error" });
+  server.listen({ onUnhandledFrame: "error" });
 });
 afterEach(() => {
   server.resetHandlers();

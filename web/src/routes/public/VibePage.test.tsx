@@ -110,7 +110,9 @@ describe("VibePage", () => {
     );
     const user = userEvent.setup();
     renderVibe();
-    const occasion = await screen.findByTestId("vibe-occasion");
+    // the occasion fieldset renders before occasions load; wait for a data row.
+    await screen.findByTestId("vibe-occasion-dinner");
+    const occasion = screen.getByTestId("vibe-occasion");
     expect(within(occasion).getByText("Ужин")).toBeInTheDocument();
     expect(within(occasion).getByText("Вечеринка")).toBeInTheDocument();
     await user.type(screen.getByTestId("vibe-text"), "вечер");

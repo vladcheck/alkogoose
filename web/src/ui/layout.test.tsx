@@ -103,10 +103,12 @@ describe("SiteLayout", () => {
     me.cart = makeCart([makeCartItem("p-1", 2), makeCartItem("p-2", 3)]);
     mockMe(me);
     renderSite();
-    const cart = await screen.findByTestId("nav-cart");
+    // nav-cart renders before the session loads; wait for the data-driven badge.
+    const badge = await screen.findByTestId("nav-cart-badge");
+    expect(badge).toHaveTextContent("5");
+    const cart = screen.getByTestId("nav-cart");
     expect(cart).toHaveAttribute("href", "/cart");
     expect(cart).toHaveAccessibleName("Корзина, 5");
-    expect(within(cart).getByTestId("nav-cart-badge")).toHaveTextContent("5");
   });
 
   it("cart badge caps at 999", async () => {
@@ -114,9 +116,10 @@ describe("SiteLayout", () => {
     me.cart = makeCart([makeCartItem("p-1", 1500)]);
     mockMe(me);
     renderSite();
-    const cart = await screen.findByTestId("nav-cart");
-    expect(cart).toHaveAccessibleName("Корзина, 999");
-    expect(within(cart).getByTestId("nav-cart-badge")).toHaveTextContent("999");
+    // nav-cart renders before the session loads; wait for the data-driven badge.
+    const badge = await screen.findByTestId("nav-cart-badge");
+    expect(badge).toHaveTextContent("999");
+    expect(screen.getByTestId("nav-cart")).toHaveAccessibleName("Корзина, 999");
   });
 
   it("cart badge hides at 0", async () => {
