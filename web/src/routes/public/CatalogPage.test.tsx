@@ -557,7 +557,12 @@ describe("CatalogPage filter drawer (phones)", () => {
   it("Escape закрывает drawer и возвращает фокус на кнопку", async () => {
     renderCatalog("/");
     await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
-    fireEvent.click(screen.getByTestId("catalog-filter-button"));
+    // Phone CSS (display: inline-flex) overrides the desktop `hidden` in a real
+    // browser; jsdom applies no author CSS and jsdom ≥25 leaves hidden elements
+    // unfocusable, so drop it to simulate phone rendering.
+    const opener = screen.getByTestId("catalog-filter-button");
+    opener.removeAttribute("hidden");
+    fireEvent.click(opener);
     await screen.findByTestId("catalog-filter-drawer");
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() =>
@@ -580,7 +585,12 @@ describe("CatalogPage filter drawer (phones)", () => {
   it("фокус уходит в drawer, скролл страницы блокируется и восстанавливается", async () => {
     renderCatalog("/");
     await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());
-    fireEvent.click(screen.getByTestId("catalog-filter-button"));
+    // Phone CSS (display: inline-flex) overrides the desktop `hidden` in a real
+    // browser; jsdom applies no author CSS and jsdom ≥25 leaves hidden elements
+    // unfocusable, so drop it to simulate phone rendering.
+    const opener = screen.getByTestId("catalog-filter-button");
+    opener.removeAttribute("hidden");
+    fireEvent.click(opener);
     const drawer = await screen.findByTestId("catalog-filter-drawer");
     expect(within(drawer).getByTestId("catalog-filter-close")).toHaveFocus();
     expect(document.body.style.overflow).toBe("hidden");
