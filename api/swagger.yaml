@@ -561,6 +561,12 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Over-qty line rejected — live stock named in dead_lines
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockConflict'
     delete:
       summary: Empty the cart
       operationId: clearCart
@@ -575,6 +581,52 @@ paths:
                 $ref: '#/components/schemas/Cart'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/cart/shop:
+    put:
+      summary: Pick the cart's shop
+      description: Picks the shop for the cart; switching to a different shop wipes all lines. An empty shop_id clears the pick.
+      operationId: setCartShop
+      tags:
+        - cart
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - shop_id
+              properties:
+                shop_id:
+                  type: string
+      responses:
+        '200':
+          description: Updated cart
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Cart'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/cart/sync:
+    post:
+      summary: Revalidate cart against live shop stock
+      description: Clamps over-qty lines to live stock and drops out-of-stock lines, persisting the result. Returns the lines before and after plus the per-line diff. With no shop picked it is a no-op.
+      operationId: syncCart
+      tags:
+        - cart
+      responses:
+        '200':
+          description: Before/after cart sync preview
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CartSyncResult'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /v1/vibe/recommendations:
     post:
       summary: Get vibe-based recommendations
@@ -675,14 +727,11 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-                - address_line
-                - slot
+              description: Pickup checkout. The address snapshot comes from the picked shop — address_line is not an order input and is rejected with 400 (strict decode).
               properties:
-                address_line:
-                  type: string
                 slot:
                   type: string
+                  description: Pickup window for the order
       responses:
         '201':
           description: Order created
@@ -695,22 +744,32 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
-          description: Slot busy — retry with suggested_slot
+          description: Slot busy (retry with suggested_slot) or unfulfillable lines refused before anything is written
           content:
             application/json:
               schema:
-                type: object
-                required:
-                  - code
-                  - message
-                  - suggested_slot
-                properties:
-                  code:
-                    type: string
-                  message:
-                    type: string
-                  suggested_slot:
-                    type: string
+                oneOf:
+                  - type: object
+                    required:
+                      - code
+                      - message
+                      - suggested_slot
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                      suggested_slot:
+                        type: string
+                  - $ref: '#/components/schemas/StockConflict'
+        '422':
+          description: No shop picked, or cart is empty after silently dropping out-of-stock lines
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/NoShop'
+                  - $ref: '#/components/schemas/Error'
     get:
       summary: List my orders
       operationId: listOrders
@@ -819,11 +878,80 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Insufficient stock in the order's shop
+          description: Lost the payment race — order marked unpayable, dead lines named, payment stays pending
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: '#/components/schemas/StockConflict'
+  /v1/orders/{id}/recreate:
+    post:
+      summary: Recreate an order from the cart minus dead lines
+      description: Rebuilds a fresh order from the current cart minus the dead lines of an unpayable order. Only unpayable orders can be recreated; the conflicted order stays unpayable and no charge attaches to the failed attempt. Slot defaults to the original pickup window when omitted.
+      operationId: recreateOrder
+      tags:
+        - orders
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slot:
+                  type: string
+                  description: Pickup window for the fresh order
+      responses:
+        '201':
+          description: Fresh order created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Not an unpayable order, slot busy, or remaining lines unfulfillable
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required:
+                      - code
+                      - message
+                    properties:
+                      code:
+                        type: string
+                        description: not_unpayable for orders that did not lose a stock race
+                      message:
+                        type: string
+                  - type: object
+                    required:
+                      - code
+                      - message
+                      - suggested_slot
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+                      suggested_slot:
+                        type: string
+                  - $ref: '#/components/schemas/StockConflict'
+        '422':
+          description: No shop picked, or cart is empty after dropping dead lines
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/NoShop'
+                  - $ref: '#/components/schemas/Error'
   /v1/webhooks/payment:
     post:
       summary: Receive payment provider webhook
@@ -855,6 +983,12 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Lost the payment race — order marked unpayable, dead lines named, payment stays pending
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockConflict'
   /v1/admin/users:
     get:
       summary: List users (admin)
@@ -1325,6 +1459,53 @@ components:
           type: string
         message:
           type: string
+    StockConflict:
+      type: object
+      description: Lost a stock race — the order is unpayable, no money moves
+      required:
+        - code
+        - message
+        - dead_lines
+      properties:
+        code:
+          type: string
+          example: stock_conflict
+        message:
+          type: string
+          example: 'insufficient stock: first successful payment wins'
+        dead_lines:
+          type: array
+          items:
+            type: object
+            required:
+              - product_id
+              - name
+              - want
+              - have
+            properties:
+              product_id:
+                type: string
+              name:
+                type: string
+              want:
+                type: integer
+                description: Qty wanted
+              have:
+                type: integer
+                description: Live on-hand units at the order's shop
+    NoShop:
+      type: object
+      description: No shop picked for the cart — pick a shop before checkout
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          example: no_shop
+        message:
+          type: string
+          example: pick a shop before checkout
     Money:
       type: object
       required:
@@ -1598,6 +1779,7 @@ components:
       required:
         - items
         - total
+        - shop_id
       properties:
         items:
           type: array
@@ -1605,11 +1787,91 @@ components:
             $ref: '#/components/schemas/CartItem'
         total:
           $ref: '#/components/schemas/Money'
+        shop_id:
+          type: string
+          description: Picked shop id, empty when no shop picked
+        shop:
+          $ref: '#/components/schemas/Shop'
+    Shop:
+      type: object
+      description: Picked shop snapshot embedded in the cart, present only when a shop is picked
+      required:
+        - id
+        - name
+        - address_line
+        - city
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        address_line:
+          type: string
+        city:
+          type: string
+    CartSyncResult:
+      type: object
+      description: Cart revalidated against live shop stock — over-qty clamped, out-of-stock dropped
+      required:
+        - shop_id
+        - before
+        - after
+        - changes
+        - cart
+      properties:
+        shop_id:
+          type: string
+        before:
+          type: array
+          items:
+            type: object
+            required:
+              - product_id
+              - qty
+            properties:
+              product_id:
+                type: string
+              qty:
+                type: integer
+        after:
+          type: array
+          items:
+            type: object
+            required:
+              - product_id
+              - qty
+            properties:
+              product_id:
+                type: string
+              qty:
+                type: integer
+        changes:
+          type: array
+          items:
+            type: object
+            required:
+              - product_id
+              - before_qty
+              - after_qty
+            properties:
+              product_id:
+                type: string
+              before_qty:
+                type: integer
+                description: Qty before sync
+              after_qty:
+                type: integer
+                description: Qty after sync, 0 means the line was dropped as out of stock
+        cart:
+          $ref: '#/components/schemas/Cart'
     CartPut:
       type: object
       required:
         - items
       properties:
+        shop_id:
+          type: string
+          description: Optional shop pick applied before the lines; switching shops wipes them. Unknown shop_id is rejected with 400.
         items:
           type: array
           items:
@@ -1715,6 +1977,7 @@ components:
             - delivering
             - delivered
             - cancelled
+            - unpayable
         shop_id:
           type: string
           description: Fulfilling shop (per-shop stock is decremented on payment)
@@ -1772,6 +2035,7 @@ components:
             - delivering
             - delivered
             - cancelled
+            - unpayable
         shop_id:
           type: string
           description: Fulfilling shop (per-shop stock is decremented on payment)
