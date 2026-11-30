@@ -5,18 +5,22 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "@/api/client";
 import { setTestClient, SessionProvider } from "@/auth/session";
+import { PICKED_SHOP_KEY } from "@/shop/pickedShop";
+import { ShopPickProvider } from "@/shop/ShopPickContext";
 import { server } from "@/test/handlers";
-import { makeProductDetail } from "@/test/factories";
+import { makeProductDetail, makeShop } from "@/test/factories";
 import { ProductPage } from "@/routes/public/ProductPage";
 
 function renderProduct(id = "p-1"): void {
   render(
     <MemoryRouter initialEntries={[`/product/${id}`]}>
       <SessionProvider>
-        <Routes>
-          <Route path="/product/:id" element={<ProductPage />} />
-          <Route path="/login" element={<div data-testid="login-page" />} />
-        </Routes>
+        <ShopPickProvider>
+          <Routes>
+            <Route path="/product/:id" element={<ProductPage />} />
+            <Route path="/login" element={<div data-testid="login-page" />} />
+          </Routes>
+        </ShopPickProvider>
       </SessionProvider>
     </MemoryRouter>,
   );
@@ -24,6 +28,7 @@ function renderProduct(id = "p-1"): void {
 
 describe("ProductPage", () => {
   beforeEach(() => {
+    localStorage.removeItem(PICKED_SHOP_KEY);
     setTestClient(
       createClient({
         baseUrl: "/v1",
@@ -103,6 +108,7 @@ describe("ProductPage", () => {
       "alkogoose.session.v1",
       JSON.stringify({ access_token: "a", refresh_token: "r" }),
     );
+    localStorage.setItem(PICKED_SHOP_KEY, JSON.stringify(makeShop("s-center")));
     const user = userEvent.setup();
     renderProduct();
     await waitFor(() => expect(screen.getByTestId("product-detail")).toBeInTheDocument());

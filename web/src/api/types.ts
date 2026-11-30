@@ -49,6 +49,13 @@ export interface Profile {
   age_verified: boolean;
 }
 
+export interface Shop {
+  id: string;
+  name: string;
+  address_line: string;
+  city?: string;
+}
+
 export interface Address {
   id: string;
   label: string;
@@ -65,12 +72,16 @@ export interface CartItem {
 }
 
 export interface Cart {
+  /** Shop the cart is bound to; absent until the buyer picks a shop. */
+  shop_id?: string | null;
   items: CartItem[];
   total: Money;
 }
 
 export interface CartPut {
   items: { product_id: string; qty: number }[];
+  /** Rebind the cart to a shop (used by the shop-pick flow). */
+  shop_id?: string | null;
 }
 
 export interface MeAggregate {

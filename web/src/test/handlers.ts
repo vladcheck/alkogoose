@@ -13,6 +13,7 @@ import type {
   Product,
   Profile,
   Recommendation,
+  Shop,
   User,
 } from "@/api/types";
 import {
@@ -32,6 +33,7 @@ import {
   makeProductDetail,
   makeProfile,
   makeRecommendations,
+  makeShop,
   makeTokens,
   makeUpload,
   makeUserPublic,
@@ -104,6 +106,7 @@ export interface ServerState {
   recommendations: Recommendation[];
   occasions: Occasion[];
   payment: Payment;
+  shops: Shop[];
 }
 
 export function defaultState(): ServerState {
@@ -119,6 +122,7 @@ export function defaultState(): ServerState {
     recommendations: makeRecommendations(),
     occasions: makeOccasions(),
     payment: makePayment("pay-1", "o-1"),
+    shops: [makeShop("s-center"), makeShop("s-north"), makeShop("s-south")],
   };
 }
 
@@ -195,12 +199,25 @@ export function buildHandlers(state: ServerState): HttpHandler[] {
           if (isCartItem(item)) items.push(item);
         }
       }
-      state.cart = makeCart(items.map((i) => ({ ...i, card: makeProductCard(i.product_id) })));
+      const shopId =
+        isRecord(body) && typeof body["shop_id"] === "string" ? body["shop_id"] : undefined;
+      state.cart = makeCart(
+        items.map((i) => ({ ...i, card: makeProductCard(i.product_id) })),
+        shopId ?? state.cart.shop_id ?? undefined,
+      );
       return HttpResponse.json(state.cart);
     }),
     http.delete("/v1/cart", () => {
       state.cart = makeCart([]);
       return HttpResponse.json(state.cart);
+    }),
+    http.get("/v1/shops", ({ request }) => {
+      const q = new URL(request.url).searchParams.get("q")?.toLowerCase() ?? "";
+      const limit = Number(new URL(request.url).searchParams.get("limit") ?? "20") || 20;
+      const matched = state.shops.filter(
+        (s) => !q || s.name.toLowerCase().includes(q) || s.address_line.toLowerCase().includes(q),
+      );
+      return HttpResponse.json({ shops: matched.slice(0, limit) });
     }),
     http.post("/v1/vibe/recommendations", () =>
       HttpResponse.json({ items: state.recommendations, request_id: "req-1" }),

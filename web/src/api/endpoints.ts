@@ -30,6 +30,7 @@ import type {
   RefundRequest,
   RegisterBody,
   RoleAssign,
+  Shop,
   StatusBody,
   Upload,
   UploadBody,
@@ -152,6 +153,28 @@ export async function putCart(client: ApiClient, body: CartPut): Promise<Cart> {
 
 export async function clearCart(client: ApiClient): Promise<Cart> {
   return client.request<Cart>("DELETE", "/cart");
+}
+
+export interface ShopsQuery {
+  [key: string]: string | number | boolean | undefined;
+  q?: string;
+  limit?: number;
+}
+
+export async function listShops(
+  client: ApiClient,
+  query: ShopsQuery = {},
+): Promise<{ shops: Shop[] }> {
+  return client.request("GET", "/shops", { query });
+}
+
+/**
+ * Wipe the cart and rebind it to a shop (the shop-pick confirm path). Wiping first keeps stale
+ * lines from leaking across shops.
+ */
+export async function rebindCartShop(client: ApiClient, shopId: string): Promise<Cart> {
+  await clearCart(client);
+  return putCart(client, { items: [], shop_id: shopId });
 }
 
 export async function recommend(
