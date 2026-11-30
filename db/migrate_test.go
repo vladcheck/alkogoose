@@ -73,8 +73,8 @@ func TestMigrateUpReachesLatestAndIsIdempotent(t *testing.T) {
 	if err := MigrateUp(dsn); err != nil {
 		t.Fatalf("MigrateUp on empty db: %v", err)
 	}
-	if v := appliedVersion(t, dsn); v != 4 {
-		t.Fatalf("applied version = %d, want 4", v)
+	if v, want := appliedVersion(t, dsn), wantLatest(t); v != want {
+		t.Fatalf("applied version = %d, want %d", v, want)
 	}
 
 	// 0004 artifacts must exist (the bug in #14: fresh migrate omitted them).
@@ -96,12 +96,12 @@ func TestMigrateUpReachesLatestAndIsIdempotent(t *testing.T) {
 		t.Fatalf("shops rows = %d, want 3 (err=%v)", shops, err)
 	}
 
-	// Re-run on a migrated DB: clean no-op, still version 4.
+	// Re-run on a migrated DB: clean no-op, still at the latest version.
 	if err := MigrateUp(dsn); err != nil {
 		t.Fatalf("MigrateUp rerun: %v", err)
 	}
-	if v := appliedVersion(t, dsn); v != 4 {
-		t.Fatalf("applied version after rerun = %d, want 4", v)
+	if v, want := appliedVersion(t, dsn), wantLatest(t); v != want {
+		t.Fatalf("applied version after rerun = %d, want %d", v, want)
 	}
 }
 
@@ -132,7 +132,27 @@ func TestMigrateDownToZeroThenUp(t *testing.T) {
 	if err := MigrateUp(dsn); err != nil {
 		t.Fatalf("MigrateUp after down: %v", err)
 	}
-	if v := appliedVersion(t, dsn); v != 4 {
-		t.Fatalf("applied version after down+up = %d, want 4", v)
+	if v, want := appliedVersion(t, dsn), wantLatest(t); v != want {
+		t.Fatalf("applied version after down+up = %d, want %d", v, want)
+	}
+}
+
+// wantLatest returns the latest embedded migration version: tests pin the
+// live directory, not a hardcoded number, so adding 0005 needs no edits here.
+func wantLatest(t *testing.T) int64 {
+	t.Helper()
+	v, err := LatestVersion()
+	if err != nil {
+		t.Fatalf("LatestVersion: %v", err)
+	}
+	return v
+}
+
+// A competing migration file with the same version (e.g. the 0004 pair
+// carried by a sibling open PR) must fail loudly, never silently win by
+// filesystem order. LatestVersion reports duplicates as errors.
+func TestMigrationVersionsAreUnique(t *testing.T) {
+	if _, err := LatestVersion(); err != nil {
+		t.Fatalf("duplicate or unparseable migration version: %v", err)
 	}
 }
