@@ -104,7 +104,9 @@ describe("Shop picking (#9)", () => {
     // Single server-side bind, then the deferred add lands on top.
     expect(shopBodies).toHaveLength(1);
     expect(isRecord(shopBodies[0]) && shopBodies[0]["shop_id"]).toBe("s-center");
-    expect(putBodies.length).toBe(1);
+    // The deferred add runs after the pick (getCart → putCart round-trips),
+    // so wait for it instead of asserting synchronously.
+    await waitFor(() => expect(putBodies.length).toBe(1));
     expect(isRecord(putBodies[0]) && putBodies[0]["items"]).toStrictEqual([
       { product_id: "p-1", qty: 1 },
     ]);
@@ -149,7 +151,9 @@ describe("Shop picking (#9)", () => {
     await waitFor(() => expect(screen.queryByTestId("shop-picker")).not.toBeInTheDocument());
     expect(shopBodies).toHaveLength(1);
     expect(isRecord(shopBodies[0]) && shopBodies[0]["shop_id"]).toBe("s-north");
-    expect(putBodies.length).toBe(1);
+    // The deferred add runs after the pick (getCart → putCart round-trips),
+    // so wait for it instead of asserting synchronously.
+    await waitFor(() => expect(putBodies.length).toBe(1));
     expect(isRecord(putBodies[0]) && putBodies[0]["items"]).toStrictEqual([
       { product_id: "p-1", qty: 3 },
     ]);
