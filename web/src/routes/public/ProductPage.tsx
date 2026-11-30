@@ -7,6 +7,8 @@ import { getCart, getProduct, putCart } from "@/api/endpoints";
 import type { ProductDetail } from "@/api/types";
 import { getTestClient, useSession } from "@/auth/session";
 import { loadTokens } from "@/auth/storage";
+import { useShopPick } from "@/shop/ShopPickContext";
+import { loadPickedShop } from "@/shop/pickedShop";
 import { abv } from "@/ui/format";
 import {
   Badge,
@@ -37,6 +39,7 @@ export function ProductPage(): ReactNode {
   const navigate = useNavigate();
   const client = useApi();
   const { status, refreshMe } = useSession();
+  const { openPicker } = useShopPick();
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +70,12 @@ export function ProductPage(): ReactNode {
   async function addToCart(): Promise<void> {
     if (status === "guest" || status === "loading") {
       await navigate(`/login?next=${encodeURIComponent(`/product/${id}`)}`);
+      return;
+    }
+    // Storage is the source of truth (see CatalogPage): the after-pick
+    // callback runs before the next render refreshes `picked`.
+    if (!loadPickedShop()) {
+      openPicker(() => void addToCart());
       return;
     }
     const cart = await getCart(client);

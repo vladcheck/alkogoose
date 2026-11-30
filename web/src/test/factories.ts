@@ -14,6 +14,7 @@ import type {
   ProductDetail,
   Profile,
   Recommendation,
+  Shop,
   Upload,
   User,
   UserPublic,
@@ -71,9 +72,9 @@ export function makeCartItem(productId = "p-1", qty = 1): CartItem {
   return { product_id: productId, qty, card: makeProductCard(productId) };
 }
 
-export function makeCart(items: CartItem[] = [makeCartItem()]): Cart {
+export function makeCart(items: CartItem[] = [makeCartItem()], shopId?: string): Cart {
   const total = items.reduce((sum, i) => sum + (i.card?.price.amount_minor ?? 0) * i.qty, 0);
-  return { items, total: { amount_minor: total, currency: "RUB" } };
+  return { items, total: { amount_minor: total, currency: "RUB" }, shop_id: shopId ?? null };
 }
 
 export function makeMe(user: User = makeBuyer(), addresses: Address[] = []): MeAggregate {
@@ -104,6 +105,16 @@ export function makeAddress(id = "a-1", overrides: Partial<Address> = {}): Addre
     is_default: true,
     ...overrides,
   };
+}
+
+export function makeShop(id = "s-center", overrides: Partial<Shop> = {}): Shop {
+  const names: Record<string, { name: string; address_line: string }> = {
+    "s-center": { name: "Alkogoose — Tverskaya", address_line: "ул. Тверская, 12, Москва" },
+    "s-north": { name: "Alkogoose — Sever", address_line: "Дмитровское шоссе, 55, Москва" },
+    "s-south": { name: "Alkogoose — Yug", address_line: "Каширское шоссе, 39, Москва" },
+  };
+  const known = names[id] ?? { name: `Alkogoose — ${id}`, address_line: `${id}, Москва` };
+  return { id, city: "Moscow", ...known, ...overrides };
 }
 
 export function makeUserPublic(id = "u-1"): UserPublic {

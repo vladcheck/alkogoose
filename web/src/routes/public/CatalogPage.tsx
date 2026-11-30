@@ -11,6 +11,8 @@ import { loadTokens } from "@/auth/storage";
 import { Banner, Pagination, Skeleton } from "@/ui/components";
 import type { CatalogFilterValues } from "@/ui/catalog";
 import { CatalogFilters, ProductCardGrid } from "@/ui/catalog";
+import { useShopPick } from "@/shop/ShopPickContext";
+import { loadPickedShop } from "@/shop/pickedShop";
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies page-scoped catalog styles
 import "./CatalogPage.css";
 const PAGE_SIZE = 20;
@@ -119,6 +121,7 @@ export function CatalogPage(): ReactNode {
   const navigate = useNavigate();
   const client = useApi();
   const { status, refreshMe } = useSession();
+  const { picked, openPicker } = useShopPick();
   const [items, setItems] = useState<ProductCard[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -164,6 +167,7 @@ export function CatalogPage(): ReactNode {
       if (filters.min_vintage) query["min_vintage"] = Number(filters.min_vintage);
       if (filters.max_vintage) query["max_vintage"] = Number(filters.max_vintage);
       if (filters.q) query["q"] = filters.q;
+      if (picked?.id) query["shop_id"] = picked.id;
       try {
         const res = await listCatalog(client, query);
         if (fetchIdRef.current !== fetchId) return;
@@ -177,7 +181,7 @@ export function CatalogPage(): ReactNode {
         setError(err instanceof ApiError ? err.message : "Не удалось загрузить каталог");
       }
     },
-    [client, filters],
+    [client, filters, picked?.id],
   );
 
   useEffect(() => {
@@ -230,6 +234,13 @@ export function CatalogPage(): ReactNode {
   ): Promise<void> {
     if (status === "guest" || status === "loading") {
       await navigate("/login?next=/");
+      return;
+    }
+    // Storage (not the `picked` render snapshot) is the source of truth here:
+    // the after-pick callback runs in the same tick as the pick, before the
+    // next render refreshes `picked`.
+    if (!loadPickedShop()) {
+      openPicker(() => void addOne(productId));
       return;
     }
     setPendingIds((prev) => ({ ...prev, [productId]: true }));

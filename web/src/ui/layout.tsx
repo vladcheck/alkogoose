@@ -1,8 +1,13 @@
 import { Link, Outlet } from "react-router";
 import type { ReactNode } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AtSign, Clapperboard, Globe, Send, ShoppingCart } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { Button, IconButton } from "@/ui/components";
+import type { Shop } from "@/api/types";
+import { listShops } from "@/api/endpoints";
+import { usePrivateClient } from "@/routes/private/client";
+import { ShopPickProvider, useShopPick } from "@/shop/ShopPickContext";
 
 const FOOTER_SOCIALS = [
   { name: "instagram", label: "Мы в Instagram (скоро)", Icon: AtSign },
@@ -17,7 +22,86 @@ const FOOTER_LINKS = [
   { testid: "footer-link-help", label: "Помощь" },
 ] as const;
 
+/**
+ * Header shop search: suggests matching shops (max 3); selecting one goes through the same pick
+ * path (confirm when the cart is non-empty).
+ */
+function ShopSearch(): ReactNode {
+  const client = usePrivateClient();
+  const { picked, requestPick } = useShopPick();
+  const [q, setQ] = useState("");
+  const [suggestions, setSuggestions] = useState<Shop[] | null>(null);
+
+  const fetchSuggest = useCallback(
+    async (query: string): Promise<void> => {
+      try {
+        const res = await listShops(client, { q: query, limit: 3 });
+        setSuggestions(res.shops.slice(0, 3));
+      } catch {
+        setSuggestions([]);
+      }
+    },
+    [client],
+  );
+
+  useEffect(() => {
+    const query = q.trim();
+    if (!query) return undefined;
+    const timer = setTimeout(() => {
+      void fetchSuggest(query);
+    }, 150);
+    return (): void => {
+      clearTimeout(timer);
+    };
+  }, [fetchSuggest, q]);
+
+  function select(shop: Shop): void {
+    setQ("");
+    setSuggestions(null);
+    requestPick(shop);
+  }
+
+  return (
+    <div data-testid="shop-search">
+      <input
+        aria-label="Поиск магазина"
+        data-testid="shop-search-input"
+        value={q}
+        onChange={(e) => {
+          const next = e.target.value;
+          setQ(next);
+          if (!next.trim()) setSuggestions(null);
+        }}
+        placeholder={picked ? picked.name : "Найти магазин"}
+      />
+      {suggestions !== null && suggestions.length > 0 ? (
+        <ul data-testid="shop-suggest-list">
+          {suggestions.map((shop) => (
+            <li key={shop.id}>
+              <button
+                type="button"
+                data-testid={`shop-suggest-${shop.id}`}
+                onClick={() => select(shop)}
+              >
+                {shop.name} · {shop.address_line}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 export function SiteLayout(): ReactNode {
+  return (
+    <ShopPickProvider>
+      <SiteFrame />
+    </ShopPickProvider>
+  );
+}
+
+function SiteFrame(): ReactNode {
   const { cart, profile, status } = useSession();
   const count = cart?.items.reduce((n, i) => n + i.qty, 0) ?? 0;
   return (
@@ -26,6 +110,7 @@ export function SiteLayout(): ReactNode {
         <Link to="/" data-testid="logo">
           Алкогусь
         </Link>
+        <ShopSearch />
         <nav aria-label="Основная">
           <Link to="/" data-testid="nav-catalog">
             Каталог

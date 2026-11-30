@@ -6,9 +6,11 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@/api/client";
 import { isRecord } from "@/api/guards";
-import { makeCart, makeCartItem, makePage, makeProductCard } from "@/test/factories";
-import { setTestClient, SessionProvider } from "@/auth/session";
+import { makeCart, makeCartItem, makePage, makeProductCard, makeShop } from "@/test/factories";
+import { PICKED_SHOP_KEY } from "@/shop/pickedShop";
+import { ShopPickProvider } from "@/shop/ShopPickContext";
 import { server } from "@/test/handlers";
+import { setTestClient, SessionProvider } from "@/auth/session";
 import { CATALOG_POLL_MS, CatalogPage } from "@/routes/public/CatalogPage";
 import { KIND_OPTIONS } from "@/ui/catalog";
 import { readFileSync } from "node:fs";
@@ -20,6 +22,7 @@ function seedCart(qty: number): void {
     "alkogoose.session.v1",
     JSON.stringify({ access_token: "a", refresh_token: "r" }),
   );
+  localStorage.setItem(PICKED_SHOP_KEY, JSON.stringify(makeShop("s-center")));
   setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
   let cart = makeCart([makeCartItem("p-1", qty)]);
   server.use(http.get("/v1/cart", () => HttpResponse.json(cart)));
@@ -44,10 +47,12 @@ function renderCatalog(route = "/"): RenderResult {
   return render(
     <MemoryRouter initialEntries={[route]}>
       <SessionProvider>
-        <Routes>
-          <Route path="/" element={<CatalogPage />} />
-          <Route path="/login" element={<div data-testid="login-page" />} />
-        </Routes>
+        <ShopPickProvider>
+          <Routes>
+            <Route path="/" element={<CatalogPage />} />
+            <Route path="/login" element={<div data-testid="login-page" />} />
+          </Routes>
+        </ShopPickProvider>
       </SessionProvider>
     </MemoryRouter>,
   );
@@ -55,6 +60,7 @@ function renderCatalog(route = "/"): RenderResult {
 
 describe("CatalogPage", () => {
   beforeEach(() => {
+    localStorage.removeItem(PICKED_SHOP_KEY);
     setTestClient(createClient({ baseUrl: "/v1", getAccess: () => null, getRefresh: () => null }));
   });
 
@@ -95,6 +101,7 @@ describe("CatalogPage", () => {
       "alkogoose.session.v1",
       JSON.stringify({ access_token: "a", refresh_token: "r" }),
     );
+    localStorage.setItem(PICKED_SHOP_KEY, JSON.stringify(makeShop("s-center")));
     setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
     server.use(http.get("/v1/cart", () => HttpResponse.json(makeCart([]))));
     const user = userEvent.setup();
