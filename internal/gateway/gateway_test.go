@@ -603,7 +603,7 @@ func TestVibeUploadsWebhook(t *testing.T) {
 func TestAdmin(t *testing.T) {
 	s := newTestServer()
 	buyerTok, _ := registerToken(t, s, "buyer@x.t")
-	hash, _ := auth.HashPassword("admin123")
+	hash, _ := auth.HashPassword("irrelevant-test-hash-input")
 	s.Store.SeedAdmin("admin@alkogoose.local", hash)
 	_, _ = registerToken(t, s, "boss@x.t")
 	admin2, _ := s.Store.UserByEmail("boss@x.t")

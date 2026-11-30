@@ -5,7 +5,8 @@
 #   JWT_SECRET      HS256 signing secret (required; ALLOW_INSECURE_DEV=1 permits dev default)
 #   WEBHOOK_SECRET  HMAC secret for POST /v1/webhooks/payment
 #   DATABASE_URL    empty = in-memory store; set = durable Postgres store (migrations auto-apply on boot)
-#   SEED_ADMIN      1 seeds admin@alkogoose.local / admin123 (default 1)
+#   SEED_ADMIN              0 disables dev seed users (default 1)
+#   SEED_ADMIN_PASSWORD / SEED_BUYER_PASSWORD  dev seed passwords (see .env.example)
 
 FROM node:26-alpine AS webbuild
 WORKDIR /web

@@ -11,10 +11,12 @@ GATEWAY_URL="${GATEWAY_URL:-http://localhost:8080}"
 STORYBOOK_URL="${STORYBOOK_URL:-http://localhost:6006}"
 SWAGGER_URL="${SWAGGER_URL:-http://localhost:8081}"
 SEED_BUYER_EMAIL="${SEED_BUYER_EMAIL:-ivan.petrov@example.com}"
-# Login smoke check needs the dev seed buyer's password. It MUST come from
-# the environment (export SEED_BUYER_PASSWORD=... before running) — never
-# embed a literal password here; committed secrets trip secret scanners.
+# The smoke login needs the dev seed buyer's password, and the compose gateway
+# seeds that same buyer from it — both MUST come from the environment (export
+# SEED_ADMIN_PASSWORD / SEED_BUYER_PASSWORD or set them in .env, sourced below).
+# Never embed a literal password here; committed secrets trip secret scanners.
 SEED_BUYER_PASSWORD="${SEED_BUYER_PASSWORD:-}"
+SEED_ADMIN_PASSWORD="${SEED_ADMIN_PASSWORD:-}"
 
 fail() {
 	echo "redeploy: ERROR: $*" >&2
@@ -117,6 +119,9 @@ CODE="$(curl -s -o /dev/null -w '%{http_code}' "$SWAGGER_URL")" \
 	|| fail "swagger-ui :8081 unreachable"
 [ "$CODE" = "200" ] || fail "swagger-ui :8081 returned HTTP $CODE, want 200"
 
+if [ -z "$SEED_ADMIN_PASSWORD" ]; then
+	fail "SEED_ADMIN_PASSWORD is not set (export it or set it in .env; the compose gateway seeds the admin roster from it — see .env.example)"
+fi
 if [ -z "$SEED_BUYER_PASSWORD" ]; then
 	fail "SEED_BUYER_PASSWORD is not set (export it before running; the dev seed buyer password lives outside this repo, e.g. in your local password manager — see .env.example)"
 fi

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"net/http"
@@ -97,15 +99,41 @@ func seedStore(st seeder) {
 	st.SeedCatalog()
 	st.SeedShops()
 	if os.Getenv("SEED_ADMIN") != "0" {
-		hash, err := auth.HashPassword("admin123")
+		adminPassword := seedPassword("SEED_ADMIN_PASSWORD")
+		buyerPassword := seedPassword("SEED_BUYER_PASSWORD")
+		if adminPassword == "" || buyerPassword == "" {
+			fmt.Fprintln(os.Stderr, "WARNING: SEED_ADMIN_PASSWORD/SEED_BUYER_PASSWORD not set; skipping seed user creation (set them or SEED_ADMIN=0 to silence)")
+			return
+		}
+		hash, err := auth.HashPassword(adminPassword)
 		if err != nil {
 			return
 		}
 		st.SeedAdmin("admin@alkogoose.local", hash)
-		buyerHash, err := auth.HashPassword("buyer123")
+		buyerHash, err := auth.HashPassword(buyerPassword)
 		if err != nil {
 			return
 		}
 		st.SeedUsers(hash, buyerHash)
 	}
+}
+
+// seedPassword sources a dev seed credential from the environment. When unset,
+// a dev session (ALLOW_INSECURE_DEV=1) gets a generated random password
+// (logged to stderr); otherwise it returns "" so the caller skips user
+// seeding instead of falling back to a committed secret.
+func seedPassword(env string) string {
+	if pw := os.Getenv(env); pw != "" {
+		return pw
+	}
+	if os.Getenv("ALLOW_INSECURE_DEV") != "1" {
+		return ""
+	}
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return ""
+	}
+	pw := hex.EncodeToString(b[:])
+	fmt.Fprintf(os.Stderr, "WARNING: %s not set; generated dev-only seed password (ALLOW_INSECURE_DEV=1): %s\n", env, pw)
+	return pw
 }
