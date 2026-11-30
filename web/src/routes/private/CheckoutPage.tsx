@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Navigate, useNavigate } from "react-router";
-import { addAddress, createOrder, getCart, getMe, getOrder, payOrder } from "@/api/endpoints";
+import { createOrder, getCart, getOrder, payOrder, setCartShop } from "@/api/endpoints";
 import { ApiError } from "@/api/client";
-import type { Address, Cart } from "@/api/types";
+import type { Cart } from "@/api/types";
 import { Banner, Button, PriceTag, Select, Skeleton } from "@/ui/components";
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies page-scoped checkout styles
 import "./CheckoutPage.css";
 import { usePrivateClient, errorMessage } from "@/routes/private/client";
+import { useShopPick } from "@/shop/ShopPickContext";
+import { extractStockConflict } from "@/routes/private/OrderPage";
 
 const SLOTS = ["10:00–12:00", "12:00–14:00", "14:00–16:00", "16:00–18:00", "18:00–20:00"];
 
@@ -28,22 +30,23 @@ function extractSuggestedSlot(e: ApiError): string | undefined {
   const slot: unknown = detail.suggested_slot;
   return typeof slot === "string" ? slot : undefined;
 }
+function namesList(conflict: { name: string }[]): string {
+  return `Нет в наличии: ${conflict.map((d) => d.name).join(", ")}`;
+}
 
-/** Saved addresses come from `GET /v1/me` (`MeAggregate.addresses`). */
+/**
+ * Pickup checkout: the order is always fulfilled at the picked shop, so the shop address renders
+ * read-only and there is no address step on the order path — only the pickup window (slot) is
+ * chosen.
+ */
 export function CheckoutPage(): ReactNode {
   const client = usePrivateClient();
   const navigate = useNavigate();
+  const { picked, openPicker } = useShopPick();
   const [cart, setCart] = useState<Cart | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [addresses, setAddresses] = useState<Address[]>([]);
-  const [addressId, setAddressId] = useState("");
   const [slot, setSlot] = useState(SLOTS[0]);
-  const [showNew, setShowNew] = useState(false);
-  const [label, setLabel] = useState("");
-  const [line, setLine] = useState("");
-  const [city, setCity] = useState("");
-  const [postal, setPostal] = useState("");
   const [orderId, setOrderId] = useState<string | null>(null);
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
@@ -64,19 +67,7 @@ export function CheckoutPage(): ReactNode {
         if (alive) setLoading(false);
       }
     }
-    async function loadAddresses(): Promise<void> {
-      try {
-        const me = await getMe(client);
-        if (!alive) return;
-        const saved = me.addresses;
-        setAddresses(saved);
-        setAddressId((prev) => prev || saved.find((a) => a.is_default)?.id || saved[0]?.id || "");
-      } catch {
-        // without saved addresses the user enters one manually
-      }
-    }
     void loadCart();
-    void loadAddresses();
     return (): void => {
       alive = false;
     };
@@ -86,59 +77,26 @@ export function CheckoutPage(): ReactNode {
   if (!cart) return <Banner tone="error" message={error ?? "Неизвестная ошибка"} />;
   if (cart.items.length === 0) return <Navigate to="/cart" replace />;
 
-  const selected = addresses.find((a) => a.id === addressId);
-
-  async function addNewAddress(): Promise<void> {
-    if (!label.trim() || !line.trim()) {
-      setError("Заполните название и адрес");
-      return;
-    }
-    setBusy(true);
-    try {
-      const created = await addAddress(client, {
-        label: label.trim(),
-        line: line.trim(),
-        city: city.trim() || undefined,
-        postal_code: postal.trim() || undefined,
-      });
-      setAddresses((prev) => {
-        const next = [...prev, created];
-        return next;
-      });
-      setAddressId(created.id);
-      setShowNew(false);
-      setLabel("");
-      setLine("");
-      setCity("");
-      setPostal("");
-      setError(null);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function create(): Promise<void> {
-    const addressLine = selected?.line ?? line.trim();
-    if (!addressLine) {
-      setError("Выберите или добавьте адрес доставки");
+    if (!picked) {
+      setError("Выберите магазин для самовывоза");
       return;
     }
     setBusy(true);
     setError(null);
     setSuggestedSlot(null);
     try {
-      const order = await createOrder(client, {
-        address_line: addressLine,
-        slot,
-      });
+      // The order path carries no address: the snapshot comes from the
+      // picked shop. Rebind first so a stale server cart cannot 422.
+      await setCartShop(client, picked.id);
+      const order = await createOrder(client, { slot });
       setOrderId(order.id);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && e.code === "slot_busy") {
         setSuggestedSlot(extractSuggestedSlot(e) ?? null);
       }
-      setError(errorMessage(e));
+      const conflict = extractStockConflict(e);
+      setError(conflict ? namesList(conflict) : errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -221,88 +179,44 @@ export function CheckoutPage(): ReactNode {
         </div>
       ) : null}
       {!orderId ? (
-        <form
-          data-testid="checkout-form"
-          className="checkout-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void create();
-          }}
-        >
-          <div className="checkout-address-row">
-            <div className="checkout-address-field">
-              {addresses.length > 0 ? (
-                <Select
-                  label="Адрес доставки"
-                  value={addressId}
-                  onChange={(e) => setAddressId(e.target.value)}
-                  options={addresses.map((a) => ({
-                    value: a.id,
-                    label: `${a.label}: ${a.line}`,
-                  }))}
-                />
-              ) : (
-                <p>Добавьте адрес доставки.</p>
-              )}
+        picked ? (
+          <form
+            data-testid="checkout-form"
+            className="checkout-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void create();
+            }}
+          >
+            <div className="checkout-address-row">
+              <div className="checkout-address-field" data-testid="checkout-shop-address">
+                <span>Самовывоз: {picked.name}</span>
+                <span>{picked.address_line}</span>
+              </div>
             </div>
-            <Button
-              type="button"
-              variant="secondary"
-              className="checkout-address-toggle"
-              onClick={() => setShowNew((v) => !v)}
-            >
-              Новый адрес
+            <div className="checkout-section">
+              <Select
+                label="Окно самовывоза"
+                value={slot}
+                onChange={(e) => setSlot(e.target.value)}
+                options={SLOTS.map((s) => ({ value: s, label: s }))}
+              />
+            </div>
+            <div data-testid="checkout-summary" className="checkout-section">
+              {lines}
+            </div>
+            <Button type="submit" loading={busy} className="checkout-submit">
+              Создать заказ
+            </Button>
+          </form>
+        ) : (
+          <div data-testid="checkout-pick-shop">
+            <p>Выберите магазин для самовывоза.</p>
+            <Button type="button" onClick={() => openPicker()}>
+              Выбрать магазин
             </Button>
           </div>
-          {showNew ? (
-            <div
-              data-testid="checkout-new-address"
-              className="checkout-section checkout-new-address"
-            >
-              <label>
-                Название
-                <input
-                  aria-label="Название"
-                  value={label}
-                  onChange={(e) => setLabel(e.target.value)}
-                />
-              </label>
-              <label>
-                Адрес
-                <input aria-label="Адрес" value={line} onChange={(e) => setLine(e.target.value)} />
-              </label>
-              <label>
-                Город
-                <input aria-label="Город" value={city} onChange={(e) => setCity(e.target.value)} />
-              </label>
-              <label>
-                Индекс
-                <input
-                  aria-label="Индекс"
-                  value={postal}
-                  onChange={(e) => setPostal(e.target.value)}
-                />
-              </label>
-              <Button type="button" loading={busy} onClick={() => void addNewAddress()}>
-                Добавить адрес
-              </Button>
-            </div>
-          ) : null}
-          <div className="checkout-section">
-            <Select
-              label="Слот доставки"
-              value={slot}
-              onChange={(e) => setSlot(e.target.value)}
-              options={SLOTS.map((s) => ({ value: s, label: s }))}
-            />
-          </div>
-          <div data-testid="checkout-summary" className="checkout-section">
-            {lines}
-          </div>
-          <Button type="submit" loading={busy} className="checkout-submit">
-            Создать заказ
-          </Button>
-        </form>
+        )
       ) : null}
       {orderId ? (
         <div data-testid="checkout-pay" className="order-summary">
