@@ -28,7 +28,7 @@ func TestSyncCartPreview(t *testing.T) {
 	if err := s.ReplaceCart(drainer, []store.CartLine{{ProductID: p.ID, Qty: have - 1}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mustPay(t, s, drainer); err != nil {
+	if err := mustPay(t, s, drainer); err != nil {
 		t.Fatal(err)
 	}
 	before, after, changes := s.SyncCart("u")
@@ -53,7 +53,7 @@ func TestSyncCartPreview(t *testing.T) {
 	if err := s.ReplaceCart(last, []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mustPay(t, s, last); err != nil {
+	if err := mustPay(t, s, last); err != nil {
 		t.Fatal(err)
 	}
 	before, after, changes = s.SyncCart("u")
@@ -79,18 +79,18 @@ func TestSyncCartPreview(t *testing.T) {
 }
 
 // mustPay creates and pays an order for the user's whole cart.
-func mustPay(t *testing.T, s *store.Memory, userID string) (store.Order, error) {
+func mustPay(t *testing.T, s *store.Memory, userID string) error {
 	t.Helper()
 	o, err := s.CreateOrderFromCart(userID, "")
 	if err != nil {
-		return store.Order{}, err
+		return err
 	}
 	pay, err := s.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
 	if err != nil {
-		return o, err
+		return err
 	}
 	if err := s.MarkPaymentSucceeded(pay.ID, "ext"); err != nil {
-		return o, err
+		return err
 	}
-	return o, nil
+	return nil
 }
