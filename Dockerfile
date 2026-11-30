@@ -22,7 +22,7 @@ RUN go mod download
 COPY . .
 COPY --from=webbuild /web/dist ./internal/gateway/dist
 RUN CGO_ENABLED=0 go build -tags embedweb -o /gateway ./cmd/gateway
-FROM alpine:3.21
+FROM alpine:3.24
 COPY --from=build /gateway /gateway
 EXPOSE 8080
 CMD ["/gateway"]
