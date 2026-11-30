@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -448,7 +449,9 @@ func (m *Memory) createOrderLocked(userID string, lines []CartLine, orderID, slo
 	if slot != "" {
 		for _, o := range m.orders {
 			// Unpayable orders are dead: they hold no stock and no slot.
-			if o.Slot == slot && o.Status != "cancelled" && o.Status != "delivered" && o.Status != "unpayable" {
+			// Pickup windows are per-shop capacity (each shop fulfills
+			// its own orders), so only the same shop blocks the slot.
+			if o.Slot == slot && o.ShopID == shopID && o.Status != "cancelled" && o.Status != "delivered" && o.Status != "unpayable" {
 				return Order{}, ErrSlotBusy
 			}
 		}
@@ -457,6 +460,9 @@ func (m *Memory) createOrderLocked(userID string, lines []CartLine, orderID, slo
 	for _, l := range kept {
 		p, ok := m.products[l.ProductID]
 		if !ok {
+			// No product-delete endpoint exists, so this fires only for
+			// ghost rows; Postgres diverges here (its JOIN silently drops
+			// such lines, see createOrderTx), kept in sync by convention.
 			return Order{}, ErrNotFound
 		}
 		if have := m.stock[stockKey{productID: l.ProductID, shopID: shopID}]; l.Qty > have {
@@ -499,6 +505,12 @@ func (m *Memory) RecreateOrder(userID, orderID, slot string) (Order, error) {
 	}
 	if o.Status != "unpayable" {
 		return Order{}, ErrConflict
+	}
+	// The fresh order rebuilds at the original order's shop: a cart picked
+	// to another shop would mix shops, so reject and name the conflict
+	// instead of silently re-pointing the cart.
+	if cs := m.cartShops[userID]; cs != "" && cs != o.ShopID {
+		return Order{}, fmt.Errorf("%w: cart picked to shop %s, order is at shop %s", ErrShopConflict, cs, o.ShopID)
 	}
 	m.ensureShopsLocked()
 	dead := map[string]bool{}
