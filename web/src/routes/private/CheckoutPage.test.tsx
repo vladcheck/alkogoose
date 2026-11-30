@@ -341,6 +341,80 @@ describe("CheckoutPage", () => {
     expect(calls).toBe(2);
   });
 
+  it("refuses to create when the cart belongs to another shop", async () => {
+    const user = userEvent.setup();
+    authed();
+    let orders = 0;
+    let shopPuts = 0;
+    server.use(
+      http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)], "s-north"))),
+      http.put("/v1/cart/shop", () => {
+        shopPuts += 1;
+        return HttpResponse.json(makeCart([], "s-center"));
+      }),
+      http.post("/v1/orders", () => {
+        orders += 1;
+        return HttpResponse.json(makeOrder("o-new"));
+      }),
+    );
+    renderAt();
+    await screen.findByTestId("checkout-form");
+    await user.click(screen.getByText("Создать заказ"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("принадлежит другому магазину");
+    expect(orders).toBe(0);
+    expect(shopPuts).toBe(0);
+    expect(screen.queryByTestId("checkout-pay")).not.toBeInTheDocument();
+  });
+
+  it("skips rebind when the cart is already bound to the picked shop", async () => {
+    const user = userEvent.setup();
+    authed();
+    let shopPuts = 0;
+    server.use(
+      http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)], "s-center"))),
+      http.put("/v1/cart/shop", () => {
+        shopPuts += 1;
+        return HttpResponse.json(makeCart([], "s-center"));
+      }),
+      http.post("/v1/orders", () => HttpResponse.json(makeOrder("o-new"))),
+    );
+    renderAt();
+    await screen.findByTestId("checkout-form");
+    await user.click(screen.getByText("Создать заказ"));
+    expect(await screen.findByTestId("checkout-pay")).toBeInTheDocument();
+    expect(shopPuts).toBe(0);
+  });
+
+  it("pay-time stock conflict names lines and links to the order", async () => {
+    const user = userEvent.setup();
+    authed();
+    server.use(
+      http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))),
+      http.post("/v1/orders", () => HttpResponse.json(makeOrder("o-new"))),
+      http.post("/v1/orders/o-new/pay", () =>
+        HttpResponse.json(
+          {
+            code: "stock_conflict",
+            message: "insufficient stock: first successful payment wins",
+            dead_lines: [{ product_id: "p-1", name: "Виски" }],
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+    renderAt();
+    await screen.findByTestId("checkout-form");
+    await user.click(screen.getByText("Создать заказ"));
+    expect(await screen.findByTestId("checkout-pay")).toBeInTheDocument();
+    await user.click(screen.getByText("Оплатить (stub)"));
+    expect(await screen.findByTestId("checkout-stock-conflict")).toBeInTheDocument();
+    expect(screen.getByTestId("checkout-stock-conflict")).toHaveTextContent("Виски");
+    expect(screen.getByTestId("checkout-conflict-order-link")).toHaveAttribute(
+      "href",
+      "/orders/o-new",
+    );
+  });
+
   it("redirects guests to login", async () => {
     localStorage.clear();
     renderAt();

@@ -253,4 +253,22 @@ describe("OrderPage lost race (#12)", () => {
     expect(postBodies).toHaveLength(1);
     expect(isRecord(postBodies[0]) && postBodies[0]["slot"]).toBe("2026-11-04T10:00:00Z");
   });
+  it("reload on an unpayable order renders the conflict block with recreate", async () => {
+    const user = userEvent.setup();
+    setup("o-1");
+    server.use(
+      http.get("/v1/orders/o-1", () =>
+        HttpResponse.json({ ...makeOrderWithPayment("o-1"), status: "unpayable" }),
+      ),
+      http.post("/v1/orders/o-1/recreate", () =>
+        HttpResponse.json(makeOrder("o-new"), { status: 201 }),
+      ),
+    );
+    expect(await screen.findByTestId("stock-conflict")).toBeInTheDocument();
+    expect(screen.getByText(/не может быть оплачен/)).toBeInTheDocument();
+    expect(screen.getByTestId("order-recreate")).toBeInTheDocument();
+    expect(screen.queryByTestId("order-pay")).not.toBeInTheDocument();
+    await user.click(screen.getByTestId("order-recreate"));
+    expect(await screen.findByText("Заказ #o-new")).toBeInTheDocument();
+  });
 });

@@ -63,7 +63,12 @@ export function OrderPage(): ReactNode {
   const load = useCallback(
     async (orderId: string): Promise<void> => {
       try {
-        setOrder(await getOrder(client, orderId));
+        const fresh = await getOrder(client, orderId);
+        setOrder(fresh);
+        // A reload can land directly on an unpayable order (the race was lost
+        // in another session/tab): surface the conflict block + recreate even
+        // though no local dead lines were captured.
+        if (fresh.status === "unpayable") setUnpayable(true);
       } catch (e) {
         setError(errorMessage(e));
       }
@@ -229,16 +234,22 @@ export function OrderPage(): ReactNode {
           ) : null}
         </>
       ) : null}
-      {unpayable && deadLines ? (
+      {unpayable || order.status === "unpayable" ? (
         <div data-testid="stock-conflict" role="alert">
-          <p>Заказ не может быть оплачен: этих позиций больше нет в наличии:</p>
-          <ul>
-            {deadLines.map((d) => (
-              <li key={d.product_id} data-testid={`dead-line-${d.product_id}`}>
-                {d.name}
-              </li>
-            ))}
-          </ul>
+          {deadLines && deadLines.length > 0 ? (
+            <>
+              <p>Заказ не может быть оплачен: этих позиций больше нет в наличии:</p>
+              <ul>
+                {deadLines.map((d) => (
+                  <li key={d.product_id} data-testid={`dead-line-${d.product_id}`}>
+                    {d.name}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p>Заказ не может быть оплачен: части позиций нет в наличии.</p>
+          )}
           <Button data-testid="order-recreate" loading={busy} onClick={() => void recreate()}>
             Создать заказ заново без недоступных
           </Button>

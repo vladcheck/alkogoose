@@ -1,6 +1,6 @@
 import { Link, Outlet } from "react-router";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AtSign, Clapperboard, Globe, Send, ShoppingCart } from "lucide-react";
 import { useSession } from "@/auth/session";
 import { Button, IconButton } from "@/ui/components";
@@ -32,12 +32,17 @@ function ShopSearch(): ReactNode {
   const [q, setQ] = useState("");
   const [suggestions, setSuggestions] = useState<Shop[] | null>(null);
 
+  const fetchIdRef = useRef(0);
   const fetchSuggest = useCallback(
     async (query: string): Promise<void> => {
+      const fetchId = fetchIdRef.current + 1;
+      fetchIdRef.current = fetchId;
       try {
         const res = await listShops(client, { q: query, limit: 3 });
+        if (fetchIdRef.current !== fetchId) return;
         setSuggestions(res.shops.slice(0, 3));
       } catch {
+        if (fetchIdRef.current !== fetchId) return;
         setSuggestions([]);
       }
     },
@@ -52,12 +57,16 @@ function ShopSearch(): ReactNode {
     }, 150);
     return (): void => {
       clearTimeout(timer);
+      // A newer query (or unmount) owns the next response; drop this one.
+      fetchIdRef.current += 1;
     };
   }, [fetchSuggest, q]);
 
   function select(shop: Shop): void {
     setQ("");
     setSuggestions(null);
+    // Drop any in-flight suggestion response after the choice.
+    fetchIdRef.current += 1;
     requestPick(shop);
   }
 

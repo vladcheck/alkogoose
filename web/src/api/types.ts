@@ -83,11 +83,10 @@ export interface CartPut {
   /** Rebind the cart to a shop (used by the shop-pick flow). */
   shop_id?: string | null;
 }
-export type CartLineChangeReason = "adjusted" | "dropped" | "out_of_stock";
+export type CartLineChangeReason = "adjusted" | "dropped";
 
 export interface CartLineChange {
   product_id: string;
-  name?: string;
   old_qty: number;
   new_qty: number;
   reason: CartLineChangeReason;
@@ -196,7 +195,8 @@ export type OrderStatus =
   | "paid"
   | "delivering"
   | "delivered"
-  | "cancelled";
+  | "cancelled"
+  | "unpayable";
 
 export interface Order {
   id: string;

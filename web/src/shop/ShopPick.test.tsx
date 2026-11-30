@@ -118,6 +118,9 @@ describe("Shop picking (#9)", () => {
     const seen: string[] = [];
     const shopBodies: unknown[] = [];
     const putBodies: unknown[] = [];
+    // The server wipes the cart on bind: after the shop PUT the cart reads empty,
+    // so the deferred add lands a single line instead of merging stale state.
+    let bound = false;
     server.use(
       http.get("/v1/catalog", ({ request }) => {
         seen.push(request.url);
@@ -126,10 +129,13 @@ describe("Shop picking (#9)", () => {
           page: { page: 1, page_size: 20, total: 1 },
         });
       }),
-      http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 2)]))),
+      http.get("/v1/cart", () =>
+        HttpResponse.json(bound ? makeCart([]) : makeCart([makeCartItem("p-1", 2)])),
+      ),
       http.put("/v1/cart/shop", async ({ request }) => {
         const body: unknown = await request.json();
         shopBodies.push(body);
+        bound = true;
         return HttpResponse.json(makeCart([], "s-north"));
       }),
       http.put("/v1/cart", async ({ request }) => {
@@ -155,7 +161,7 @@ describe("Shop picking (#9)", () => {
     // so wait for it instead of asserting synchronously.
     await waitFor(() => expect(putBodies.length).toBe(1));
     expect(isRecord(putBodies[0]) && putBodies[0]["items"]).toStrictEqual([
-      { product_id: "p-1", qty: 3 },
+      { product_id: "p-1", qty: 1 },
     ]);
     await waitFor(() => expect(seen.some((u) => u.includes("shop_id=s-north"))).toBe(true));
   });

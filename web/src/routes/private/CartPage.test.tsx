@@ -172,22 +172,22 @@ describe("CartPage stock revalidation (#11)", () => {
     expect(screen.getByTestId("cart-qty-p-1")).toHaveTextContent("1");
   });
 
-  it("dropped lines need no action; out-of-stock lines are removal-only", async () => {
+  it("dropped lines need no action; adjusted lines show before→after", async () => {
     const user = userEvent.setup();
-    const fresh = makeCart([]);
-    setup(makeCart([makeCartItem("p-1", 1)]));
+    const fresh = makeCart([makeCartItem("p-1", 1)]);
+    setup(makeCart([makeCartItem("p-1", 2), makeCartItem("p-9", 1)]));
     server.use(
       http.post("/v1/cart/sync", () =>
         HttpResponse.json({
           shop_id: null,
           before: [
             { product_id: "p-9", qty: 1 },
-            { product_id: "p-1", qty: 1 },
+            { product_id: "p-1", qty: 2 },
           ],
-          after: [],
+          after: [{ product_id: "p-1", qty: 1 }],
           changes: [
             { product_id: "p-9", before_qty: 1, after_qty: 0 },
-            { product_id: "p-1", before_qty: 1, after_qty: 0, reason: "out_of_stock" },
+            { product_id: "p-1", before_qty: 2, after_qty: 1 },
           ],
           cart: fresh,
         }),
@@ -197,23 +197,23 @@ describe("CartPage stock revalidation (#11)", () => {
     await screen.findByTestId("cart-page");
     expect(await screen.findByTestId("cart-sync-preview")).toBeInTheDocument();
     expect(screen.getByTestId("sync-dropped-p-9")).toHaveTextContent("действий не нужно");
-    expect(screen.getByTestId("sync-oos-p-1")).toHaveTextContent("можно только удалить");
+    expect(screen.getByTestId("sync-line-p-1")).toHaveTextContent("2 → 1");
     await user.click(screen.getByTestId("cart-sync-ok"));
     await waitFor(() => expect(screen.queryByTestId("cart-sync-preview")).not.toBeInTheDocument());
   });
 
-  it("out-of-stock line stepper is disabled, removal still works", async () => {
+  it("adjusted line keeps stepper enabled and removal works", async () => {
     const user = userEvent.setup();
-    const oosCart = makeCart([makeCartItem("p-1", 1)]);
-    setup(oosCart);
+    const synced = makeCart([makeCartItem("p-1", 2)]);
+    setup(makeCart([makeCartItem("p-1", 3)]));
     server.use(
       http.post("/v1/cart/sync", () =>
         HttpResponse.json({
           shop_id: null,
-          before: [{ product_id: "p-1", qty: 2 }],
-          after: [{ product_id: "p-1", qty: 1 }],
-          changes: [{ product_id: "p-1", before_qty: 2, after_qty: 1, reason: "out_of_stock" }],
-          cart: oosCart,
+          before: [{ product_id: "p-1", qty: 3 }],
+          after: [{ product_id: "p-1", qty: 2 }],
+          changes: [{ product_id: "p-1", before_qty: 3, after_qty: 2 }],
+          cart: synced,
         }),
       ),
       http.put("/v1/cart", () => HttpResponse.json(makeCart([]))),
@@ -221,8 +221,8 @@ describe("CartPage stock revalidation (#11)", () => {
     await screen.findByTestId("cart-page");
     expect(await screen.findByTestId("cart-sync-preview")).toBeInTheDocument();
     await user.click(screen.getByTestId("cart-sync-ok"));
-    expect(screen.getByTestId("cart-decr-p-1")).toBeDisabled();
-    expect(screen.getByTestId("cart-incr-p-1")).toBeDisabled();
+    expect(screen.getByTestId("cart-decr-p-1")).toBeEnabled();
+    expect(screen.getByTestId("cart-incr-p-1")).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Удалить Виски Выдержанный" }));
     expect(await screen.findByText("Корзина пуста")).toBeInTheDocument();
   });
