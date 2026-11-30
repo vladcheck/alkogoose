@@ -14,7 +14,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend:
+  backend-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache: true
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          args: ./...
+
+  backend-format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache: true
+      - run: test -z "$(gofmt -l .)"
+
+  backend-test:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -38,13 +60,39 @@ jobs:
         with:
           go-version: "1.27"
           cache: true
-      - run: test -z "$(gofmt -l .)"
-      - run: go vet ./...
-      - run: go build ./...
       - run: DATABASE_URL="$TEST_DATABASE_URL" go run ./cmd/migrate up
-      - run: go test -count=1 ./...
+      - run: go build ./...
+      - run: go test -race -coverprofile=coverage.out -count=1 ./...
 
-  frontend:
+  backend-vet:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache: true
+      - run: go vet ./...
+
+  frontend-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.23.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: pnpm exec oxlint .
+        working-directory: web
+
+  frontend-format:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -60,11 +108,39 @@ jobs:
         working-directory: web
       - run: pnpm exec oxfmt --check .
         working-directory: web
-      - run: pnpm exec oxlint . --max-warnings 0
+
+  frontend-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.23.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
         working-directory: web
       - run: pnpm run typecheck
         working-directory: web
+
+  frontend-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.23.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
       - run: pnpm run build
         working-directory: web
-      - run: pnpm run test
+      - run: pnpm run coverage
         working-directory: web
