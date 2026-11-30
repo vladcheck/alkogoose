@@ -6,6 +6,22 @@ import (
 	"github.com/vladcheck/alkogoose/internal/store"
 )
 
+// resolveShopQuery validates ?shop_id against the roster: "" when absent,
+// and writes 400 for unknown ids (shared by listing and detail).
+func (s *Server) resolveShopQuery(w http.ResponseWriter, r *http.Request) (string, bool) {
+	shopID := r.URL.Query().Get("shop_id")
+	if shopID == "" {
+		return "", true
+	}
+	for _, sh := range s.Store.ListShops() {
+		if sh.ID == shopID {
+			return shopID, true
+		}
+	}
+	writeErr(w, http.StatusBadRequest, "bad_request", "unknown shop_id")
+	return "", false
+}
+
 func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 	var f store.ProductFilter
 	f.Kind = r.URL.Query().Get("kind")
@@ -19,19 +35,9 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 	f.MaxVintage = queryInt(r, "max_vintage", 0)
 	// Shop-scoped listings attach per-card live stock hints for the picked
 	// shop; unscoped listings carry no availability signals at all.
-	shopID := r.URL.Query().Get("shop_id")
-	if shopID != "" {
-		known := false
-		for _, sh := range s.Store.ListShops() {
-			if sh.ID == shopID {
-				known = true
-				break
-			}
-		}
-		if !known {
-			writeErr(w, http.StatusBadRequest, "bad_request", "unknown shop_id")
-			return
-		}
+	shopID, ok := s.resolveShopQuery(w, r)
+	if !ok {
+		return
 	}
 	pageN := queryInt(r, "page", 1)
 	size := queryInt(r, "page_size", 20)
@@ -65,5 +71,18 @@ func (s *Server) handleCatalogGet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not_found", "product not found")
 		return
 	}
-	writeJSON(w, http.StatusOK, toDetail(p))
+	// Shop-scoped detail carries the same live hints as the listing
+	// (consistent with it); unknown shop_id is rejected like the listing.
+	shopID, ok := s.resolveShopQuery(w, r)
+	if !ok {
+		return
+	}
+	detail := toDetail(p)
+	if shopID != "" {
+		have := s.Store.StockOf(p.ID, shopID)
+		detail["in_stock"] = have > 0
+		detail["stock_qty"] = have
+		detail["shop_id"] = shopID
+	}
+	writeJSON(w, http.StatusOK, detail)
 }
