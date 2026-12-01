@@ -112,9 +112,9 @@ func TestVibeScoreWeightsTagOverDescOverKind(t *testing.T) {
 	descy := store.Product{Kind: "other", Name: "Plain", Description: "very dry taste", Tags: []string{}}
 	kindy := store.Product{Kind: "wine", Name: "Plain", Description: "plain", Tags: []string{}}
 	an := vibeAnalyzeWords(vibeTokenize("сухое вино"))
-	sTag, _ := scoreRecommendProduct(taggy, an, nil)
-	sDesc, _ := scoreRecommendProduct(descy, an, nil)
-	sKind, _ := scoreRecommendProduct(kindy, an, nil)
+	sTag, _ := scoreRecommendProduct(taggy, an, nil, vibeConstraints{})
+	sDesc, _ := scoreRecommendProduct(descy, an, nil, vibeConstraints{})
+	sKind, _ := scoreRecommendProduct(kindy, an, nil, vibeConstraints{})
 	if !(sTag > sDesc) {
 		t.Fatalf("tag hit (%v) must beat desc hit (%v)", sTag, sDesc)
 	}
@@ -128,8 +128,8 @@ func TestVibeOccasionImpliedBoost(t *testing.T) {
 	withParty := store.Product{Kind: "beer", Name: "L", Description: "", Tags: []string{"party"}}
 	without := store.Product{Kind: "beer", Name: "L", Description: "", Tags: []string{"plain"}}
 	an := vibeAnalyzeWords(vibeTokenize("вечер с друзьями"))
-	sWith, _ := scoreRecommendProduct(withParty, an, nil)
-	sWithout, _ := scoreRecommendProduct(without, an, nil)
+	sWith, _ := scoreRecommendProduct(withParty, an, nil, vibeConstraints{})
+	sWithout, _ := scoreRecommendProduct(without, an, nil, vibeConstraints{})
 	if !(sWith > sWithout) {
 		t.Fatalf("occasion-implying text must boost matching product (%v vs %v)", sWith, sWithout)
 	}
@@ -139,7 +139,7 @@ func TestVibeReasonDeterministic(t *testing.T) {
 	t.Parallel()
 	p := store.Product{Kind: "wine", Name: "Dry Red", Description: "dry red", Tags: []string{"dry", "red"}}
 	an := vibeAnalyzeWords(vibeTokenize("красное сухое"))
-	s, hits := scoreRecommendProduct(p, an, nil)
+	s, hits := scoreRecommendProduct(p, an, nil, vibeConstraints{})
 	r1 := recommendReason(recommendScored{p: p, score: s, hits: hits, phrases: an.phrases}, nil, nil)
 	r2 := recommendReason(recommendScored{p: p, score: s, hits: hits, phrases: an.phrases}, nil, nil)
 	if r1 != r2 || r1 == "" || r1 == "popular pick" {
