@@ -132,16 +132,16 @@ func TestPostgresUserCreateDupConflict(t *testing.T) {
 	if err != nil {
 		t.Fatalf("case-insensitive UserByEmail: %v", err)
 	}
-	if _, err := st.CreateUser("a@b.c", "h2", auth.BuyerRole); err != store.ErrConflict {
+	if _, err := st.CreateUser("a@b.c", "h2", auth.BuyerRole); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("dup same case must be ErrConflict, got %v", err)
 	}
-	if _, err := st.CreateUser("A@B.C", "h2", auth.BuyerRole); err != store.ErrConflict {
+	if _, err := st.CreateUser("A@B.C", "h2", auth.BuyerRole); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("dup other case must be ErrConflict, got %v", err)
 	}
-	if _, err := st.UserByEmail("nope@x"); err != store.ErrNotFound {
+	if _, err := st.UserByEmail("nope@x"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing e-mail must be ErrNotFound, got %v", err)
 	}
-	if _, err := st.UserByID("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
+	if _, err := st.UserByID("00000000-0000-0000-0000-000000000000"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing id must be ErrNotFound, got %v", err)
 	}
 	upd, err := st.SetUserRole(u.ID, auth.AdminRole)
@@ -152,7 +152,7 @@ func TestPostgresUserCreateDupConflict(t *testing.T) {
 		"00000000-0000-0000-0000-000000000000",
 		auth.AdminRole,
 	)
-	if err != store.ErrNotFound {
+	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("SetUserRole missing must be ErrNotFound, got %v", err)
 	}
 	_, err = st.CreateUser("b@b.c", "h", auth.BuyerRole)
@@ -270,20 +270,20 @@ func TestPostgresUploadLifecycle(t *testing.T) {
 	if dup.ID == "" || dup.ID == up.ID {
 		t.Fatalf("duplicate filename rejected: %+v", dup)
 	}
-	if _, err := st.UploadByID("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
+	if _, err := st.UploadByID("00000000-0000-0000-0000-000000000000"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing upload must be ErrNotFound, got %v", err)
 	}
-	if _, err := st.ConfirmUpload(up.ID); err != store.ErrConflict {
+	if _, err := st.ConfirmUpload(up.ID); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("confirm without bytes must be ErrConflict, got %v", err)
 	}
-	if _, err := st.UploadBlob(up.ID); err != store.ErrNotFound {
+	if _, err := st.UploadBlob(up.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("blob without bytes must be ErrNotFound, got %v", err)
 	}
 	err := st.PutUploadBlob(
 		"00000000-0000-0000-0000-000000000000",
 		[]byte{1},
 	)
-	if err != store.ErrNotFound {
+	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("put to missing must be ErrNotFound, got %v", err)
 	}
 	err = st.PutUploadBlob(up.ID, []byte{1, 2, 3, 4, 5})
@@ -301,13 +301,13 @@ func TestPostgresUploadLifecycle(t *testing.T) {
 	_, err = st.ConfirmUpload(
 		"00000000-0000-0000-0000-000000000000",
 	)
-	if err != store.ErrNotFound {
+	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("confirm missing must be ErrNotFound, got %v", err)
 	}
 	if !st.DeleteUpload(up.ID) || st.DeleteUpload(up.ID) {
 		t.Fatal("delete semantics wrong")
 	}
-	if _, err := st.UploadByID(up.ID); err != store.ErrNotFound {
+	if _, err := st.UploadByID(up.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("deleted upload must be ErrNotFound, got %v", err)
 	}
 }
@@ -349,7 +349,7 @@ func TestPostgresSeedIdempotency(t *testing.T) {
 			Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
 		},
 	)
-	if err != store.ErrConflict {
+	if !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("dup SKU must be ErrConflict, got %v", err)
 	}
 	n1 := st.SeedCatalog()
@@ -397,14 +397,14 @@ func TestPostgresProductsFilters(t *testing.T) {
 			Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
 		},
 	)
-	if _, err := st.ProductByID("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
+	if _, err := st.ProductByID("00000000-0000-0000-0000-000000000000"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing product must be ErrNotFound, got %v", err)
 	}
 	_, err := st.UpdateProduct(
 		"00000000-0000-0000-0000-000000000000",
 		func(*store.Product) {},
 	)
-	if err != store.ErrNotFound {
+	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("update missing must be ErrNotFound, got %v", err)
 	}
 	upd, err := st.UpdateProduct(p1.ID, func(p *store.Product) { p.Name = "X2" })
@@ -494,17 +494,17 @@ func TestPostgresOrderPayment(t *testing.T) {
 		u.ID,
 		[]store.CartLine{{ProductID: "00000000-0000-0000-0000-000000000000", Qty: 1}},
 	)
-	if err != store.ErrNotFound {
+	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("unknown product must be ErrNotFound, got %v", err)
 	}
 	err = st.ReplaceCart(
 		u.ID,
 		[]store.CartLine{{ProductID: pr.ID, Qty: 0}},
 	)
-	if err != store.ErrConflict {
+	if !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("qty 0 must be ErrConflict, got %v", err)
 	}
-	if _, err := st.CreateOrderFromCart(u.ID, "s"); err != store.ErrEmptyCart {
+	if _, err := st.CreateOrderFromCart(u.ID, "s"); !errors.Is(err, store.ErrEmptyCart) {
 		t.Fatalf("empty cart must be ErrEmptyCart, got %v", err)
 	}
 	slot := "10:00–12:00"
@@ -526,10 +526,10 @@ func TestPostgresOrderPayment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CreateOrderFromCart(u.ID, slot); err != store.ErrSlotBusy {
+	if _, err := st.CreateOrderFromCart(u.ID, slot); !errors.Is(err, store.ErrSlotBusy) {
 		t.Fatalf("second order on slot must be ErrSlotBusy, got %v", err)
 	}
-	if _, err := st.CancelOrder("other", o.ID); err != store.ErrNotFound {
+	if _, err := st.CancelOrder("other", o.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("other user cancel must be ErrNotFound, got %v", err)
 	}
 	_, err = st.CancelOrder(u.ID, o.ID)
@@ -550,7 +550,7 @@ func TestPostgresOrderPayment(t *testing.T) {
 		"RUB",
 		"x",
 	)
-	if err != store.ErrNotFound {
+	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("payment for missing order must be ErrNotFound, got %v", err)
 	}
 	pay, err := st.CreatePayment(o.ID, 3000, "RUB", "stub")
@@ -564,7 +564,7 @@ func TestPostgresOrderPayment(t *testing.T) {
 		"00000000-0000-0000-0000-000000000000",
 		"x",
 	)
-	if err != store.ErrNotFound {
+	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("mark missing must be ErrNotFound, got %v", err)
 	}
 	err = st.MarkPaymentSucceeded(pay.ID, "ext-1")
@@ -586,7 +586,7 @@ func TestPostgresOrderPayment(t *testing.T) {
 		"00000000-0000-0000-0000-000000000000",
 		0,
 	)
-	if err != store.ErrNotFound {
+	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("refund missing must be ErrNotFound, got %v", err)
 	}
 	err = st.MarkPaymentRefunded(pay.ID, 0)
@@ -597,16 +597,16 @@ func TestPostgresOrderPayment(t *testing.T) {
 		t.Fatalf("status=%q", got.Status)
 	}
 	err = st.MarkPaymentRefunded(pay.ID, 5)
-	if err != store.ErrConflict {
+	if !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("second refund must be ErrConflict, got %v", err)
 	}
-	if _, err := st.PaymentByID("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
+	if _, err := st.PaymentByID("00000000-0000-0000-0000-000000000000"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("payment missing must be ErrNotFound, got %v", err)
 	}
 	_, err = st.PaymentByOrder(
 		"00000000-0000-0000-0000-000000000000",
 	)
-	if err != store.ErrNotFound {
+	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("payment by missing order must be ErrNotFound, got %v", err)
 	}
 	o3maker := func(qty int, slot string) store.Order {
@@ -680,7 +680,7 @@ func TestPostgresDeleteUserKeepsHistory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DeleteUser: %v", err)
 	}
-	if _, err := st.UserByID(u.ID); err != store.ErrNotFound {
+	if _, err := st.UserByID(u.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("UserByID must 404, got %v", err)
 	}
 	if len(st.CartOf(u.ID)) != 0 {
@@ -693,7 +693,7 @@ func TestPostgresDeleteUserKeepsHistory(t *testing.T) {
 	if len(st.OrdersOf(u.ID)) != 1 {
 		t.Fatal("OrdersOf must still list the order")
 	}
-	if err := st.DeleteUser(u.ID); err != store.ErrNotFound {
+	if err := st.DeleteUser(u.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("second delete must 404, got %v", err)
 	}
 	// E-mail is reusable after deletion (Memory frees the index).
@@ -830,7 +830,7 @@ func TestPostgresSlotBusyScopedByShop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CreateOrderFromCart(u1.ID, slot); err != store.ErrSlotBusy {
+	if _, err := st.CreateOrderFromCart(u1.ID, slot); !errors.Is(err, store.ErrSlotBusy) {
 		t.Fatalf("second create at the same shop = %v, want ErrSlotBusy", err)
 	}
 }

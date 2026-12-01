@@ -464,98 +464,6 @@ func (m *Memory) CreateOrderFromCart(userID, slot string) (Order, error) {
 	return m.createOrderLocked(userID, m.carts[userID], "", slot, nil)
 }
 
-// createOrderLocked snapshots explicit lines at the cart's picked shop. Dead
-// product ids (lost-race leftovers) are dropped up front; out-of-stock lines
-// are silently dropped, then an emptied cart → ErrEmptyCart and remaining
-// shortfalls → *InsufficientStockError. Nothing is written on refusal.
-// Caller must hold m.mu.
-func (m *Memory) createOrderLocked(
-	userID string,
-	lines []CartLine,
-	orderID, slot string,
-	dead map[string]bool,
-) (Order, error) {
-	shopID := m.cartShops[userID]
-	if shopID == "" {
-		return Order{}, ErrNoShop
-	}
-	m.ensureShopsLocked()
-	shop, ok := m.shopIdx[shopID]
-	if !ok {
-		return Order{}, ErrNoShop
-	}
-	var kept []CartLine
-	for _, l := range lines {
-		if dead[l.ProductID] {
-			continue
-		}
-		m.ensureStockLocked(l.ProductID)
-		if m.stock[stockKey{productID: l.ProductID, shopID: shopID}] <= 0 {
-			continue
-		}
-		kept = append(kept, l)
-	}
-	if len(kept) == 0 {
-		return Order{}, ErrEmptyCart
-	}
-	if slot != "" {
-		for _, o := range m.orders {
-			// Unpayable orders are dead: they hold no stock and no slot.
-			// Pickup windows are per-shop capacity (each shop fulfills
-			// its own orders), so only the same shop blocks the slot.
-			if o.Slot == slot && o.ShopID == shopID && o.Status != orderStatusCancelled &&
-				o.Status != orderStatusDelivered &&
-				o.Status != orderStatusUnpayable {
-				return Order{}, ErrSlotBusy
-			}
-		}
-	}
-	var short []StockShortage
-	for _, l := range kept {
-		p, ok := m.products[l.ProductID]
-		if !ok {
-			// No product-delete endpoint exists, so this fires only for
-			// ghost rows; Postgres diverges here (its JOIN silently drops
-			// such lines, see createOrderTx), kept in sync by convention.
-			return Order{}, ErrNotFound
-		}
-		if have := m.stock[stockKey{productID: l.ProductID, shopID: shopID}]; l.Qty > have {
-			short = append(
-				short,
-				StockShortage{ProductID: p.ID, Name: p.Name, Want: l.Qty, Have: have},
-			)
-		}
-	}
-	if len(short) > 0 {
-		return Order{}, &InsufficientStockError{Items: short}
-	}
-	shopRow := m.shops[shop]
-	o := Order{
-		ID: orderID, UserID: userID, Status: orderStatusCreated, ShopID: shopID,
-		Items: nil, TotalMinor: 0,
-		AddressLine: shopRow.AddressLine, Slot: slot, Currency: defaultCurrency, CreatedAt: time.Now().UTC(),
-	}
-	if o.ID == "" {
-		o.ID = uuid.NewString()
-	}
-	for _, l := range kept {
-		p := m.products[l.ProductID]
-		o.Items = append(
-			o.Items,
-			OrderItem{ProductID: p.ID, Name: p.Name, Qty: l.Qty, PriceMinor: p.PriceMinor},
-		)
-		o.TotalMinor += int64(l.Qty) * p.PriceMinor
-		if o.Currency == "" {
-			o.Currency = p.Currency
-		}
-	}
-	cp := o
-	m.orders[cp.ID] = &cp
-	m.order = append(m.order, cp.ID)
-
-	return cp, nil
-}
-
 // RecreateOrder builds a fresh order from the current cart minus the dead
 // lines of an unpayable order; the conflicted order stays unpayable.
 func (m *Memory) RecreateOrder(userID, orderID, slot string) (Order, error) {
@@ -701,23 +609,6 @@ func (m *Memory) PaymentByOrder(orderID string) (Payment, error) {
 	}
 
 	return *m.payments[id], nil
-}
-
-// deadLinesLocked names the order's lines the shop cannot fulfill right
-// now. Caller must hold m.mu.
-func (m *Memory) deadLinesLocked(o *Order) []StockShortage {
-	var short []StockShortage
-	for _, it := range o.Items {
-		m.ensureStockLocked(it.ProductID)
-		if have := m.stock[stockKey{productID: it.ProductID, shopID: o.ShopID}]; have < it.Qty {
-			short = append(
-				short,
-				StockShortage{ProductID: it.ProductID, Name: it.Name, Want: it.Qty, Have: have},
-			)
-		}
-	}
-
-	return short
 }
 
 func (m *Memory) MarkPaymentSucceeded(paymentID, providerPayment string) error {
@@ -911,6 +802,115 @@ func (m *Memory) Feedbacks() []Feedback {
 	defer m.mu.RUnlock()
 
 	return slices.Clone(m.feedback)
+}
+
+// createOrderLocked snapshots explicit lines at the cart's picked shop. Dead
+// product ids (lost-race leftovers) are dropped up front; out-of-stock lines
+// are silently dropped, then an emptied cart → ErrEmptyCart and remaining
+// shortfalls → *InsufficientStockError. Nothing is written on refusal.
+// Caller must hold m.mu.
+func (m *Memory) createOrderLocked(
+	userID string,
+	lines []CartLine,
+	orderID, slot string,
+	dead map[string]bool,
+) (Order, error) {
+	shopID := m.cartShops[userID]
+	if shopID == "" {
+		return Order{}, ErrNoShop
+	}
+	m.ensureShopsLocked()
+	shop, ok := m.shopIdx[shopID]
+	if !ok {
+		return Order{}, ErrNoShop
+	}
+	var kept []CartLine
+	for _, l := range lines {
+		if dead[l.ProductID] {
+			continue
+		}
+		m.ensureStockLocked(l.ProductID)
+		if m.stock[stockKey{productID: l.ProductID, shopID: shopID}] <= 0 {
+			continue
+		}
+		kept = append(kept, l)
+	}
+	if len(kept) == 0 {
+		return Order{}, ErrEmptyCart
+	}
+	if slot != "" {
+		for _, o := range m.orders {
+			// Unpayable orders are dead: they hold no stock and no slot.
+			// Pickup windows are per-shop capacity (each shop fulfills
+			// its own orders), so only the same shop blocks the slot.
+			if o.Slot == slot && o.ShopID == shopID && o.Status != orderStatusCancelled &&
+				o.Status != orderStatusDelivered &&
+				o.Status != orderStatusUnpayable {
+				return Order{}, ErrSlotBusy
+			}
+		}
+	}
+	var short []StockShortage
+	for _, l := range kept {
+		p, ok := m.products[l.ProductID]
+		if !ok {
+			// No product-delete endpoint exists, so this fires only for
+			// ghost rows; Postgres diverges here (its JOIN silently drops
+			// such lines, see createOrderTx), kept in sync by convention.
+			return Order{}, ErrNotFound
+		}
+		if have := m.stock[stockKey{productID: l.ProductID, shopID: shopID}]; l.Qty > have {
+			short = append(
+				short,
+				StockShortage{ProductID: p.ID, Name: p.Name, Want: l.Qty, Have: have},
+			)
+		}
+	}
+	if len(short) > 0 {
+		return Order{}, &InsufficientStockError{Items: short}
+	}
+	shopRow := m.shops[shop]
+	o := Order{
+		ID: orderID, UserID: userID, Status: orderStatusCreated, ShopID: shopID,
+		Items: nil, TotalMinor: 0,
+		AddressLine: shopRow.AddressLine, Slot: slot, Currency: defaultCurrency, CreatedAt: time.Now().UTC(),
+	}
+	if o.ID == "" {
+		o.ID = uuid.NewString()
+	}
+	for _, l := range kept {
+		p := m.products[l.ProductID]
+		o.Items = append(
+			o.Items,
+			OrderItem{ProductID: p.ID, Name: p.Name, Qty: l.Qty, PriceMinor: p.PriceMinor},
+		)
+		o.TotalMinor += int64(l.Qty) * p.PriceMinor
+		if o.Currency == "" {
+			o.Currency = p.Currency
+		}
+	}
+	cp := o
+	m.orders[cp.ID] = &cp
+	m.order = append(m.order, cp.ID)
+
+	return cp, nil
+}
+
+// deadLinesLocked names the order's lines the shop cannot fulfill right
+// now. Caller must hold m.mu.
+func (m *Memory) deadLinesLocked(o *Order) []StockShortage {
+	var short []StockShortage
+	for _, it := range o.Items {
+		m.ensureStockLocked(it.ProductID)
+		if have := m.stock[stockKey{productID: it.ProductID, shopID: o.ShopID}]; have < it.Qty {
+			short = append(
+				short,
+				StockShortage{ProductID: it.ProductID, Name: it.Name, Want: it.Qty, Have: have},
+			)
+		}
+	}
+
+	return short
 }
 
 func paginate[T any](all []T, page, pageSize int) []T {
