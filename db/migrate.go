@@ -67,7 +67,10 @@ func MigrateDown(connStr string) error {
 }
 
 func run(connStr string, fn func(*sql.DB) error) error {
-	goose.SetDialect("postgres")
+	err := goose.SetDialect("postgres")
+	if err != nil {
+		return err
+	}
 	goose.SetBaseFS(files)
 	conn, err := open(connStr)
 	if err != nil {
@@ -101,7 +104,7 @@ func LatestVersion() (int64, error) {
 		return 0, fmt.Errorf("db: read embedded %s: %w", migrationsDir, err)
 	}
 	seen := map[int64]string{}
-	var max int64
+	var maxV int64
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
@@ -119,15 +122,15 @@ func LatestVersion() (int64, error) {
 			)
 		}
 		seen[v] = e.Name()
-		if v > max {
-			max = v
+		if v > maxV {
+			maxV = v
 		}
 	}
-	if max == 0 {
+	if maxV == 0 {
 		return 0, fmt.Errorf("db: no migrations embedded in %s", migrationsDir)
 	}
 
-	return max, nil
+	return maxV, nil
 }
 
 // parseVersion extracts the numeric prefix from a 000N_name.sql filename.
@@ -162,15 +165,17 @@ func Stamp(connStr string, upTo int64) error {
 		return err
 	}
 	defer conn.Close()
-	if _, err := conn.Exec(versionTableDDL); err != nil {
+	_, err = conn.Exec(versionTableDDL)
+	if err != nil {
 		return fmt.Errorf("db: stamp: ensure %s: %w", versionTable, err)
 	}
 
 	for v := int64(1); v <= upTo; v++ {
-		if _, err := conn.Exec(
+		_, err := conn.Exec(
 			`INSERT INTO goose_db_version (version_id, is_applied) SELECT $1, TRUE WHERE NOT EXISTS (SELECT 1 FROM goose_db_version WHERE version_id = $1 AND is_applied)`,
 			v,
-		); err != nil {
+		)
+		if err != nil {
 			return fmt.Errorf("db: stamp: version %d: %w", v, err)
 		}
 	}

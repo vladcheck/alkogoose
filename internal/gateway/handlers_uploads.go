@@ -22,10 +22,11 @@ func (s *Server) handleUploadCreate(w http.ResponseWriter, r *http.Request) {
 		ContentType string `json:"content_type"`
 		SizeBytes   int64  `json:"size_bytes"`
 	}
-	if err := decodeJSON(
+	err := decodeJSON(
 		r,
 		&body,
-	); err != nil || body.Filename == "" || body.ContentType == "" ||
+	)
+	if err != nil || body.Filename == "" || body.ContentType == "" ||
 		body.SizeBytes < 1 {
 		writeErr(
 			w,
@@ -178,7 +179,8 @@ func (s *Server) handleUploadBlobPut(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-	if err := s.Store.PutUploadBlob(id, data); err != nil {
+	err = s.Store.PutUploadBlob(id, data)
+	if err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "upload not found")
 
 		return

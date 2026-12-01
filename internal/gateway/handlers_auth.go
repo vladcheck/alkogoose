@@ -37,7 +37,8 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		FullName  string `json:"full_name"`
 		Birthdate string `json:"birthdate"`
 	}
-	if err := decodeJSON(r, &body); err != nil {
+	err := decodeJSON(r, &body)
+	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 
 		return
@@ -110,7 +111,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Email    string `json:"email"`
 		Password string `json:"password"`
 	}
-	if err := decodeJSON(r, &body); err != nil {
+	err := decodeJSON(r, &body)
+	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 
 		return
@@ -121,7 +123,8 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-	if err := auth.CheckPassword(u.PasswordHash, body.Password); err != nil {
+	err = auth.CheckPassword(u.PasswordHash, body.Password)
+	if err != nil {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid credentials")
 
 		return
@@ -133,7 +136,8 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		RefreshToken string `json:"refresh_token"`
 	}
-	if err := decodeJSON(r, &body); err != nil || body.RefreshToken == "" {
+	err := decodeJSON(r, &body)
+	if err != nil || body.RefreshToken == "" {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "refresh_token required")
 
 		return
@@ -163,7 +167,8 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		RefreshToken string `json:"refresh_token"`
 	}
-	if err := decodeJSON(r, &body); err != nil || body.RefreshToken == "" {
+	err := decodeJSON(r, &body)
+	if err != nil || body.RefreshToken == "" {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "refresh_token required")
 
 		return

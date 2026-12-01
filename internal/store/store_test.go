@@ -15,7 +15,8 @@ func mustPickShop(t *testing.T, st store.Store, userID string) string {
 	if len(shops) == 0 {
 		t.Fatal("no shops after SeedShops")
 	}
-	if err := st.SetCartShop(userID, shops[0].ID); err != nil {
+	err := st.SetCartShop(userID, shops[0].ID)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -36,10 +37,12 @@ func TestMemoryUserCRUD(t *testing.T) {
 	if got.Email != "a@b.c" {
 		t.Fatalf("Email = %q", got.Email)
 	}
-	if _, err := s.UserByEmail("a@b.c"); err != nil {
+	_, err = s.UserByEmail("a@b.c")
+	if err != nil {
 		t.Fatalf("UserByEmail: %v", err)
 	}
-	if _, err := s.CreateUser("a@b.c", "h2", auth.BuyerRole); err == nil {
+	_, err = s.CreateUser("a@b.c", "h2", auth.BuyerRole)
+	if err == nil {
 		t.Fatal("expected duplicate email error")
 	}
 }
@@ -60,10 +63,12 @@ func TestMemoryCatalogAndCart(t *testing.T) {
 	if total != 1 || len(list) != 1 {
 		t.Fatalf("ListProducts = %d/%d", len(list), total)
 	}
-	if _, err := s.ProductByID("nope"); err == nil {
+	_, err := s.ProductByID("nope")
+	if err == nil {
 		t.Fatal("expected not-found")
 	}
-	if err := s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 2}}); err != nil {
+	err = s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 2}})
+	if err != nil {
 		t.Fatalf("ReplaceCart: %v", err)
 	}
 	cart := s.CartOf("u1")
@@ -102,14 +107,16 @@ func TestMemoryOrdersPayments(t *testing.T) {
 	if len(s.CartOf("u1")) != 0 {
 		t.Fatal("cart must be cleared after payment")
 	}
-	if _, err := s.CreateOrderFromCart("u1", "s"); err == nil {
+	_, err = s.CreateOrderFromCart("u1", "s")
+	if err == nil {
 		t.Fatal("expected empty-cart error")
 	}
 	pay, err := s.CreatePayment(o.ID, 600, "RUB", "stub")
 	if err != nil {
 		t.Fatalf("CreatePayment: %v", err)
 	}
-	if err := s.MarkPaymentSucceeded(pay.ID, "ext-1"); err != nil {
+	err = s.MarkPaymentSucceeded(pay.ID, "ext-1")
+	if err != nil {
 		t.Fatalf("MarkPaymentSucceeded: %v", err)
 	}
 	got, _ := s.OrderByID(o.ID)

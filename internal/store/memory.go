@@ -46,11 +46,7 @@ func NewMemory() *Memory {
 		carts: make(map[string][]CartLine), cartShops: make(map[string]string),
 		orders: make(map[string]*Order), payments: make(map[string]*Payment),
 		payByOrd: make(map[string]string), uploads: make(map[string]*Upload),
-		blobs: make(map[string][]byte), occasions: []Occasion{
-			{Slug: "date", Title: "Romantic date"},
-			{Slug: "party", Title: "Party with friends"},
-			{Slug: "gift", Title: "Gift"},
-		},
+		blobs: make(map[string][]byte), occasions: defaultOccasions,
 		feedback: nil, shops: nil, shopIdx: make(map[string]int),
 		stock: make(map[stockKey]int),
 	}
@@ -193,7 +189,7 @@ func (m *Memory) SeedProduct(p Product) Product {
 		p.ID = uuid.NewString()
 	}
 	if p.Currency == "" {
-		p.Currency = "RUB"
+		p.Currency = defaultCurrency
 	}
 	p.CreatedAt = time.Now().UTC()
 	cp := p
@@ -215,7 +211,7 @@ func (m *Memory) CreateProduct(p Product) (Product, error) {
 	p.ID = uuid.NewString()
 	p.CreatedAt = time.Now().UTC()
 	if p.Currency == "" {
-		p.Currency = "RUB"
+		p.Currency = defaultCurrency
 	}
 	cp := p
 	m.products[cp.ID] = &cp
@@ -390,7 +386,10 @@ func (m *Memory) SyncCart(userID string) ([]CartLine, []CartLine, []CartSyncChan
 		have := m.stock[stockKey{productID: l.ProductID, shopID: shop}]
 		switch {
 		case have <= 0:
-			changes = append(changes, CartSyncChange{ProductID: l.ProductID, Before: l.Qty, After: 0})
+			changes = append(
+				changes,
+				CartSyncChange{ProductID: l.ProductID, Before: l.Qty, After: 0},
+			)
 		case l.Qty > have:
 			changes = append(
 				changes,
@@ -409,6 +408,8 @@ func (m *Memory) SyncCart(userID string) ([]CartLine, []CartLine, []CartSyncChan
 }
 
 // Slots is the delivery-slot vocabulary (EN DASH U+2013), in order.
+//
+//nolint:gochecknoglobals // This is a stub
 var Slots = []string{"10:00–12:00", "12:00–14:00", "14:00–16:00", "16:00–18:00", "18:00–20:00"}
 
 // SuggestSlot returns the next slot after busy, wrapping around.
@@ -502,9 +503,9 @@ func (m *Memory) createOrderLocked(
 			// Unpayable orders are dead: they hold no stock and no slot.
 			// Pickup windows are per-shop capacity (each shop fulfills
 			// its own orders), so only the same shop blocks the slot.
-			if o.Slot == slot && o.ShopID == shopID && o.Status != "cancelled" &&
-				o.Status != "delivered" &&
-				o.Status != "unpayable" {
+			if o.Slot == slot && o.ShopID == shopID && o.Status != orderStatusCancelled &&
+				o.Status != orderStatusDelivered &&
+				o.Status != orderStatusUnpayable {
 				return Order{}, ErrSlotBusy
 			}
 		}
@@ -530,9 +531,9 @@ func (m *Memory) createOrderLocked(
 	}
 	shopRow := m.shops[shop]
 	o := Order{
-		ID: orderID, UserID: userID, Status: "created", ShopID: shopID,
+		ID: orderID, UserID: userID, Status: orderStatusCreated, ShopID: shopID,
 		Items: nil, TotalMinor: 0,
-		AddressLine: shopRow.AddressLine, Slot: slot, Currency: "RUB", CreatedAt: time.Now().UTC(),
+		AddressLine: shopRow.AddressLine, Slot: slot, Currency: defaultCurrency, CreatedAt: time.Now().UTC(),
 	}
 	if o.ID == "" {
 		o.ID = uuid.NewString()
@@ -564,7 +565,7 @@ func (m *Memory) RecreateOrder(userID, orderID, slot string) (Order, error) {
 	if !ok || o.UserID != userID {
 		return Order{}, ErrNotFound
 	}
-	if o.Status != "unpayable" {
+	if o.Status != orderStatusUnpayable {
 		return Order{}, ErrConflict
 	}
 	// The fresh order rebuilds at the original order's shop: a cart picked
@@ -640,10 +641,10 @@ func (m *Memory) CancelOrder(userID, id string) (Order, error) {
 		return Order{}, ErrNotFound
 	}
 	switch o.Status {
-	case "paid", "delivering", "delivered":
+	case orderStatusPaid, orderStatusDelivering, orderStatusDelivered:
 		return Order{}, ErrConflict
 	}
-	o.Status = "cancelled"
+	o.Status = orderStatusCancelled
 
 	return *o, nil
 }
@@ -660,7 +661,7 @@ func (m *Memory) CreatePayment(
 		return Payment{}, ErrNotFound
 	}
 	// A conflicted order stays unpayable: no charge for a failed attempt.
-	if o.Status == "unpayable" {
+	if o.Status == orderStatusUnpayable {
 		return Payment{}, ErrUnpayable
 	}
 	if id, dup := m.payByOrd[orderID]; dup {
@@ -668,13 +669,13 @@ func (m *Memory) CreatePayment(
 	}
 	p := Payment{
 		ID: uuid.NewString(), OrderID: orderID, Provider: provider,
-		Status: "pending", AmountMinor: amount, Currency: currency,
+		Status: paymentStatusPending, AmountMinor: amount, Currency: currency,
 		ProviderPayment: "", IdempotencyKey: uuid.NewString(), CreatedAt: time.Now().UTC(),
 	}
 	m.payments[p.ID] = &p
 	m.payByOrd[orderID] = p.ID
-	if o.Status == "created" {
-		o.Status = "payment_pending"
+	if o.Status == orderStatusCreated {
+		o.Status = orderStatusPaymentPending
 	}
 
 	return p, nil
@@ -726,13 +727,13 @@ func (m *Memory) MarkPaymentSucceeded(paymentID, providerPayment string) error {
 	if !ok {
 		return ErrNotFound
 	}
-	if p.Status == "succeeded" {
+	if p.Status == paymentStatusSucceeded {
 		return nil // idempotent: stock was decremented on first success
 	}
 	o := m.orders[p.OrderID]
 	// A conflicted order stays unpayable: retries are refused even if stock
 	// recovered, only RecreateOrder spins a fresh order off the cart.
-	if o != nil && o.Status == "unpayable" {
+	if o != nil && o.Status == orderStatusUnpayable {
 		return &InsufficientStockError{Items: m.deadLinesLocked(o)}
 	}
 	if o != nil && o.ShopID != "" {
@@ -740,7 +741,7 @@ func (m *Memory) MarkPaymentSucceeded(paymentID, providerPayment string) error {
 		// A shortfall marks the order unpayable and names the dead lines;
 		// the payment stays pending so no money moves.
 		if short := m.deadLinesLocked(o); len(short) > 0 {
-			o.Status = "unpayable"
+			o.Status = orderStatusUnpayable
 
 			return &InsufficientStockError{Items: short}
 		}
@@ -749,10 +750,10 @@ func (m *Memory) MarkPaymentSucceeded(paymentID, providerPayment string) error {
 			m.stock[k] -= it.Qty
 		}
 	}
-	p.Status = "succeeded"
+	p.Status = paymentStatusSucceeded
 	p.ProviderPayment = providerPayment
 	if o != nil {
-		o.Status = "paid"
+		o.Status = orderStatusPaid
 	}
 
 	return nil
@@ -765,15 +766,15 @@ func (m *Memory) MarkPaymentRefunded(paymentID string, amountMinor int64) error 
 	if !ok {
 		return ErrNotFound
 	}
-	if p.Status == "refunded" || p.Status == "partially_refunded" {
+	if p.Status == paymentStatusRefunded || p.Status == paymentStatusPartiallyRefunded {
 		return ErrConflict
 	}
 	if amountMinor <= 0 || amountMinor >= p.AmountMinor {
-		p.Status = "refunded"
+		p.Status = paymentStatusRefunded
 
 		return nil
 	}
-	p.Status = "partially_refunded"
+	p.Status = paymentStatusPartiallyRefunded
 
 	return nil
 }
@@ -784,7 +785,7 @@ func (m *Memory) CreateUpload(u Upload) Upload {
 	u.ID = uuid.NewString()
 	u.CreatedAt = time.Now().UTC()
 	if u.Status == "" {
-		u.Status = "pending"
+		u.Status = uploadStatusPending
 	}
 	cp := u
 	m.uploads[cp.ID] = &cp

@@ -22,7 +22,8 @@ import (
 // API handler, which keeps its JSON 404 (registered in routes()).
 func MountStatic(mux *http.ServeMux, fsys fs.FS, api http.Handler) {
 	if fsys != nil {
-		if _, err := fs.Stat(fsys, "assets"); err == nil {
+		_, err := fs.Stat(fsys, "assets")
+		if err == nil {
 			fileServer := http.FileServer(http.FS(fsys))
 			mux.Handle(
 				"GET /assets/",
@@ -36,7 +37,8 @@ func MountStatic(mux *http.ServeMux, fsys fs.FS, api http.Handler) {
 
 	hasIndex := false
 	if fsys != nil {
-		if _, err := fs.Stat(fsys, "index.html"); err == nil {
+		_, err := fs.Stat(fsys, "index.html")
+		if err == nil {
 			hasIndex = true
 		}
 	}
@@ -53,10 +55,11 @@ func MountStatic(mux *http.ServeMux, fsys fs.FS, api http.Handler) {
 			return
 		}
 		if r.URL.Path != "/" {
-			if info, err := fs.Stat(
+			info, err := fs.Stat(
 				fsys,
 				strings.TrimPrefix(r.URL.Path, "/"),
-			); err == nil &&
+			)
+			if err == nil &&
 				!info.IsDir() {
 				http.ServeFileFS(w, r, fsys, strings.TrimPrefix(r.URL.Path, "/"))
 

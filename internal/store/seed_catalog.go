@@ -295,11 +295,21 @@ func buildCatalog() []Product {
 				vol = 1000
 			}
 			out = append(out, Product{
-				ID: "", SKU: sku, Name: name, Description: fmt.Sprintf(spec.descs[i%len(spec.descs)], style),
-				Kind: spec.kind, Brand: brand, AbvBp: abv, VolumeMl: vol, VintageYear: vintage,
-				PriceMinor: price, Currency: "RUB", Tags: spec.tags[i%len(spec.tags)],
-				PhotoURLs: []string{fmt.Sprintf("/img/seed/%s.jpg", strings.ToLower(sku))},
-				InStock:   i%25 != 24, CreatedAt: time.Time{},
+				ID:          "",
+				SKU:         sku,
+				Name:        name,
+				Description: fmt.Sprintf(spec.descs[i%len(spec.descs)], style),
+				Kind:        spec.kind,
+				Brand:       brand,
+				AbvBp:       abv,
+				VolumeMl:    vol,
+				VintageYear: vintage,
+				PriceMinor:  price,
+				Currency:    defaultCurrency,
+				Tags:        spec.tags[i%len(spec.tags)],
+				PhotoURLs:   []string{fmt.Sprintf("/img/seed/%s.jpg", strings.ToLower(sku))},
+				InStock:     i%25 != 24,
+				CreatedAt:   time.Time{},
 			})
 		}
 	}
@@ -313,7 +323,8 @@ func buildCatalog() []Product {
 func (m *Memory) SeedCatalog() int {
 	added := 0
 	for _, p := range buildCatalog() {
-		if _, err := m.CreateProduct(p); err == nil {
+		_, err := m.CreateProduct(p)
+		if err == nil {
 			added++
 		} else if !errors.Is(err, ErrConflict) {
 			// CreateProduct only fails on duplicate SKU; anything else

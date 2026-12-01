@@ -39,6 +39,7 @@ func TestOrderCreateNeedsShop(t *testing.T) {
 // lines, acked 200 so the provider does not retry; the order is marked
 // unpayable; no money moves.
 func TestWebhookStockConflict(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tokA, _ := registerToken(t, s, "whA@x.t")
 	tokB, _ := registerToken(t, s, "whB@x.t")

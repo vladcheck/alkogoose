@@ -8,6 +8,7 @@ import (
 // Ticket #11: sync endpoint revalidates against live stock; checkout drops
 // out-of-stock lines and refuses an emptied cart.
 func TestCheckoutSyncPreviewAndDrop(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	p1, p2 := firstTwoCatalogIDs(t, s)
 	tokB, _ := registerToken(t, s, "syncB@x.t")

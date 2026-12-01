@@ -13,6 +13,7 @@ import (
 
 func mustAdmin(t *testing.T, s *Server) string {
 	t.Helper()
+
 	return mustAdminToken(t, s)
 }
 
@@ -70,10 +71,24 @@ func TestCartErrorBranches(t *testing.T) {
 	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "carterr@x.t")
-	if rec := doReq(t, s, http.MethodGet, "/v1/cart", "bogus", nil); rec.Code != http.StatusUnauthorized {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodGet,
+		"/v1/cart",
+		"bogus",
+		nil,
+	); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("cart get unauth=%d", rec.Code)
 	}
-	if rec := doReq(t, s, http.MethodDelete, "/v1/cart", "bogus", nil); rec.Code != http.StatusUnauthorized {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodDelete,
+		"/v1/cart",
+		"bogus",
+		nil,
+	); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("cart clear unauth=%d", rec.Code)
 	}
 	if rec := doReq(t, s, http.MethodPut, "/v1/cart", tok, map[string]any{
@@ -103,7 +118,14 @@ func TestOrderPayBranches(t *testing.T) {
 	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "paybr@x.t")
-	if rec := doReq(t, s, http.MethodGet, "/v1/orders/nope", tok, nil); rec.Code != http.StatusNotFound {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodGet,
+		"/v1/orders/nope",
+		tok,
+		nil,
+	); rec.Code != http.StatusNotFound {
 		t.Fatalf("get unknown=%d", rec.Code)
 	}
 	if rec := doReq(
@@ -134,7 +156,8 @@ func TestOrderPayBranches(t *testing.T) {
 	var gv struct {
 		Payment map[string]any `json:"payment"`
 	}
-	if err := json.Unmarshal(get.Body.Bytes(), &gv); err != nil {
+	err := json.Unmarshal(get.Body.Bytes(), &gv)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if gv.Payment["status"] != "pending" {
@@ -317,7 +340,14 @@ func TestUploadMeVibeBranches(t *testing.T) {
 	); rec.Code != http.StatusBadRequest {
 		t.Fatalf("upload bad body=%d", rec.Code)
 	}
-	if rec := doReq(t, s, http.MethodDelete, "/v1/uploads/nope", tok, nil); rec.Code != http.StatusNotFound {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodDelete,
+		"/v1/uploads/nope",
+		tok,
+		nil,
+	); rec.Code != http.StatusNotFound {
 		t.Fatalf("upload del unknown=%d", rec.Code)
 	}
 	if rec := doReq(
@@ -344,7 +374,8 @@ func TestUploadMeVibeBranches(t *testing.T) {
 	var uv struct {
 		UploadID string `json:"upload_id"`
 	}
-	if err := json.Unmarshal(up.Body.Bytes(), &uv); err != nil {
+	err := json.Unmarshal(up.Body.Bytes(), &uv)
+	if err != nil {
 		t.Fatal(err)
 	}
 	putReq := httptest.NewRequest(
@@ -410,11 +441,25 @@ func TestUploadMeVibeBranches(t *testing.T) {
 	); rec.Code != http.StatusNotFound {
 		t.Fatalf("addr del unknown=%d", rec.Code)
 	}
-	if rec := doReq(t, s, http.MethodGet, "/v1/users/nope", tok, nil); rec.Code != http.StatusNotFound {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodGet,
+		"/v1/users/nope",
+		tok,
+		nil,
+	); rec.Code != http.StatusNotFound {
 		t.Fatalf("public user unknown=%d", rec.Code)
 	}
 	// named public user (FullName set) exercises the name branch
-	patch := doReq(t, s, http.MethodPatch, "/v1/me", tok, map[string]string{"full_name": "Test User"})
+	patch := doReq(
+		t,
+		s,
+		http.MethodPatch,
+		"/v1/me",
+		tok,
+		map[string]string{"full_name": "Test User"},
+	)
 	if patch.Code != http.StatusOK {
 		t.Fatalf("me patch=%d", patch.Code)
 	}
@@ -481,7 +526,14 @@ func TestCatalogFilterBranches(t *testing.T) {
 			t.Fatalf("%s: code=%d body=%s", q, r.Code, r.Body.String())
 		}
 	}
-	if r := doReq(t, s, http.MethodGet, "/v1/catalog?page_size=100000", "", nil); r.Code != http.StatusOK {
+	if r := doReq(
+		t,
+		s,
+		http.MethodGet,
+		"/v1/catalog?page_size=100000",
+		"",
+		nil,
+	); r.Code != http.StatusOK {
 		t.Fatalf("clamp=%d", r.Code)
 	} else {
 		var out struct {
@@ -489,14 +541,22 @@ func TestCatalogFilterBranches(t *testing.T) {
 				PageSize int `json:"page_size"`
 			} `json:"page"`
 		}
-		if err := json.Unmarshal(r.Body.Bytes(), &out); err != nil {
+		err := json.Unmarshal(r.Body.Bytes(), &out)
+		if err != nil {
 			t.Fatal(err)
 		}
 		if out.Page.PageSize != 100 {
 			t.Fatalf("page_size=%d", out.Page.PageSize)
 		}
 	}
-	if r := doReq(t, s, http.MethodGet, "/v1/catalog/nope", "", nil); r.Code != http.StatusNotFound {
+	if r := doReq(
+		t,
+		s,
+		http.MethodGet,
+		"/v1/catalog/nope",
+		"",
+		nil,
+	); r.Code != http.StatusNotFound {
 		t.Fatalf("catalog get unknown=%d", r.Code)
 	}
 }

@@ -22,7 +22,8 @@ func TestRegisterAgeGate(t *testing.T) {
 	if c := reg("minor@x.t", "Minor Buyer", minorBirth); c != http.StatusUnprocessableEntity {
 		t.Fatalf("underage code=%d, want 422", c)
 	}
-	if _, err := s.Store.UserByEmail("minor@x.t"); err == nil {
+	_, err := s.Store.UserByEmail("minor@x.t")
+	if err == nil {
 		t.Fatal("underage user must not be created")
 	}
 	if c := reg("nodate@x.t", "No Date", "not-a-date"); c != http.StatusBadRequest {

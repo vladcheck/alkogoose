@@ -8,7 +8,8 @@ import (
 
 func decodeBody(t *testing.T, recBody []byte, v any) {
 	t.Helper()
-	if err := json.Unmarshal(recBody, v); err != nil {
+	err := json.Unmarshal(recBody, v)
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -32,6 +33,7 @@ func firstTwoCatalogIDs(t *testing.T, s *Server) (string, string) {
 // Ticket #7: the cart carries the picked shop readable alongside lines;
 // over-qty writes are rejected with live counts; switching wipes lines.
 func TestCartShopEndpoints(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "shopcart@x.t")
 	pid := firstCatalogID(t, s)
@@ -56,7 +58,14 @@ func TestCartShopEndpoints(t *testing.T) {
 	); rec.Code != http.StatusBadRequest {
 		t.Fatalf("unknown shop code=%d, want 400", rec.Code)
 	}
-	rec := doReq(t, s, http.MethodPut, "/v1/cart/shop", tok, map[string]string{"shop_id": shops[0].ID})
+	rec := doReq(
+		t,
+		s,
+		http.MethodPut,
+		"/v1/cart/shop",
+		tok,
+		map[string]string{"shop_id": shops[0].ID},
+	)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("pick shop code=%d body=%s", rec.Code, rec.Body.String())
 	}

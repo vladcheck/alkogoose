@@ -22,7 +22,8 @@ func TestNotePaymentSucceededKeepsShopPick(t *testing.T) {
 		},
 	)
 	shop := mustPickShop(t, s, "payshop-u")
-	if err := s.ReplaceCart("payshop-u", []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
+	err := s.ReplaceCart("payshop-u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	o, err := s.CreateOrderFromCart("payshop-u", "")
@@ -33,7 +34,8 @@ func TestNotePaymentSucceededKeepsShopPick(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.MarkPaymentSucceeded(pay.ID, "ext"); err != nil {
+	err = s.MarkPaymentSucceeded(pay.ID, "ext")
+	if err != nil {
 		t.Fatal(err)
 	}
 	s.NotePaymentSucceeded(o.ID)
@@ -64,23 +66,29 @@ func TestSlotBusyScopedByShop(t *testing.T) {
 	}
 	slot := "10:00–12:00"
 	for i, u := range []string{"slots-a", "slots-b"} {
-		if err := s.SetCartShop(u, shops[i].ID); err != nil {
+		err := s.SetCartShop(u, shops[i].ID)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if err := s.ReplaceCart(u, []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
+		err = s.ReplaceCart(u, []store.CartLine{{ProductID: p.ID, Qty: 1}})
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := s.CreateOrderFromCart("slots-a", slot); err != nil {
+	_, err := s.CreateOrderFromCart("slots-a", slot)
+	if err != nil {
 		t.Fatalf("first create: %v", err)
 	}
-	if _, err := s.CreateOrderFromCart("slots-b", slot); err != nil {
+	_, err = s.CreateOrderFromCart("slots-b", slot)
+	if err != nil {
 		t.Fatalf("same slot at another shop must not be busy, got %v", err)
 	}
-	if err := s.ReplaceCart("slots-a", []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
+	err = s.ReplaceCart("slots-a", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateOrderFromCart("slots-a", slot); !errors.Is(err, store.ErrSlotBusy) {
+	_, err = s.CreateOrderFromCart("slots-a", slot)
+	if !errors.Is(err, store.ErrSlotBusy) {
 		t.Fatalf("second create at the same shop = %v, want ErrSlotBusy", err)
 	}
 }
@@ -103,23 +111,28 @@ func TestRecreateOrderCrossShopConflict(t *testing.T) {
 	shopA, shopB := shops[0].ID, shops[1].ID
 	have := s.StockOf(p.ID, shopA)
 	drainer := "recshop-drain"
-	if err := s.SetCartShop(drainer, shopA); err != nil {
+	err := s.SetCartShop(drainer, shopA)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceCart(
+	err = s.ReplaceCart(
 		drainer,
 		[]store.CartLine{{ProductID: p.ID, Qty: have - 1}},
-	); err != nil {
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := mustPay(t, s, drainer); err != nil {
+	err = mustPay(t, s, drainer)
+	if err != nil {
 		t.Fatal(err)
 	}
 	loser := "recshop-loser"
-	if err := s.SetCartShop(loser, shopA); err != nil {
+	err = s.SetCartShop(loser, shopA)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceCart(loser, []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
+	err = s.ReplaceCart(loser, []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	o, err := s.CreateOrderFromCart(loser, "")
@@ -127,31 +140,38 @@ func TestRecreateOrderCrossShopConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	winner := "recshop-winner"
-	if err := s.SetCartShop(winner, shopA); err != nil {
+	err = s.SetCartShop(winner, shopA)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceCart(winner, []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
+	err = s.ReplaceCart(winner, []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := mustPay(t, s, winner); err != nil {
+	err = mustPay(t, s, winner)
+	if err != nil {
 		t.Fatal(err)
 	}
 	pay, err := s.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lerr *store.InsufficientStockError
-	if err := s.MarkPaymentSucceeded(pay.ID, "ext"); !errors.As(err, &lerr) {
+	err = s.MarkPaymentSucceeded(pay.ID, "ext")
+	lerr, _ := errors.AsType[*store.InsufficientStockError](err)
+	if lerr == nil {
 		t.Fatalf("lost race = %v, want *InsufficientStockError", err)
 	}
 	// Switch the cart to another shop, then recreate.
-	if err := s.SetCartShop(loser, shopB); err != nil {
+	err = s.SetCartShop(loser, shopB)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceCart(loser, []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
+	err = s.ReplaceCart(loser, []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.RecreateOrder(loser, o.ID, ""); !errors.Is(err, store.ErrShopConflict) {
+	_, err = s.RecreateOrder(loser, o.ID, "")
+	if !errors.Is(err, store.ErrShopConflict) {
 		t.Fatalf("recreate across shops = %v, want ErrShopConflict", err)
 	}
 	if got, _ := s.OrderByID(o.ID); got.Status != "unpayable" {
@@ -166,13 +186,16 @@ func TestRecreateOrderCrossShopConflict(t *testing.T) {
 			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
 		},
 	)
-	if err := s.SetCartShop(loser, shopA); err != nil {
+	err = s.SetCartShop(loser, shopA)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceCart(loser, []store.CartLine{{ProductID: p2.ID, Qty: 1}}); err != nil {
+	err = s.ReplaceCart(loser, []store.CartLine{{ProductID: p2.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.RecreateOrder(loser, o.ID, ""); err != nil {
+	_, err = s.RecreateOrder(loser, o.ID, "")
+	if err != nil {
 		t.Fatalf("recreate at the order's shop: %v", err)
 	}
 }

@@ -16,9 +16,24 @@ type seedUser struct {
 
 // seedUsers is the full 20-account roster: 3 admins + 17 buyers.
 var seedUsers = []seedUser{
-	{email: "admin@alkogoose.local", fullName: "Александр Волков", role: auth.AdminRole, address: ""},
-	{email: "sommelier@alkogoose.local", fullName: "Елена Соколова", role: auth.AdminRole, address: ""},
-	{email: "manager@alkogoose.local", fullName: "Дмитрий Орлов", role: auth.AdminRole, address: ""},
+	{
+		email:    "admin@alkogoose.local",
+		fullName: "Александр Волков",
+		role:     auth.AdminRole,
+		address:  "",
+	},
+	{
+		email:    "sommelier@alkogoose.local",
+		fullName: "Елена Соколова",
+		role:     auth.AdminRole,
+		address:  "",
+	},
+	{
+		email:    "manager@alkogoose.local",
+		fullName: "Дмитрий Орлов",
+		role:     auth.AdminRole,
+		address:  "",
+	},
 	{
 		email:    "ivan.petrov@example.com",
 		fullName: "Иван Петров",
@@ -154,7 +169,7 @@ func (m *Memory) SeedUsers(adminHash, buyerHash string) int {
 
 		if s.role == auth.BuyerRole {
 			m.AddAddress(Address{
-				ID: "", UserID: u.ID, Label: "home", Line: s.address, City: "Moscow",
+				ID: "", UserID: u.ID, Label: "home", Line: s.address, City: seedCity,
 				Postal: "", IsDefault: true,
 			})
 		}

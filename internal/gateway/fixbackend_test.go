@@ -161,12 +161,19 @@ func TestDeleteMe(t *testing.T) {
 	u, _ := s.Store.UserByEmail("gone@x.t")
 	_, _ = registerToken(t, s, "admkeep@x.t")
 	admin, _ := s.Store.UserByEmail("admkeep@x.t")
-	admin, _ = s.Store.SetUserRole(admin.ID, auth.AdminRole)
+	_, _ = s.Store.SetUserRole(admin.ID, auth.AdminRole)
 	del := doReq(t, s, http.MethodDelete, "/v1/me", tok, nil)
 	if del.Code != http.StatusNoContent {
 		t.Fatalf("delete code=%d body=%s", del.Code, del.Body.String())
 	}
-	if code := doReq(t, s, http.MethodGet, "/v1/me", tok, nil).Code; code != http.StatusUnauthorized {
+	if code := doReq(
+		t,
+		s,
+		http.MethodGet,
+		"/v1/me",
+		tok,
+		nil,
+	).Code; code != http.StatusUnauthorized {
 		t.Fatalf("me-after-delete code=%d", code)
 	}
 	if code := doReq(
@@ -179,7 +186,14 @@ func TestDeleteMe(t *testing.T) {
 	).Code; code != http.StatusUnauthorized {
 		t.Fatalf("refresh-after-delete code=%d", code)
 	}
-	if code := doReq(t, s, http.MethodDelete, "/v1/me", tok, nil).Code; code != http.StatusUnauthorized {
+	if code := doReq(
+		t,
+		s,
+		http.MethodDelete,
+		"/v1/me",
+		tok,
+		nil,
+	).Code; code != http.StatusUnauthorized {
 		t.Fatalf("second delete code=%d", code)
 	}
 	got, err := s.Store.OrderByID(o.ID)

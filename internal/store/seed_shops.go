@@ -15,19 +15,19 @@ func seedShopDefs() []Shop {
 			ID:          uuid.NewMD5(uuid.NameSpaceDNS, []byte("alkogoose-shop-center")).String(),
 			Name:        "Alkogoose — Tverskaya",
 			AddressLine: "ул. Тверская, 12, Москва",
-			City:        "Moscow",
+			City:        seedCity,
 		},
 		{
 			ID:          uuid.NewMD5(uuid.NameSpaceDNS, []byte("alkogoose-shop-north")).String(),
 			Name:        "Alkogoose — Sever",
 			AddressLine: "Дмитровское шоссе, 55, Москва",
-			City:        "Moscow",
+			City:        seedCity,
 		},
 		{
 			ID:          uuid.NewMD5(uuid.NameSpaceDNS, []byte("alkogoose-shop-south")).String(),
 			Name:        "Alkogoose — Yug",
 			AddressLine: "Каширское шоссе, 39, Москва",
-			City:        "Moscow",
+			City:        seedCity,
 		},
 	}
 }
