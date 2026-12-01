@@ -38,6 +38,7 @@ dist/
 coverage/
 test-results/
 playwright-report/
+coverage.out
 
 *storybook.log
 storybook-static
