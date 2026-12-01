@@ -62,6 +62,13 @@ export function OrderPage(): ReactNode {
 
   const load = useCallback(
     async (orderId: string): Promise<void> => {
+      // Per-order UI state must not leak across orders: recreate navigates to
+      // a fresh order reusing this component, and stale unpayable would hide
+      // its pay button.
+      setUnpayable(false);
+      setDeadLines(null);
+      setPaymentUrl(null);
+      setError(null);
       try {
         const fresh = await getOrder(client, orderId);
         setOrder(fresh);
