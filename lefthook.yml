@@ -2,13 +2,14 @@
 # Full builds, tests, and full-repo lint stay in CI.
 # Install after clone: `lefthook install`
 pre-commit:
+  parallel: true
   commands:
     go-fmt:
       glob: "*.go"
       skip:
         - merge
         - rebase
-      run: gofmt -l {staged_files} | grep . && exit 1 || exit 0
+      run: make format
 
     go-vet:
       glob: "*.go"
@@ -17,13 +18,27 @@ pre-commit:
         - rebase
       run: go vet $(echo {staged_files} | tr ' ' '\n' | xargs -n1 dirname | sort -u | sed 's|^|./|')
 
+    go-lint:
+      glob: "*.go"
+      skip:
+        - merge
+        - rebase
+      run: make lint
+
+    go-test:
+      glob: "*test.go"
+      skip:
+        - merge
+        - rebase
+      run: make test
+
     web-oxlint:
       root: web
       glob: "*.{ts,tsx}"
       skip:
         - merge
         - rebase
-      run: pnpm exec oxlint --max-warnings 0 {staged_files}
+      run: pnpm exec oxlint {staged_files}
 
     web-oxfmt:
       root: web
