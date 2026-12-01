@@ -11,16 +11,21 @@ import (
 func TestVibeNormalize(t *testing.T) {
 	t.Parallel()
 	got := vibeTokenize("Лёгкое КРАСНОЕ, сухое! для ужина")
-	for _, want := range []string{"легкое", "красное", "сухое", "ужина"} {
+	// Tokenizer keeps every token (phrase matching needs stop-words);
+	// lowercases and maps ё->е.
+	for _, want := range []string{"легкое", "красное", "сухое", "для", "ужина"} {
 		if !slices.Contains(got, want) {
-			t.Fatalf("vibeTokenize = %q, want token %q (e->е, lowercase)", got, want)
+			t.Fatalf("vibeTokenize = %q, want token %q (ё->е, lowercase)", got, want)
 		}
 	}
-	// Stop-words are dropped.
-	for _, stop := range []string{"для"} {
-		if slices.Contains(got, stop) {
-			t.Fatalf("vibeTokenize = %q, stop-word %q must be dropped", got, stop)
+	// Stop-words are flagged for token-level matching.
+	for _, stop := range []string{"для", "с", "и"} {
+		if !vibeIsStop(stop) {
+			t.Fatalf("vibeIsStop(%q) = false, want true", stop)
 		}
+	}
+	if vibeIsStop("сухое") {
+		t.Fatal("vibeIsStop(сухое) = true, want false")
 	}
 }
 
@@ -106,10 +111,10 @@ func TestVibeScoreWeightsTagOverDescOverKind(t *testing.T) {
 	taggy := store.Product{Kind: "other", Name: "Plain", Description: "plain", Tags: []string{"dry"}}
 	descy := store.Product{Kind: "other", Name: "Plain", Description: "very dry taste", Tags: []string{}}
 	kindy := store.Product{Kind: "wine", Name: "Plain", Description: "plain", Tags: []string{}}
-	words := vibeTokenize("сухое вино")
-	sTag, _ := scoreRecommendProduct(taggy, words, nil)
-	sDesc, _ := scoreRecommendProduct(descy, words, nil)
-	sKind, _ := scoreRecommendProduct(kindy, words, nil)
+	an := vibeAnalyzeWords(vibeTokenize("сухое вино"))
+	sTag, _ := scoreRecommendProduct(taggy, an, nil)
+	sDesc, _ := scoreRecommendProduct(descy, an, nil)
+	sKind, _ := scoreRecommendProduct(kindy, an, nil)
 	if !(sTag > sDesc) {
 		t.Fatalf("tag hit (%v) must beat desc hit (%v)", sTag, sDesc)
 	}
@@ -122,9 +127,9 @@ func TestVibeOccasionImpliedBoost(t *testing.T) {
 	t.Parallel()
 	withParty := store.Product{Kind: "beer", Name: "L", Description: "", Tags: []string{"party"}}
 	without := store.Product{Kind: "beer", Name: "L", Description: "", Tags: []string{"plain"}}
-	words := vibeTokenize("вечер с друзьями")
-	sWith, _ := scoreRecommendProduct(withParty, words, nil)
-	sWithout, _ := scoreRecommendProduct(without, words, nil)
+	an := vibeAnalyzeWords(vibeTokenize("вечер с друзьями"))
+	sWith, _ := scoreRecommendProduct(withParty, an, nil)
+	sWithout, _ := scoreRecommendProduct(without, an, nil)
 	if !(sWith > sWithout) {
 		t.Fatalf("occasion-implying text must boost matching product (%v vs %v)", sWith, sWithout)
 	}
@@ -133,10 +138,10 @@ func TestVibeOccasionImpliedBoost(t *testing.T) {
 func TestVibeReasonDeterministic(t *testing.T) {
 	t.Parallel()
 	p := store.Product{Kind: "wine", Name: "Dry Red", Description: "dry red", Tags: []string{"dry", "red"}}
-	words := vibeTokenize("красное сухое")
-	s, hits := scoreRecommendProduct(p, words, nil)
-	r1 := recommendReason(recommendScored{p: p, score: s, hits: hits}, nil, nil)
-	r2 := recommendReason(recommendScored{p: p, score: s, hits: hits}, nil, nil)
+	an := vibeAnalyzeWords(vibeTokenize("красное сухое"))
+	s, hits := scoreRecommendProduct(p, an, nil)
+	r1 := recommendReason(recommendScored{p: p, score: s, hits: hits, phrases: an.phrases}, nil, nil)
+	r2 := recommendReason(recommendScored{p: p, score: s, hits: hits, phrases: an.phrases}, nil, nil)
 	if r1 != r2 || r1 == "" || r1 == "popular pick" {
 		t.Fatalf("reason must be deterministic and specific, got %q / %q", r1, r2)
 	}
