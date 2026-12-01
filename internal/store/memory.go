@@ -1,39 +1,45 @@
 package store
 
 import (
+	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/vladcheck/alkogoose/internal/auth"
+	"github.com/vladcheck/alkogoose/internal/events"
 )
 
 // Memory is a mutex-guarded in-memory Store implementation.
 type Memory struct {
-	mu        sync.RWMutex
-	users     map[string]User
-	byEmail   map[string]string
-	profiles  map[string]*Profile
-	addresses map[string][]Address
-	products  map[string]*Product
-	skuIndex  map[string]string
-	order     []string
-	products_ []string
-	carts     map[string][]CartLine
-	cartShops map[string]string
-	orders    map[string]*Order
-	payments  map[string]*Payment
-	payByOrd  map[string]string
-	uploads   map[string]*Upload
-	blobs     map[string][]byte
-	occasions []Occasion
-	feedback  []Feedback
-	shops     []Shop
-	shopIdx   map[string]int
-	stock     map[stockKey]int
+	mu           sync.RWMutex
+	users        map[string]User
+	byEmail      map[string]string
+	profiles     map[string]*Profile
+	addresses    map[string][]Address
+	products     map[string]*Product
+	skuIndex     map[string]string
+	order        []string
+	products_    []string
+	carts        map[string][]CartLine
+	cartShops    map[string]string
+	orders       map[string]*Order
+	payments     map[string]*Payment
+	payByOrd     map[string]string
+	uploads      map[string]*Upload
+	blobs        map[string][]byte
+	occasions    []Occasion
+	feedback     []Feedback
+	shops        []Shop
+	shopIdx      map[string]int
+	stock        map[stockKey]int
+	outbox       []events.OutboxRecord
+	outboxPub    map[int64]bool
+	nextOutboxID int64
 }
 
 // NewMemory builds an empty Memory store.
@@ -48,7 +54,8 @@ func NewMemory() *Memory {
 		payByOrd: make(map[string]string), uploads: make(map[string]*Upload),
 		blobs: make(map[string][]byte), occasions: defaultOccasions,
 		feedback: nil, shops: nil, shopIdx: make(map[string]int),
-		stock: make(map[stockKey]int),
+		stock: make(map[stockKey]int), outboxPub: make(map[int64]bool),
+		outbox: nil, nextOutboxID: 0,
 	}
 }
 
@@ -460,8 +467,21 @@ func (m *Memory) DeleteUser(userID string) error {
 func (m *Memory) CreateOrderFromCart(userID, slot string) (Order, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	o, err := m.createOrderLocked(userID, m.carts[userID], "", slot, nil)
+	if err != nil {
+		return Order{}, err
+	}
+	raw, err := outboxEventPayload(o.ID, events.EventOrderCreated, map[string]string{
+		"total_minor": strconv.FormatInt(o.TotalMinor, 10),
+		"shop_id":     o.ShopID,
+		"slot":        o.Slot,
+	})
+	if err != nil {
+		return Order{}, err
+	}
+	m.appendOutbox(o.ID, events.EventOrderCreated, raw)
 
-	return m.createOrderLocked(userID, m.carts[userID], "", slot, nil)
+	return o, nil
 }
 
 // RecreateOrder builds a fresh order from the current cart minus the dead
@@ -498,8 +518,22 @@ func (m *Memory) RecreateOrder(userID, orderID, slot string) (Order, error) {
 	if slot == "" {
 		slot = o.Slot
 	}
+	nu, err := m.createOrderLocked(userID, m.carts[userID], "", slot, dead)
+	if err != nil {
+		return Order{}, err
+	}
+	raw, err := outboxEventPayload(nu.ID, events.EventOrderCreated, map[string]string{
+		"total_minor":   strconv.FormatInt(nu.TotalMinor, 10),
+		"shop_id":       nu.ShopID,
+		"slot":          nu.Slot,
+		"prev_order_id": orderID,
+	})
+	if err != nil {
+		return Order{}, err
+	}
+	m.appendOutbox(nu.ID, events.EventOrderCreated, raw)
 
-	return m.createOrderLocked(userID, m.carts[userID], "", slot, dead)
+	return nu, nil
 }
 
 func (m *Memory) OrdersOf(userID string) []Order {
@@ -553,6 +587,11 @@ func (m *Memory) CancelOrder(userID, id string) (Order, error) {
 		return Order{}, ErrConflict
 	}
 	o.Status = orderStatusCancelled
+	raw, err := outboxEventPayload(id, events.EventOrderCancelled, nil)
+	if err != nil {
+		return Order{}, err
+	}
+	m.appendOutbox(id, events.EventOrderCancelled, raw)
 
 	return *o, nil
 }
@@ -643,9 +682,20 @@ func (m *Memory) MarkPaymentSucceeded(paymentID, providerPayment string) error {
 	}
 	p.Status = paymentStatusSucceeded
 	p.ProviderPayment = providerPayment
+	var totalMinor int64
 	if o != nil {
 		o.Status = orderStatusPaid
+		totalMinor = o.TotalMinor
 	}
+	raw, err := outboxEventPayload(p.OrderID, events.EventOrderPaid, map[string]string{
+		"total_minor": strconv.FormatInt(totalMinor, 10),
+		"payment_id":  paymentID,
+		"provider":    p.Provider,
+	})
+	if err != nil {
+		return err
+	}
+	m.appendOutbox(p.OrderID, events.EventOrderPaid, raw)
 
 	return nil
 }
@@ -802,6 +852,38 @@ func (m *Memory) Feedbacks() []Feedback {
 	defer m.mu.RUnlock()
 
 	return slices.Clone(m.feedback)
+}
+
+// ClaimOutboxBatch returns up to limit unpublished rows in ID order.
+func (m *Memory) ClaimOutboxBatch(_ context.Context, limit int) ([]events.OutboxRecord, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	var out []events.OutboxRecord
+	for _, rec := range m.outbox {
+		if m.outboxPub[rec.ID] {
+			continue
+		}
+		out = append(out, rec)
+		if len(out) >= limit {
+			break
+		}
+	}
+
+	return out, nil
+}
+
+// MarkOutboxPublished flags the given IDs as published; empty ids is a no-op.
+func (m *Memory) MarkOutboxPublished(_ context.Context, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, id := range ids {
+		m.outboxPub[id] = true
+	}
+
+	return nil
 }
 
 // createOrderLocked snapshots explicit lines at the cart's picked shop. Dead
@@ -986,4 +1068,17 @@ func paginate[T any](all []T, page, pageSize int) []T {
 	end := min(start+pageSize, len(all))
 
 	return all[start:end]
+}
+
+// appendOutbox queues one unpublished event; the caller must hold m.mu.
+// IDs start at 1 in claim order.
+func (m *Memory) appendOutbox(orderID, event string, payload []byte) {
+	m.nextOutboxID++
+	m.outbox = append(m.outbox, events.OutboxRecord{
+		ID:        m.nextOutboxID,
+		OrderID:   orderID,
+		Event:     event,
+		Payload:   payload,
+		CreatedAt: time.Now().UTC(),
+	})
 }
