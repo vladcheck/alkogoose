@@ -8,6 +8,16 @@ import (
 	"github.com/vladcheck/alkogoose/internal/auth"
 )
 
+func newReq(t *testing.T, method, target string) *http.Request {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, target, nil)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+
+	return req
+}
+
 func TestMiddlewareAllowsValidBearer(t *testing.T) {
 	t.Parallel()
 	m := auth.NewManager("s")
@@ -21,7 +31,7 @@ func TestMiddlewareAllowsValidBearer(t *testing.T) {
 		got = c
 		w.WriteHeader(http.StatusOK)
 	}))
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := newReq(t, http.MethodGet, "/")
 	req.Header.Set("Authorization", "Bearer "+tok)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -44,7 +54,7 @@ func TestMiddlewareRejects(t *testing.T) {
 		"junk":    "Bearer junk",
 		"noschem": "Token abc",
 	} {
-		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req := newReq(t, http.MethodGet, "/")
 		if hdr != "" {
 			req.Header.Set("Authorization", hdr)
 		}
@@ -75,7 +85,7 @@ func TestRequireRole(t *testing.T) {
 		"buyer": {buyerTok, http.StatusForbidden},
 		"none":  {"", http.StatusUnauthorized},
 	} {
-		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req := newReq(t, http.MethodGet, "/")
 		if tc.tok != "" {
 			req.Header.Set("Authorization", "Bearer "+tc.tok)
 		}

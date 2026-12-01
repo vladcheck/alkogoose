@@ -57,7 +57,7 @@ func doReq(
 			t.Fatal(err)
 		}
 	}
-	req := httptest.NewRequest(method, path, &buf)
+	req := newReq(t, method, path, &buf)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -660,7 +660,7 @@ func TestVibeUploadsWebhook(t *testing.T) {
 			UploadID string `json:"upload_id"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &up)
-		putReq := httptest.NewRequest(
+		putReq := newReq(t,
 			http.MethodPut,
 			"/v1/uploads/"+up.UploadID+"/blob",
 			bytes.NewReader([]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}),
@@ -689,7 +689,7 @@ func TestVibeUploadsWebhook(t *testing.T) {
 			if data != nil {
 				body = bytes.NewReader(data)
 			}
-			req := httptest.NewRequest(http.MethodPut, "/v1/uploads/"+id+"/blob", body)
+			req := newReq(t, http.MethodPut, "/v1/uploads/"+id+"/blob", body)
 			if ct != "" {
 				req.Header.Set("Content-Type", ct)
 			}
@@ -703,7 +703,7 @@ func TestVibeUploadsWebhook(t *testing.T) {
 		}
 		getBlob := func(tok, id string) *httptest.ResponseRecorder {
 			t.Helper()
-			req := httptest.NewRequest(http.MethodGet, "/v1/uploads/"+id+"/blob", nil)
+			req := newReq(t, http.MethodGet, "/v1/uploads/"+id+"/blob", nil)
 			if tok != "" {
 				req.Header.Set("Authorization", "Bearer "+tok)
 			}
@@ -842,7 +842,7 @@ func TestVibeUploadsWebhook(t *testing.T) {
 	})
 	t.Run("webhook bad sig 401 + good 200", func(t *testing.T) {
 		t.Parallel()
-		bad := httptest.NewRequest(
+		bad := newReq(t,
 			http.MethodPost,
 			"/v1/webhooks/payment",
 			bytes.NewBufferString(`{"provider":"stub","payload":{}}`),
@@ -861,7 +861,7 @@ func TestAdmin(t *testing.T) {
 	buyerTok, _ := registerToken(t, s, "buyer@x.t")
 	hash, _ := auth.HashPassword("irrelevant-test-hash-input")
 	s.Store.SeedAdmin("admin@alkogoose.local", hash)
-	_, _ = registerToken(t, s, "boss@x.t")
+	registerToken(t, s, "boss@x.t")
 	admin2, _ := s.Store.UserByEmail("boss@x.t")
 	admin2, _ = s.Store.SetUserRole(admin2.ID, auth.AdminRole)
 	adminTok, err := s.Auth.SignAccess(admin2.ID, []auth.UserRole{auth.AdminRole})

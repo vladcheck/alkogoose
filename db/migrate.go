@@ -26,6 +26,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"errors"
@@ -167,13 +168,15 @@ func Stamp(connStr string, upTo int64) error {
 		return err
 	}
 	defer conn.Close()
-	_, err = conn.Exec(versionTableDDL)
+	ctx := context.Background()
+	_, err = conn.ExecContext(ctx, versionTableDDL)
 	if err != nil {
 		return fmt.Errorf("db: stamp: ensure %s: %w", versionTable, err)
 	}
 
 	for v := int64(1); v <= upTo; v++ {
-		_, err := conn.Exec(
+		_, err := conn.ExecContext(
+			ctx,
 			`INSERT INTO goose_db_version (version_id, is_applied) SELECT $1, TRUE WHERE NOT EXISTS (SELECT 1 FROM goose_db_version WHERE version_id = $1 AND is_applied)`,
 			v,
 		)

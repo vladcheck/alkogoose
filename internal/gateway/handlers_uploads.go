@@ -241,5 +241,6 @@ func (s *Server) handleUploadBlobGet(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", up.ContentType)
 	}
 	w.WriteHeader(http.StatusOK)
+	// Client may disconnect mid-stream; nothing useful to do.
 	_, _ = io.Copy(w, bytes.NewReader(data))
 }

@@ -76,7 +76,7 @@ func newTestPostgres(t *testing.T) *store.Postgres {
 			return
 		}
 		defer admin2.Close()
-		_, _ = admin2.Exec(ctx, `DROP DATABASE IF EXISTS "`+dbName+`" WITH (FORCE)`)
+		admin2.Exec(ctx, `DROP DATABASE IF EXISTS "`+dbName+`" WITH (FORCE)`)
 	})
 
 	return st

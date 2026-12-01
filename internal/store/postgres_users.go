@@ -225,6 +225,7 @@ func (p *Postgres) ProfileOf(userID string) Profile {
 func (p *Postgres) UpdateProfile(userID string, fn func(*Profile)) Profile {
 	cur := p.ProfileOf(userID)
 	fn(&cur)
+	// Persisted write for nonexistent users cannot satisfy the FK; best-effort.
 	_, _ = p.pool.Exec(
 		pgCtx(),
 		`INSERT INTO profiles(user_id,full_name,birthdate,avatar_media_id,avatar_url,age_verified,updated_at)
@@ -257,6 +258,7 @@ func (p *Postgres) MarkUserAgeVerified(userID string) {
 	if err == nil && res.RowsAffected() > 0 {
 		return
 	}
+	// Fallback upsert is best-effort; the primary path already reported errors.
 	_, _ = p.pool.Exec(
 		ctx,
 		`INSERT INTO profiles(user_id,age_verified) VALUES($1::uuid,true) ON CONFLICT(user_id) DO UPDATE SET age_verified=true, updated_at=now()`,

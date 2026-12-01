@@ -85,7 +85,7 @@ func TestWebhookSuccessMarksPaid(t *testing.T) {
 	mac := hmac.New(sha256.New, []byte("whsecret"))
 	mac.Write(body)
 	sig := hex.EncodeToString(mac.Sum(nil))
-	req := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(body))
+	req := newReq(t, http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(body))
 	req.Header.Set("X-Signature", sig)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
@@ -108,7 +108,7 @@ func TestWebhookSuccessMarksPaid(t *testing.T) {
 	}
 	mac2 := hmac.New(sha256.New, []byte("whsecret"))
 	mac2.Write(body2)
-	req2 := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(body2))
+	req2 := newReq(t, http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(body2))
 	req2.Header.Set("X-Signature", hex.EncodeToString(mac2.Sum(nil)))
 	rec2 := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec2, req2)
@@ -232,7 +232,7 @@ func TestPublicUserPrivacyName(t *testing.T) {
 func TestPaginationParity(t *testing.T) {
 	t.Parallel()
 	s := newTestServer()
-	_, _ = registerToken(t, s, "adm1@x.t")
+	registerToken(t, s, "adm1@x.t")
 	au0, _ := s.Store.UserByEmail("adm1@x.t")
 	au0, _ = s.Store.SetUserRole(au0.ID, auth.AdminRole)
 	adminTok, err := s.Auth.SignAccess(au0.ID, []auth.UserRole{auth.AdminRole})

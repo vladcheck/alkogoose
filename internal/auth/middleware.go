@@ -49,6 +49,7 @@ func (m *Manager) RequireRole(role UserRole, next http.Handler) http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusForbidden)
+		// Headers already written; nothing useful can be done mid-body.
 		_, _ = w.Write([]byte(`{"code":"forbidden","message":"admin role required"}`))
 	}))
 }
@@ -56,5 +57,6 @@ func (m *Manager) RequireRole(role UserRole, next http.Handler) http.Handler {
 func writeUnauthorized(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusUnauthorized)
+	// Headers already written; nothing useful can be done mid-body.
 	_, _ = w.Write([]byte(`{"code":"unauthorized","message":"invalid or expired token"}`))
 }

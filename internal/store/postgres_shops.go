@@ -43,6 +43,7 @@ func (p *Postgres) SeedShops() int {
 	shops := p.ListShops()
 	for _, pid := range ids {
 		for _, s := range shops {
+			// Seed stock insert is best-effort.
 			_, _ = p.pool.Exec(ctx,
 				`INSERT INTO product_stock(product_id,shop_id,qty)
 				 VALUES($1::uuid,$2::uuid,$3) ON CONFLICT (product_id,shop_id) DO NOTHING`,

@@ -360,6 +360,7 @@ func (p *Postgres) CartOf(userID string) []CartLine {
 
 // ClearCart empties the lines but keeps the picked shop (like Memory).
 func (p *Postgres) ClearCart(userID string) {
+	// Best-effort cleanup; cart clear must not fail the request.
 	_, _ = p.pool.Exec(
 		pgCtx(),
 		`DELETE FROM cart_items WHERE cart_user_id=$1::uuid`,

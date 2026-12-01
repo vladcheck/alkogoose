@@ -31,6 +31,7 @@ func (p *Postgres) NotePaymentSucceeded(orderID string) {
 	if err != nil {
 		return
 	}
+	// Best-effort cleanup.
 	_, _ = p.pool.Exec(ctx, `DELETE FROM cart_items WHERE cart_user_id=$1::uuid`, uuidOrNil(userID))
 }
 
