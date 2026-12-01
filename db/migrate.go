@@ -33,6 +33,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -58,6 +59,13 @@ const versionTableDDL = `CREATE TABLE IF NOT EXISTS goose_db_version (id integer
 // migrationsDir is the embedded-FS subdirectory goose collects versions from.
 const migrationsDir = "migrations"
 
+// gooseMu serializes access to goose's package-level global state
+// (SetDialect/SetBaseFS and the provider singleton): concurrent MigrateUp
+// calls from parallel tests race inside goose otherwise.
+//
+//nolint:gochecknoglobals // guards goose's own package-level globals
+var gooseMu sync.Mutex
+
 // MigrateUp applies all pending migrations in order. No-op on a current
 // database. Fail-hard: any error aborts the boot path that called it.
 func MigrateUp(connStr string) error {
@@ -75,6 +83,8 @@ func MigrateDown(connStr string) error {
 }
 
 func run(connStr string, fn func(*sql.DB) error) error {
+	gooseMu.Lock()
+	defer gooseMu.Unlock()
 	err := goose.SetDialect("postgres")
 	if err != nil {
 		return err

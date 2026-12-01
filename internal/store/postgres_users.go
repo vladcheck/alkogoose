@@ -62,6 +62,29 @@ func (p *Postgres) SeedUsers(adminHash, buyerHash string) int {
 	return added
 }
 
+// users.role is TEXT ('buyer'|'admin') while auth.UserRole is an int enum,
+// so convert at the DB boundary.
+const (
+	roleDBBuyer = "buyer"
+	roleDBAdmin = "admin"
+)
+
+func roleToDB(r auth.UserRole) string {
+	if r == auth.AdminRole {
+		return roleDBAdmin
+	}
+
+	return roleDBBuyer
+}
+
+func roleFromDB(s string) auth.UserRole {
+	if s == roleDBAdmin {
+		return auth.AdminRole
+	}
+
+	return auth.BuyerRole
+}
+
 // CreateUser inserts an account; duplicate e-mail (any case) is ErrConflict.
 func (p *Postgres) CreateUser(email, hash string, role auth.UserRole) (User, error) {
 	ctx := pgCtx()
@@ -74,7 +97,7 @@ func (p *Postgres) CreateUser(email, hash string, role auth.UserRole) (User, err
 	}
 	_, err := p.pool.Exec(ctx,
 		`INSERT INTO users(id,email,password_hash,role,created_at) VALUES($1,$2,$3,$4,$5)`,
-		u.ID, email, hash, role, u.CreatedAt)
+		u.ID, email, hash, roleToDB(role), u.CreatedAt)
 	if err != nil {
 		if pgConflict(err) {
 			return User{}, ErrConflict
@@ -95,12 +118,14 @@ func (p *Postgres) CreateUser(email, hash string, role auth.UserRole) (User, err
 // UserByID fetches an account by id.
 func (p *Postgres) UserByID(id string) (User, error) {
 	var u User
+	var roleDB string
 	err := p.pool.QueryRow(
 		pgCtx(),
 		`SELECT id,email,password_hash,role,created_at FROM users WHERE id=$1::uuid`,
 		uuidOrNil(id),
 	).Scan(
-		&u.ID, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt)
+		&u.ID, &u.Email, &u.PasswordHash, &roleDB, &u.CreatedAt)
+	u.Role = roleFromDB(roleDB)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return User{}, ErrNotFound
@@ -115,12 +140,14 @@ func (p *Postgres) UserByID(id string) (User, error) {
 // UserByEmail fetches an account by e-mail, case-insensitively like Memory.
 func (p *Postgres) UserByEmail(email string) (User, error) {
 	var u User
+	var roleDB string
 	err := p.pool.QueryRow(
 		pgCtx(),
 		`SELECT id,email,password_hash,role,created_at FROM users WHERE lower(email)=lower($1)`,
 		email,
 	).Scan(
-		&u.ID, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt)
+		&u.ID, &u.Email, &u.PasswordHash, &roleDB, &u.CreatedAt)
+	u.Role = roleFromDB(roleDB)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return User{}, ErrNotFound
@@ -135,12 +162,14 @@ func (p *Postgres) UserByEmail(email string) (User, error) {
 // SetUserRole updates the role of an existing account.
 func (p *Postgres) SetUserRole(id string, role auth.UserRole) (User, error) {
 	var u User
+	var roleDB string
 	err := p.pool.QueryRow(
 		pgCtx(),
 		`UPDATE users SET role=$2 WHERE id=$1::uuid RETURNING id,email,password_hash,role,created_at`,
 		uuidOrNil(id),
-		role,
-	).Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt)
+		roleToDB(role),
+	).Scan(&u.ID, &u.Email, &u.PasswordHash, &roleDB, &u.CreatedAt)
+	u.Role = roleFromDB(roleDB)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return User{}, ErrNotFound
@@ -171,10 +200,12 @@ func (p *Postgres) ListUsers(page, pageSize int) ([]User, int) {
 	out := []User{}
 	for rows.Next() {
 		var u User
-		err := rows.Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt)
+		var roleDB string
+		err := rows.Scan(&u.ID, &u.Email, &u.PasswordHash, &roleDB, &u.CreatedAt)
 		if err != nil {
 			return []User{}, total
 		}
+		u.Role = roleFromDB(roleDB)
 		out = append(out, u)
 	}
 
