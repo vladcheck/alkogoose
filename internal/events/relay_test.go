@@ -72,12 +72,16 @@ func (f *fakeSource) claimCount() int {
 
 // fakePublisher records published events or fails on demand.
 type fakePublisher struct {
-	mu  sync.Mutex
-	evs []OrderEvent
-	err error
+	mu    sync.Mutex
+	evs   []OrderEvent
+	calls int
+	err   error
 }
 
 func (p *fakePublisher) Publish(_ context.Context, ev OrderEvent) error {
+	p.mu.Lock()
+	p.calls++
+	p.mu.Unlock()
 	if p.err != nil {
 		return p.err
 	}
@@ -85,6 +89,13 @@ func (p *fakePublisher) Publish(_ context.Context, ev OrderEvent) error {
 	defer p.mu.Unlock()
 	p.evs = append(p.evs, ev)
 	return nil
+}
+
+// attempts counts every Publish call, including failed ones.
+func (p *fakePublisher) attempts() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.calls
 }
 
 func (p *fakePublisher) Close() error { return nil }
@@ -188,5 +199,26 @@ func TestRelayBacksOffOnEmpty(t *testing.T) {
 	}
 	if got := src.claimCount(); got > 20 {
 		t.Fatalf("claimed %d times in 300ms, want <= 20 (idle backoff, no hot-spin)", got)
+	}
+}
+
+// A dead broker must not turn the relay into a hot spin: publish failures
+// back off (200ms, 400ms, … + jitter), so ~2 attempts fit in 300ms while an
+// unthrottled loop would attempt thousands.
+func TestRelayBacksOffOnPublishFailure(t *testing.T) {
+	id1, id2 := uuid.NewString(), uuid.NewString()
+	src := &fakeSource{rows: []OutboxRecord{
+		{ID: 1, OrderID: id1, Event: EventOrderCreated, Payload: testPayload(id1, EventOrderCreated)},
+		{ID: 2, OrderID: id2, Event: EventOrderCreated, Payload: testPayload(id2, EventOrderCreated)},
+	}}
+	pub := &fakePublisher{err: errors.New("broker down")}
+	if err := runRelayFor(300*time.Millisecond, src, pub); err != nil {
+		t.Fatalf("RunRelay: %v", err)
+	}
+	if got := pub.attempts(); got > 3 {
+		t.Fatalf("publish attempted %d times in 300ms, want <= 3 (backoff, no hot-spin)", got)
+	}
+	if got := len(src.markedIDs()); got != 0 {
+		t.Fatalf("marked %d rows while publish kept failing, want 0", got)
 	}
 }

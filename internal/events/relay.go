@@ -63,8 +63,8 @@ func RunRelay(ctx context.Context, src OutboxSource, pub Publisher, logger *log.
 			backoff = nextBackoff(backoff)
 			continue
 		}
-		backoff = relayBaseBackoff
 		var ids []int64
+		failed := false
 		for _, rec := range rows {
 			var ev OrderEvent
 			if err := json.Unmarshal(rec.Payload, &ev); err != nil || ev.Validate() != nil {
@@ -78,19 +78,31 @@ func RunRelay(ctx context.Context, src OutboxSource, pub Publisher, logger *log.
 					return nil
 				}
 				logf("events: relay publish failed (will retry) %d: %v", rec.ID, err)
+				failed = true
 				break
 			}
 			ids = append(ids, rec.ID)
 		}
-		if len(ids) == 0 {
-			continue
+		if len(ids) > 0 {
+			if err := src.MarkOutboxPublished(ctx, ids); err != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				logf("events: relay mark failed (will republish) %v: %v", ids, err)
+				failed = true
+			}
 		}
-		if err := src.MarkOutboxPublished(ctx, ids); err != nil {
-			if ctx.Err() != nil {
+		// Back off on any failure (publish or mark) so a dead broker or
+		// database is retried on a schedule, not hot-spun; reset on a
+		// fully successful batch.
+		if failed {
+			if !sleepOrDone(ctx, jitter(backoff)) {
 				return nil
 			}
-			logf("events: relay mark failed (will republish) %v: %v", ids, err)
+			backoff = nextBackoff(backoff)
+			continue
 		}
+		backoff = relayBaseBackoff
 	}
 }
 
