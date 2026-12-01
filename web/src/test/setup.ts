@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import { cleanup } from "@testing-library/react";
-import { server } from "@/test/handlers";
+import { resetServerState, server } from "@/test/handlers";
 
 function ensureLocalStorage(): void {
   if (typeof localStorage !== "undefined" && typeof localStorage.clear === "function") return;
@@ -34,6 +34,7 @@ beforeAll(() => {
   server.listen({ onUnhandledFrame: "error" });
 });
 afterEach(() => {
+  resetServerState();
   server.resetHandlers();
   cleanup();
   localStorage.clear();
