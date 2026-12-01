@@ -55,6 +55,25 @@ func (p *Postgres) MarkPaymentSucceeded(paymentID, providerPayment string) error
 	if err != nil {
 		return err
 	}
+	_, err = tx.Exec(
+		ctx,
+		`UPDATE payments SET status=$2, provider_payment_id=$3 WHERE id=$1::uuid`,
+		uuidOrNil(paymentID),
+		paymentStatusSucceeded,
+		providerPayment,
+	)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(
+		ctx,
+		`UPDATE orders SET status=$2 WHERE id=$1::uuid`,
+		uuidOrNil(orderID),
+		orderStatusPaid,
+	)
+	if err != nil {
+		return err
+	}
 
 	return tx.Commit(ctx)
 }

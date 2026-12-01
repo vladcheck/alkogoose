@@ -243,7 +243,7 @@ func productFilterWhere(f ProductFilter, args *[]any) string {
 func (p *Postgres) ListProducts(f ProductFilter, page, pageSize int) ([]Product, int) {
 	ctx := pgCtx()
 	page, pageSize = normPage(page, pageSize)
-	args := make([]any, 2, 4)
+	args := make([]any, 0, 4)
 	where := productFilterWhere(f, &args)
 	var total int
 	err := p.pool.QueryRow(ctx, `SELECT count(*) FROM products `+where, args...).
