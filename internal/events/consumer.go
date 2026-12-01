@@ -32,7 +32,9 @@ type KafkaReader struct {
 	r *kafka.Reader
 }
 
-// NewKafkaReader joins GroupGatewayAudit from the last committed offset.
+// NewKafkaReader joins GroupGatewayAudit from the last committed offset;
+// a fresh group (no commits yet) reads from the beginning so backlog is
+// never silently skipped.
 func NewKafkaReader(brokers []string, topic, groupID string) *KafkaReader {
 	return &KafkaReader{r: kafka.NewReader(kafka.ReaderConfig{
 		Brokers:        brokers,
@@ -41,7 +43,7 @@ func NewKafkaReader(brokers []string, topic, groupID string) *KafkaReader {
 		MinBytes:       1,
 		MaxBytes:       1 << 20, // 1 MiB
 		CommitInterval: 0,       // manual commit only, after durable insert
-		StartOffset:    kafka.LastOffset,
+		StartOffset:    kafka.FirstOffset,
 		MaxWait:        500 * time.Millisecond,
 	})}
 }
