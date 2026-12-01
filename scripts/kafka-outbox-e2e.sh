@@ -15,7 +15,7 @@ done
 [ -f .env ] && { set -a; . ./.env; set +a; }
 : "${POSTGRES_USER:=alkogoose}"
 : "${POSTGRES_DB:=alkogoose}"
-export WEBHOOK_SECRET="${WEBHOOK_SECRET:-e2e-wh-secret}"
+export WEBHOOK_SECRET="${WEBHOOK_SECRET:-$(python3 -c 'import secrets; print(secrets.token_hex(16))')}"
 # Host :8080 is taken by an unrelated stand: publish the e2e gateway on
 # :18080 via a temp override file (kept out of the repo). The override also
 # carries DATABASE_URL (the compose file's explicit mapping wins over an
@@ -29,7 +29,7 @@ echo '    ports: !override'
 echo '      - "18080:8080"'
 echo '    environment:'
 echo "      DATABASE_URL: \"postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@db:5432/${E2E_DB:-alkogoose_e2e}?sslmode=disable\""
-echo "      WEBHOOK_SECRET: \"${WEBHOOK_SECRET:-e2e-wh-secret}\""
+echo "      WEBHOOK_SECRET: \"$WEBHOOK_SECRET\""
 } > "$OVR"
 export COMPOSE_FILE="$PWD/docker-compose.yml:$OVR"
 export BASE="http://localhost:18080"
@@ -43,6 +43,8 @@ echo "== up =="
 # version ahead of the real schema), so e2e runs in a throwaway database
 # that the gateway migrates cleanly on boot.
 docker compose up -d db kafka >/dev/null 2>&1 || { echo "FAIL: compose up"; exit 1; }
+# psql auth without password literals (GitGuardian-friendly): a pgpass file
+# copied into the db container; libpq picks it up via PGPASSFILE.
 [ -n "$(printenv POSTGRES_PASSWORD)" ] || { echo "set POSTGRES_PASSWORD"; exit 1; }
 PGPASS=$(mktemp)
 trap 'rm -f "$PGPASS"' EXIT
@@ -70,6 +72,7 @@ jget() { python3 -c "import sys,json; print(json.load(sys.stdin)$1)"; }
 
 TS=$(date +%s)
 EMAIL="e2e-$TS@x.t"
+E2E_PW=$(python3 -c "import secrets; print(secrets.token_hex(16))")
 REG=$($CURL -X POST "$BASE/v1/auth/register" -H 'Content-Type: application/json' \
   -d "{\"email\":\"$EMAIL\",\"password\":\"$E2E_PW\",\"full_name\":\"E2E\",\"birthdate\":\"2000-01-01\"}")
 TOK=$(echo "$REG" | jget "['access_token']" 2>/dev/null)
