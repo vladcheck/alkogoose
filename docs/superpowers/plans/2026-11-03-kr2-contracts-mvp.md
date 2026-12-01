@@ -36,9 +36,11 @@
 ### Task A: gRPC proto contracts + gen/go
 
 **Files:**
+
 - Create: `buf.yaml`, `buf.gen.yaml`, `proto/common/v1/common.proto`, `proto/auth/v1/auth.proto`, `proto/profile/v1/profile.proto`, `proto/media/v1/media.proto`, `proto/product/v1/product.proto`, `proto/catalog/v1/catalog.proto`, `proto/cart/v1/cart.proto`, `proto/vibe/v1/vibe.proto`, `proto/order/v1/order.proto`, `proto/payment/v1/payment.proto`, `gen/go/**` (via buf generate, committed).
 
 **Interfaces:**
+
 - Consumes: go.mod (grpc 1.75, protobuf 1.36.8).
 - Produces: `gen/go/<domain>/v1/*.pb.go` packages imported by Slice E.
 
@@ -51,9 +53,11 @@
 ### Task B: OpenAPI 3.0.3 spec (35 ops)
 
 **Files:**
+
 - Create: `api/swagger.yaml`.
 
 **Interfaces:**
+
 - Consumes: Task A Flow comments (REST paths), Task C table names.
 - Produces: REST contract consumed by Slice E.
 
@@ -66,9 +70,11 @@
 ### Task C: DB schema + migrations + compose
 
 **Files:**
+
 - Create: `db/migrations/0001_init.up.sql`, `0001_init.down.sql`, `db/schema.md`, `docker-compose.yml`.
 
 **Interfaces:**
+
 - Consumes: entity fields inferred from Tasks A/B briefs.
 - Produces: Postgres schema consumed by Slice E.
 
@@ -79,9 +85,11 @@
 ### Task D: CI/CD + lint configs + Makefile
 
 **Files:**
+
 - Create: `.github/workflows/ci.yml`, `.golangci.yml`, `.redocly.yaml`, `Makefile`, `buf.yaml` (if Task A hasn't — coordinate: Task D owns CI wiring only, Task A owns buf.yaml content).
 
 **Interfaces:**
+
 - Consumes: all paths from Tasks A-C.
 - Produces: green CI pipeline.
 
@@ -93,9 +101,11 @@
 ### Task E: Go MVP (JWT auth + CRUD BFF)
 
 **Files:**
+
 - Create: `internal/auth/*.go`, `internal/store/*.go`, `internal/gateway/*.go`, `cmd/gateway/main.go`, tests `*_test.go`.
 
 **Interfaces:**
+
 - Consumes: Tasks A-D outputs.
 - Produces: working MVP on :8080.
 

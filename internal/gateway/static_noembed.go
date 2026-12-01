@@ -13,6 +13,7 @@ func staticFS() fs.FS {
 	if dir := os.Getenv("ALKO_GOOSE_WEB_DIR"); dir != "" {
 		return os.DirFS(dir)
 	}
+
 	return nil
 }
 

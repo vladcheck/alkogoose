@@ -74,9 +74,11 @@ func run(connStr string, fn func(*sql.DB) error) error {
 		return err
 	}
 	defer conn.Close()
-	if err := fn(conn); err != nil {
+	err = fn(conn)
+	if err != nil {
 		return fmt.Errorf("db: migrate: %w", err)
 	}
+
 	return nil
 }
 
@@ -85,6 +87,7 @@ func open(connStr string) (*sql.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("db: open: %w", err)
 	}
+
 	return conn, nil
 }
 
@@ -108,7 +111,12 @@ func LatestVersion() (int64, error) {
 			return 0, fmt.Errorf("db: %s: %w", e.Name(), err)
 		}
 		if prev, dup := seen[v]; dup {
-			return 0, fmt.Errorf("db: duplicate migration version %d in %s and %s", v, prev, e.Name())
+			return 0, fmt.Errorf(
+				"db: duplicate migration version %d in %s and %s",
+				v,
+				prev,
+				e.Name(),
+			)
 		}
 		seen[v] = e.Name()
 		if v > max {
@@ -118,6 +126,7 @@ func LatestVersion() (int64, error) {
 	if max == 0 {
 		return 0, fmt.Errorf("db: no migrations embedded in %s", migrationsDir)
 	}
+
 	return max, nil
 }
 
@@ -131,6 +140,7 @@ func parseVersion(name string) (int64, error) {
 	if err != nil || v <= 0 {
 		return 0, fmt.Errorf("not a 000N_name.sql migration file")
 	}
+
 	return v, nil
 }
 
@@ -155,6 +165,7 @@ func Stamp(connStr string, upTo int64) error {
 	if _, err := conn.Exec(versionTableDDL); err != nil {
 		return fmt.Errorf("db: stamp: ensure %s: %w", versionTable, err)
 	}
+
 	for v := int64(1); v <= upTo; v++ {
 		if _, err := conn.Exec(
 			`INSERT INTO goose_db_version (version_id, is_applied) SELECT $1, TRUE WHERE NOT EXISTS (SELECT 1 FROM goose_db_version WHERE version_id = $1 AND is_applied)`,
@@ -163,5 +174,6 @@ func Stamp(connStr string, upTo int64) error {
 			return fmt.Errorf("db: stamp: version %d: %w", v, err)
 		}
 	}
+
 	return nil
 }

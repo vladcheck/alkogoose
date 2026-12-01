@@ -13,15 +13,16 @@ import (
 
 // Ticket #8: order creation needs the picked shop; no auto-assign fallback.
 func TestOrderCreateNeedsShop(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "noshop@x.t")
 	pid := firstCatalogID(t, s)
-	if rec := doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
+	if rec := doReq(t, s, http.MethodPut, "/v1/cart", tok, map[string]any{
 		"items": []any{map[string]any{"product_id": pid, "qty": 1}},
 	}); rec.Code != http.StatusOK {
 		t.Fatalf("shopless write code=%d body=%s", rec.Code, rec.Body.String())
 	}
-	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": ""})
+	rec := doReq(t, s, http.MethodPost, "/v1/orders", tok, map[string]string{"slot": ""})
 	if rec.Code != 422 {
 		t.Fatalf("shopless create code=%d body=%s, want 422", rec.Code, rec.Body.String())
 	}
@@ -43,11 +44,18 @@ func TestWebhookStockConflict(t *testing.T) {
 	tokB, _ := registerToken(t, s, "whB@x.t")
 	pid := firstCatalogID(t, s)
 	shop := pickShop(t, s, tokA)
-	if rec := doReq(t, s, "PUT", "/v1/cart/shop", tokB, map[string]string{"shop_id": shop}); rec.Code != http.StatusOK {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodPut,
+		"/v1/cart/shop",
+		tokB,
+		map[string]string{"shop_id": shop},
+	); rec.Code != http.StatusOK {
 		t.Fatalf("pick code=%d", rec.Code)
 	}
 	have := s.Store.StockOf(pid, shop)
-	if rec := doReq(t, s, "PUT", "/v1/cart", tokA, map[string]any{
+	if rec := doReq(t, s, http.MethodPut, "/v1/cart", tokA, map[string]any{
 		"items": []any{map[string]any{"product_id": pid, "qty": have}},
 	}); rec.Code != http.StatusOK {
 		t.Fatalf("A write code=%d", rec.Code)
@@ -55,7 +63,14 @@ func TestWebhookStockConflict(t *testing.T) {
 	putCart(t, s, tokB, pid)
 	oidA := createOrder(t, s, tokA)
 	oidB := createOrder(t, s, tokB)
-	if rec := doReq(t, s, "POST", "/v1/orders/"+oidA+"/pay", tokA, map[string]string{"provider": "stub"}); rec.Code != http.StatusOK {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodPost,
+		"/v1/orders/"+oidA+"/pay",
+		tokA,
+		map[string]string{"provider": "stub"},
+	); rec.Code != http.StatusOK {
 		t.Fatalf("A pay code=%d", rec.Code)
 	}
 	// B's payment stays pending (stub pay would 409 first); drive the
@@ -70,7 +85,7 @@ func TestWebhookStockConflict(t *testing.T) {
 	})
 	mac := hmac.New(sha256.New, []byte("whsecret"))
 	mac.Write(raw)
-	req := httptest.NewRequest("POST", "/v1/webhooks/payment", bytes.NewReader(raw))
+	req := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(raw))
 	req.Header.Set("X-Signature", hex.EncodeToString(mac.Sum(nil)))
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, req)
@@ -89,7 +104,8 @@ func TestWebhookStockConflict(t *testing.T) {
 		} `json:"dead_lines"`
 	}
 	decodeBody(t, w.Body.Bytes(), &conflict)
-	if conflict.Code != "stock_conflict" || len(conflict.DeadLines) != 1 || conflict.DeadLines[0].ProductID != pid {
+	if conflict.Code != "stock_conflict" || len(conflict.DeadLines) != 1 ||
+		conflict.DeadLines[0].ProductID != pid {
 		t.Fatalf("webhook conflict = %+v", conflict)
 	}
 	if conflict.Processed || conflict.PaymentID != payB.ID {

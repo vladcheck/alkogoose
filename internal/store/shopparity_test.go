@@ -3,6 +3,7 @@ package store_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/vladcheck/alkogoose/internal/store"
 )
@@ -11,8 +12,15 @@ import (
 // next order starts at the same shop. Memory and Postgres must agree (the
 // gateway only runs Memory, so the Postgres twin lives in postgres_test.go).
 func TestNotePaymentSucceededKeepsShopPick(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	p := s.SeedProduct(store.Product{SKU: "PAY-SHOP-1", Name: "Pay Wine", Kind: "wine", PriceMinor: 100, Currency: "RUB", InStock: true})
+	p := s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "PAY-SHOP-1", Name: "Pay Wine", Description: "", Kind: "wine",
+			Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 100,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 	shop := mustPickShop(t, s, "payshop-u")
 	if err := s.ReplaceCart("payshop-u", []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
 		t.Fatal(err)
@@ -40,8 +48,15 @@ func TestNotePaymentSucceededKeepsShopPick(t *testing.T) {
 // Finding 2: pickup windows are per-shop capacity — the same slot at another
 // shop must not conflict, while the same shop still blocks it.
 func TestSlotBusyScopedByShop(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	p := s.SeedProduct(store.Product{SKU: "SLOT-SHOP-1", Name: "Slot Wine", Kind: "wine", PriceMinor: 100, Currency: "RUB", InStock: true})
+	p := s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "SLOT-SHOP-1", Name: "Slot Wine", Description: "", Kind: "wine",
+			Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 100,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 	s.SeedShops()
 	shops := s.ListShops()
 	if len(shops) < 2 {
@@ -74,8 +89,15 @@ func TestSlotBusyScopedByShop(t *testing.T) {
 // with ErrShopConflict (naming both shops) instead of silently mixing shops;
 // re-picking the order's shop unblocks the recreate.
 func TestRecreateOrderCrossShopConflict(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	p := s.SeedProduct(store.Product{SKU: "REC-SHOP-1", Name: "Race Wine", Kind: "wine", PriceMinor: 100, Currency: "RUB", InStock: true})
+	p := s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "REC-SHOP-1", Name: "Race Wine", Description: "", Kind: "wine",
+			Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 100,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 	s.SeedShops()
 	shops := s.ListShops()
 	shopA, shopB := shops[0].ID, shops[1].ID
@@ -84,7 +106,10 @@ func TestRecreateOrderCrossShopConflict(t *testing.T) {
 	if err := s.SetCartShop(drainer, shopA); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceCart(drainer, []store.CartLine{{ProductID: p.ID, Qty: have - 1}}); err != nil {
+	if err := s.ReplaceCart(
+		drainer,
+		[]store.CartLine{{ProductID: p.ID, Qty: have - 1}},
+	); err != nil {
 		t.Fatal(err)
 	}
 	if err := mustPay(t, s, drainer); err != nil {
@@ -134,7 +159,13 @@ func TestRecreateOrderCrossShopConflict(t *testing.T) {
 	}
 	// Re-pick the order's shop and the recreate goes through (on a line
 	// that still has stock at shop A).
-	p2 := s.SeedProduct(store.Product{SKU: "REC-SHOP-2", Name: "Spare Wine", Kind: "wine", PriceMinor: 100, Currency: "RUB", InStock: true})
+	p2 := s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "REC-SHOP-2", Name: "Spare Wine", Description: "", Kind: "wine",
+			Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 100,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 	if err := s.SetCartShop(loser, shopA); err != nil {
 		t.Fatal(err)
 	}

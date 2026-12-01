@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/vladcheck/alkogoose/internal/auth"
 )
 
 // Memory is a mutex-guarded in-memory Store implementation.
@@ -38,39 +39,43 @@ type Memory struct {
 // NewMemory builds an empty Memory store.
 func NewMemory() *Memory {
 	return &Memory{
-		users:     make(map[string]User),
-		byEmail:   make(map[string]string),
-		profiles:  make(map[string]*Profile),
-		addresses: make(map[string][]Address),
-		products:  make(map[string]*Product),
-		skuIndex:  make(map[string]string),
-		carts:     make(map[string][]CartLine),
-		cartShops: make(map[string]string),
-		orders:    make(map[string]*Order),
-		payments:  make(map[string]*Payment),
-		payByOrd:  make(map[string]string),
-		uploads:   make(map[string]*Upload),
-		blobs:     make(map[string][]byte),
-		shopIdx:   make(map[string]int),
-		stock:     make(map[stockKey]int),
-		occasions: []Occasion{
+		mu: sync.RWMutex{}, users: make(map[string]User),
+		byEmail: make(map[string]string), profiles: make(map[string]*Profile),
+		addresses: make(map[string][]Address), products: make(map[string]*Product),
+		skuIndex: make(map[string]string), order: nil, products_: nil,
+		carts: make(map[string][]CartLine), cartShops: make(map[string]string),
+		orders: make(map[string]*Order), payments: make(map[string]*Payment),
+		payByOrd: make(map[string]string), uploads: make(map[string]*Upload),
+		blobs: make(map[string][]byte), occasions: []Occasion{
 			{Slug: "date", Title: "Romantic date"},
 			{Slug: "party", Title: "Party with friends"},
 			{Slug: "gift", Title: "Gift"},
 		},
+		feedback: nil, shops: nil, shopIdx: make(map[string]int),
+		stock: make(map[stockKey]int),
 	}
 }
 
-func (m *Memory) CreateUser(email, hash, role string) (User, error) {
+func (m *Memory) CreateUser(email, hash string, role auth.UserRole) (User, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, dup := m.byEmail[strings.ToLower(email)]; dup {
 		return User{}, ErrConflict
 	}
-	u := User{ID: uuid.NewString(), Email: email, PasswordHash: hash, Role: role, CreatedAt: time.Now().UTC()}
+	u := User{
+		ID:           uuid.NewString(),
+		Email:        email,
+		PasswordHash: hash,
+		Role:         role,
+		CreatedAt:    time.Now().UTC(),
+	}
 	m.users[u.ID] = u
 	m.byEmail[strings.ToLower(email)] = u.ID
-	m.profiles[u.ID] = &Profile{UserID: u.ID}
+	m.profiles[u.ID] = &Profile{
+		UserID: u.ID, FullName: "", Birthdate: "", AvatarURL: "", AvatarMedia: "",
+		AgeVerified: false,
+	}
+
 	return u, nil
 }
 
@@ -81,6 +86,7 @@ func (m *Memory) UserByID(id string) (User, error) {
 	if !ok {
 		return User{}, ErrNotFound
 	}
+
 	return u, nil
 }
 
@@ -91,10 +97,11 @@ func (m *Memory) UserByEmail(email string) (User, error) {
 	if !ok {
 		return User{}, ErrNotFound
 	}
+
 	return m.users[id], nil
 }
 
-func (m *Memory) SetUserRole(id, role string) (User, error) {
+func (m *Memory) SetUserRole(id string, role auth.UserRole) (User, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	u, ok := m.users[id]
@@ -103,6 +110,7 @@ func (m *Memory) SetUserRole(id, role string) (User, error) {
 	}
 	u.Role = role
 	m.users[id] = u
+
 	return u, nil
 }
 
@@ -114,6 +122,7 @@ func (m *Memory) ListUsers(page, pageSize int) ([]User, int) {
 		all = append(all, u)
 	}
 	slices.SortFunc(all, func(a, b User) int { return strings.Compare(a.Email, b.Email) })
+
 	return paginate(all, page, pageSize), len(all)
 }
 
@@ -123,7 +132,11 @@ func (m *Memory) ProfileOf(userID string) Profile {
 	if p, ok := m.profiles[userID]; ok {
 		return *p
 	}
-	return Profile{UserID: userID}
+
+	return Profile{
+		UserID: userID, FullName: "", Birthdate: "", AvatarURL: "", AvatarMedia: "",
+		AgeVerified: false,
+	}
 }
 
 func (m *Memory) UpdateProfile(userID string, fn func(*Profile)) Profile {
@@ -131,10 +144,14 @@ func (m *Memory) UpdateProfile(userID string, fn func(*Profile)) Profile {
 	defer m.mu.Unlock()
 	p, ok := m.profiles[userID]
 	if !ok {
-		p = &Profile{UserID: userID}
+		p = &Profile{
+			UserID: userID, FullName: "", Birthdate: "", AvatarURL: "", AvatarMedia: "",
+			AgeVerified: false,
+		}
 		m.profiles[userID] = p
 	}
 	fn(p)
+
 	return *p
 }
 
@@ -143,6 +160,7 @@ func (m *Memory) AddAddress(a Address) Address {
 	defer m.mu.Unlock()
 	a.ID = uuid.NewString()
 	m.addresses[a.UserID] = append(m.addresses[a.UserID], a)
+
 	return a
 }
 
@@ -153,15 +171,18 @@ func (m *Memory) DeleteAddress(userID, id string) bool {
 	for i, a := range list {
 		if a.ID == id {
 			m.addresses[userID] = slices.Delete(list, i, i+1)
+
 			return true
 		}
 	}
+
 	return false
 }
 
 func (m *Memory) AddressesOf(userID string) []Address {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+
 	return slices.Clone(m.addresses[userID])
 }
 
@@ -181,6 +202,7 @@ func (m *Memory) SeedProduct(p Product) Product {
 	m.products_ = append(m.products_, cp.ID)
 	m.ensureShopsLocked()
 	m.ensureStockLocked(cp.ID)
+
 	return cp
 }
 
@@ -201,6 +223,7 @@ func (m *Memory) CreateProduct(p Product) (Product, error) {
 	m.products_ = append(m.products_, cp.ID)
 	m.ensureShopsLocked()
 	m.ensureStockLocked(cp.ID)
+
 	return cp, nil
 }
 
@@ -211,6 +234,7 @@ func (m *Memory) ProductByID(id string) (Product, error) {
 	if !ok {
 		return Product{}, ErrNotFound
 	}
+
 	return *p, nil
 }
 
@@ -245,6 +269,7 @@ func matchFilter(p Product, f ProductFilter) bool {
 			return false
 		}
 	}
+
 	return true
 }
 
@@ -257,6 +282,7 @@ func (m *Memory) ListProducts(f ProductFilter, page, pageSize int) ([]Product, i
 			out = append(out, *p)
 		}
 	}
+
 	return paginate(out, page, pageSize), len(out)
 }
 
@@ -268,6 +294,7 @@ func (m *Memory) UpdateProduct(id string, fn func(*Product)) (Product, error) {
 		return Product{}, ErrNotFound
 	}
 	fn(p)
+
 	return *p, nil
 }
 
@@ -297,12 +324,14 @@ func (m *Memory) ReplaceCart(userID string, lines []CartLine) error {
 		return &InsufficientStockError{Items: short}
 	}
 	m.carts[userID] = slices.Clone(lines)
+
 	return nil
 }
 
 func (m *Memory) CartOf(userID string) []CartLine {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+
 	return slices.Clone(m.carts[userID])
 }
 
@@ -316,6 +345,7 @@ func (m *Memory) ClearCart(userID string) {
 func (m *Memory) CartShopOf(userID string) string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+
 	return m.cartShops[userID]
 }
 
@@ -334,12 +364,19 @@ func (m *Memory) SetCartShop(userID, shopID string) error {
 		delete(m.carts, userID)
 		m.cartShops[userID] = shopID
 	}
+
 	return nil
 }
 
 // SyncCart clamps over-qty lines to live shop stock and drops out-of-stock
 // lines, persisting the result and reporting the before→after diff.
-func (m *Memory) SyncCart(userID string) (before, after []CartLine, changes []CartSyncChange) {
+func (m *Memory) SyncCart(userID string) ([]CartLine, []CartLine, []CartSyncChange) {
+	var (
+		before  []CartLine
+		after   []CartLine
+		changes []CartSyncChange
+	)
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	before = slices.Clone(m.carts[userID])
@@ -353,9 +390,12 @@ func (m *Memory) SyncCart(userID string) (before, after []CartLine, changes []Ca
 		have := m.stock[stockKey{productID: l.ProductID, shopID: shop}]
 		switch {
 		case have <= 0:
-			changes = append(changes, CartSyncChange{ProductID: l.ProductID, Before: l.Qty})
+			changes = append(changes, CartSyncChange{ProductID: l.ProductID, Before: l.Qty, After: 0})
 		case l.Qty > have:
-			changes = append(changes, CartSyncChange{ProductID: l.ProductID, Before: l.Qty, After: have})
+			changes = append(
+				changes,
+				CartSyncChange{ProductID: l.ProductID, Before: l.Qty, After: have},
+			)
 			after = append(after, CartLine{ProductID: l.ProductID, Qty: have})
 		default:
 			after = append(after, l)
@@ -364,6 +404,7 @@ func (m *Memory) SyncCart(userID string) (before, after []CartLine, changes []Ca
 	if len(changes) > 0 {
 		m.carts[userID] = slices.Clone(after)
 	}
+
 	return before, after, changes
 }
 
@@ -377,6 +418,7 @@ func (m *Memory) SuggestSlot(busy string) string {
 			return Slots[(i+1)%len(Slots)]
 		}
 	}
+
 	return Slots[0]
 }
 
@@ -401,6 +443,7 @@ func (m *Memory) DeleteUser(userID string) error {
 	for email, id := range m.byEmail {
 		if id == userID {
 			delete(m.byEmail, email)
+
 			break
 		}
 	}
@@ -409,11 +452,14 @@ func (m *Memory) DeleteUser(userID string) error {
 	delete(m.addresses, userID)
 	delete(m.carts, userID)
 	delete(m.cartShops, userID)
+
 	return nil
 }
+
 func (m *Memory) CreateOrderFromCart(userID, slot string) (Order, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+
 	return m.createOrderLocked(userID, m.carts[userID], "", slot, nil)
 }
 
@@ -422,7 +468,12 @@ func (m *Memory) CreateOrderFromCart(userID, slot string) (Order, error) {
 // are silently dropped, then an emptied cart → ErrEmptyCart and remaining
 // shortfalls → *InsufficientStockError. Nothing is written on refusal.
 // Caller must hold m.mu.
-func (m *Memory) createOrderLocked(userID string, lines []CartLine, orderID, slot string, dead map[string]bool) (Order, error) {
+func (m *Memory) createOrderLocked(
+	userID string,
+	lines []CartLine,
+	orderID, slot string,
+	dead map[string]bool,
+) (Order, error) {
 	shopID := m.cartShops[userID]
 	if shopID == "" {
 		return Order{}, ErrNoShop
@@ -451,7 +502,9 @@ func (m *Memory) createOrderLocked(userID string, lines []CartLine, orderID, slo
 			// Unpayable orders are dead: they hold no stock and no slot.
 			// Pickup windows are per-shop capacity (each shop fulfills
 			// its own orders), so only the same shop blocks the slot.
-			if o.Slot == slot && o.ShopID == shopID && o.Status != "cancelled" && o.Status != "delivered" && o.Status != "unpayable" {
+			if o.Slot == slot && o.ShopID == shopID && o.Status != "cancelled" &&
+				o.Status != "delivered" &&
+				o.Status != "unpayable" {
 				return Order{}, ErrSlotBusy
 			}
 		}
@@ -466,7 +519,10 @@ func (m *Memory) createOrderLocked(userID string, lines []CartLine, orderID, slo
 			return Order{}, ErrNotFound
 		}
 		if have := m.stock[stockKey{productID: l.ProductID, shopID: shopID}]; l.Qty > have {
-			short = append(short, StockShortage{ProductID: p.ID, Name: p.Name, Want: l.Qty, Have: have})
+			short = append(
+				short,
+				StockShortage{ProductID: p.ID, Name: p.Name, Want: l.Qty, Have: have},
+			)
 		}
 	}
 	if len(short) > 0 {
@@ -475,6 +531,7 @@ func (m *Memory) createOrderLocked(userID string, lines []CartLine, orderID, slo
 	shopRow := m.shops[shop]
 	o := Order{
 		ID: orderID, UserID: userID, Status: "created", ShopID: shopID,
+		Items: nil, TotalMinor: 0,
 		AddressLine: shopRow.AddressLine, Slot: slot, Currency: "RUB", CreatedAt: time.Now().UTC(),
 	}
 	if o.ID == "" {
@@ -482,7 +539,10 @@ func (m *Memory) createOrderLocked(userID string, lines []CartLine, orderID, slo
 	}
 	for _, l := range kept {
 		p := m.products[l.ProductID]
-		o.Items = append(o.Items, OrderItem{ProductID: p.ID, Name: p.Name, Qty: l.Qty, PriceMinor: p.PriceMinor})
+		o.Items = append(
+			o.Items,
+			OrderItem{ProductID: p.ID, Name: p.Name, Qty: l.Qty, PriceMinor: p.PriceMinor},
+		)
 		o.TotalMinor += int64(l.Qty) * p.PriceMinor
 		if o.Currency == "" {
 			o.Currency = p.Currency
@@ -491,6 +551,7 @@ func (m *Memory) createOrderLocked(userID string, lines []CartLine, orderID, slo
 	cp := o
 	m.orders[cp.ID] = &cp
 	m.order = append(m.order, cp.ID)
+
 	return cp, nil
 }
 
@@ -510,7 +571,12 @@ func (m *Memory) RecreateOrder(userID, orderID, slot string) (Order, error) {
 	// to another shop would mix shops, so reject and name the conflict
 	// instead of silently re-pointing the cart.
 	if cs := m.cartShops[userID]; cs != "" && cs != o.ShopID {
-		return Order{}, fmt.Errorf("%w: cart picked to shop %s, order is at shop %s", ErrShopConflict, cs, o.ShopID)
+		return Order{}, fmt.Errorf(
+			"%w: cart picked to shop %s, order is at shop %s",
+			ErrShopConflict,
+			cs,
+			o.ShopID,
+		)
 	}
 	m.ensureShopsLocked()
 	dead := map[string]bool{}
@@ -523,6 +589,7 @@ func (m *Memory) RecreateOrder(userID, orderID, slot string) (Order, error) {
 	if slot == "" {
 		slot = o.Slot
 	}
+
 	return m.createOrderLocked(userID, m.carts[userID], "", slot, dead)
 }
 
@@ -535,6 +602,7 @@ func (m *Memory) OrdersOf(userID string) []Order {
 			out = append(out, *o)
 		}
 	}
+
 	return out
 }
 
@@ -545,6 +613,7 @@ func (m *Memory) OrderByID(id string) (Order, error) {
 	if !ok {
 		return Order{}, ErrNotFound
 	}
+
 	return *o, nil
 }
 
@@ -556,6 +625,7 @@ func (m *Memory) SetOrderStatus(id, status string) (Order, error) {
 		return Order{}, ErrNotFound
 	}
 	o.Status = status
+
 	return *o, nil
 }
 
@@ -574,10 +644,15 @@ func (m *Memory) CancelOrder(userID, id string) (Order, error) {
 		return Order{}, ErrConflict
 	}
 	o.Status = "cancelled"
+
 	return *o, nil
 }
 
-func (m *Memory) CreatePayment(orderID string, amount int64, currency, provider string) (Payment, error) {
+func (m *Memory) CreatePayment(
+	orderID string,
+	amount int64,
+	currency, provider string,
+) (Payment, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	o, ok := m.orders[orderID]
@@ -594,15 +669,17 @@ func (m *Memory) CreatePayment(orderID string, amount int64, currency, provider 
 	p := Payment{
 		ID: uuid.NewString(), OrderID: orderID, Provider: provider,
 		Status: "pending", AmountMinor: amount, Currency: currency,
-		IdempotencyKey: uuid.NewString(), CreatedAt: time.Now().UTC(),
+		ProviderPayment: "", IdempotencyKey: uuid.NewString(), CreatedAt: time.Now().UTC(),
 	}
 	m.payments[p.ID] = &p
 	m.payByOrd[orderID] = p.ID
 	if o.Status == "created" {
 		o.Status = "payment_pending"
 	}
+
 	return p, nil
 }
+
 func (m *Memory) PaymentByID(id string) (Payment, error) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -610,6 +687,7 @@ func (m *Memory) PaymentByID(id string) (Payment, error) {
 	if !ok {
 		return Payment{}, ErrNotFound
 	}
+
 	return *p, nil
 }
 
@@ -620,6 +698,7 @@ func (m *Memory) PaymentByOrder(orderID string) (Payment, error) {
 	if !ok {
 		return Payment{}, ErrNotFound
 	}
+
 	return *m.payments[id], nil
 }
 
@@ -630,9 +709,13 @@ func (m *Memory) deadLinesLocked(o *Order) []StockShortage {
 	for _, it := range o.Items {
 		m.ensureStockLocked(it.ProductID)
 		if have := m.stock[stockKey{productID: it.ProductID, shopID: o.ShopID}]; have < it.Qty {
-			short = append(short, StockShortage{ProductID: it.ProductID, Name: it.Name, Want: it.Qty, Have: have})
+			short = append(
+				short,
+				StockShortage{ProductID: it.ProductID, Name: it.Name, Want: it.Qty, Have: have},
+			)
 		}
 	}
+
 	return short
 }
 
@@ -658,6 +741,7 @@ func (m *Memory) MarkPaymentSucceeded(paymentID, providerPayment string) error {
 		// the payment stays pending so no money moves.
 		if short := m.deadLinesLocked(o); len(short) > 0 {
 			o.Status = "unpayable"
+
 			return &InsufficientStockError{Items: short}
 		}
 		for _, it := range o.Items {
@@ -670,6 +754,7 @@ func (m *Memory) MarkPaymentSucceeded(paymentID, providerPayment string) error {
 	if o != nil {
 		o.Status = "paid"
 	}
+
 	return nil
 }
 
@@ -685,9 +770,11 @@ func (m *Memory) MarkPaymentRefunded(paymentID string, amountMinor int64) error 
 	}
 	if amountMinor <= 0 || amountMinor >= p.AmountMinor {
 		p.Status = "refunded"
+
 		return nil
 	}
 	p.Status = "partially_refunded"
+
 	return nil
 }
 
@@ -701,6 +788,7 @@ func (m *Memory) CreateUpload(u Upload) Upload {
 	}
 	cp := u
 	m.uploads[cp.ID] = &cp
+
 	return cp
 }
 
@@ -711,6 +799,7 @@ func (m *Memory) UploadByID(id string) (Upload, error) {
 	if !ok {
 		return Upload{}, ErrNotFound
 	}
+
 	return *u, nil
 }
 
@@ -725,6 +814,7 @@ func (m *Memory) ConfirmUpload(id string) (Upload, error) {
 		return Upload{}, ErrConflict
 	}
 	u.Status = "confirmed"
+
 	return *u, nil
 }
 
@@ -736,6 +826,7 @@ func (m *Memory) DeleteUpload(id string) bool {
 	}
 	delete(m.uploads, id)
 	delete(m.blobs, id)
+
 	return true
 }
 
@@ -746,6 +837,7 @@ func (m *Memory) PutUploadBlob(id string, data []byte) error {
 		return ErrNotFound
 	}
 	m.blobs[id] = append([]byte(nil), data...)
+
 	return nil
 }
 
@@ -759,6 +851,7 @@ func (m *Memory) UploadBlob(id string) ([]byte, error) {
 	if !ok {
 		return nil, ErrNotFound
 	}
+
 	return append([]byte(nil), b...), nil
 }
 
@@ -768,7 +861,10 @@ func (m *Memory) MarkUserAgeVerified(userID string) {
 	if p, ok := m.profiles[userID]; ok {
 		p.AgeVerified = true
 	} else {
-		m.profiles[userID] = &Profile{UserID: userID, AgeVerified: true}
+		m.profiles[userID] = &Profile{
+			UserID: userID, FullName: "", Birthdate: "", AvatarURL: "", AvatarMedia: "",
+			AgeVerified: true,
+		}
 	}
 }
 
@@ -778,16 +874,27 @@ func (m *Memory) SeedAdmin(email, hash string) User {
 	if id, ok := m.byEmail[strings.ToLower(email)]; ok {
 		return m.users[id]
 	}
-	u := User{ID: uuid.NewString(), Email: email, PasswordHash: hash, Role: "admin", CreatedAt: time.Now().UTC()}
+	u := User{
+		ID:           uuid.NewString(),
+		Email:        email,
+		PasswordHash: hash,
+		Role:         auth.AdminRole,
+		CreatedAt:    time.Now().UTC(),
+	}
 	m.users[u.ID] = u
 	m.byEmail[strings.ToLower(email)] = u.ID
-	m.profiles[u.ID] = &Profile{UserID: u.ID}
+	m.profiles[u.ID] = &Profile{
+		UserID: u.ID, FullName: "", Birthdate: "", AvatarURL: "", AvatarMedia: "",
+		AgeVerified: false,
+	}
+
 	return u
 }
 
 func (m *Memory) ListOccasions() []Occasion {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+
 	return slices.Clone(m.occasions)
 }
 
@@ -801,6 +908,7 @@ func (m *Memory) RecordFeedback(f Feedback) {
 func (m *Memory) Feedbacks() []Feedback {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+
 	return slices.Clone(m.feedback)
 }
 
@@ -816,5 +924,6 @@ func paginate[T any](all []T, page, pageSize int) []T {
 		return []T{}
 	}
 	end := min(start+pageSize, len(all))
+
 	return all[start:end]
 }

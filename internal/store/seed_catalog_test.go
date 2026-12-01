@@ -7,11 +7,15 @@ import (
 )
 
 func TestSeedCatalog(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
 	if n := s.SeedCatalog(); n != 200 {
 		t.Fatalf("SeedCatalog() = %d, want 200", n)
 	}
-	all, total := s.ListProducts(store.ProductFilter{}, 1, 1000)
+	all, total := s.ListProducts(store.ProductFilter{
+		Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+		MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+	}, 1, 1000)
 	if total != 200 {
 		t.Fatalf("total = %d, want 200", total)
 	}
@@ -38,7 +42,10 @@ func TestSeedCatalog(t *testing.T) {
 	if n := s.SeedCatalog(); n != 0 {
 		t.Fatalf("second SeedCatalog() = %d, want 0", n)
 	}
-	if _, total := s.ListProducts(store.ProductFilter{}, 1, 1000); total != 200 {
+	if _, total := s.ListProducts(store.ProductFilter{
+		Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+		MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+	}, 1, 1000); total != 200 {
 		t.Fatalf("total after reseed = %d, want 200", total)
 	}
 }

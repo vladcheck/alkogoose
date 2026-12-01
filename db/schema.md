@@ -50,6 +50,7 @@ Enums are stored as `TEXT` with `CHECK` constraints (no native PG enums, to keep
 - `media.status` (no proto enum yet): `pending`, `confirmed`
 
 ## 0002 delta (db/migrations/0002_uploads_blob)
+
 - `media.bytes BYTEA NULL` — upload blobs (NULL = no bytes yet).
 - `profiles.age_verified BOOLEAN`, `profiles.avatar_url TEXT` — profile fields missing in 0001.
 - `products.photo_urls TEXT[]` — catalog photo URL strings (static `/img` paths and `/v1/uploads/<id>/blob`).

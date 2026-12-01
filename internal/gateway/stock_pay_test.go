@@ -8,10 +8,12 @@ import (
 
 func stockOf(t *testing.T, s *Server, pid, shop string) int {
 	t.Helper()
+
 	return s.Store.StockOf(pid, shop)
 }
 
 func TestPayDecrementsStockExactly(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "stockok@x.t")
 	pid := firstCatalogID(t, s)
@@ -28,14 +30,21 @@ func TestPayDecrementsStockExactly(t *testing.T) {
 	if before < 1 {
 		t.Fatalf("setup: stock = %d, want >= 1", before)
 	}
-	if rec := doReq(t, s, "POST", "/v1/orders/"+oid+"/pay", tok, map[string]string{"provider": "stub"}); rec.Code != http.StatusOK {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodPost,
+		"/v1/orders/"+oid+"/pay",
+		tok,
+		map[string]string{"provider": "stub"},
+	); rec.Code != http.StatusOK {
 		t.Fatalf("pay code=%d body=%s", rec.Code, rec.Body.String())
 	}
 	if got := stockOf(t, s, pid, o.ShopID); got != before-1 {
 		t.Fatalf("stock after pay = %d, want %d", got, before-1)
 	}
 	// Order view exposes the fulfilling shop.
-	get := doReq(t, s, "GET", "/v1/orders/"+oid, tok, nil)
+	get := doReq(t, s, http.MethodGet, "/v1/orders/"+oid, tok, nil)
 	var gv struct {
 		ShopID string `json:"shop_id"`
 	}
@@ -48,13 +57,14 @@ func TestPayDecrementsStockExactly(t *testing.T) {
 }
 
 func TestPayInsufficientStock409(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "stock409@x.t")
 	pid := firstCatalogID(t, s)
 	shop := pickShop(t, s, tok)
 	// More than the picked shop holds (seed rule caps at 12): the write
 	// is rejected with 409 naming the dead line and live count.
-	rec := doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
+	rec := doReq(t, s, http.MethodPut, "/v1/cart", tok, map[string]any{
 		"items": []any{map[string]any{"product_id": pid, "qty": 100}},
 	})
 	if rec.Code != http.StatusConflict {
@@ -78,11 +88,17 @@ func TestPayInsufficientStock409(t *testing.T) {
 	if len(conflict.DeadLines) != 1 || conflict.DeadLines[0].ProductID != pid {
 		t.Fatalf("dead_lines=%+v, want the over-qty line", conflict.DeadLines)
 	}
-	if want := stockOf(t, s, pid, shop); conflict.DeadLines[0].Have != want || conflict.DeadLines[0].Want != 100 {
+	if want := stockOf(
+		t,
+		s,
+		pid,
+		shop,
+	); conflict.DeadLines[0].Have != want ||
+		conflict.DeadLines[0].Want != 100 {
 		t.Fatalf("dead line=%+v, want want=100 have=%d", conflict.DeadLines[0], want)
 	}
 	// The refused write persists nothing.
-	cart := doReq(t, s, "GET", "/v1/cart", tok, nil)
+	cart := doReq(t, s, http.MethodGet, "/v1/cart", tok, nil)
 	var cv struct {
 		Items []any `json:"items"`
 	}
@@ -95,13 +111,14 @@ func TestPayInsufficientStock409(t *testing.T) {
 }
 
 func TestPayLostRaceNamesDeadLines(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tokA, _ := registerToken(t, s, "racerA@x.t")
 	tokB, _ := registerToken(t, s, "racerB@x.t")
 	pid := firstCatalogID(t, s)
 	shopA := pickShop(t, s, tokA)
 	// Both buyers pick the same shop so they contest the same units.
-	rec := doReq(t, s, "PUT", "/v1/cart/shop", tokB, map[string]string{"shop_id": shopA})
+	rec := doReq(t, s, http.MethodPut, "/v1/cart/shop", tokB, map[string]string{"shop_id": shopA})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("pick shop code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -110,7 +127,7 @@ func TestPayLostRaceNamesDeadLines(t *testing.T) {
 		t.Fatalf("setup: stock = %d, want >= 2", have)
 	}
 	// A takes everything, B takes one: both writes fit at write time.
-	if rec := doReq(t, s, "PUT", "/v1/cart", tokA, map[string]any{
+	if rec := doReq(t, s, http.MethodPut, "/v1/cart", tokA, map[string]any{
 		"items": []any{map[string]any{"product_id": pid, "qty": have}},
 	}); rec.Code != http.StatusOK {
 		t.Fatalf("cart A code=%d body=%s", rec.Code, rec.Body.String())
@@ -118,12 +135,26 @@ func TestPayLostRaceNamesDeadLines(t *testing.T) {
 	putCart(t, s, tokB, pid)
 	oidA := createOrder(t, s, tokA)
 	oidB := createOrder(t, s, tokB)
-	if rec := doReq(t, s, "POST", "/v1/orders/"+oidA+"/pay", tokA, map[string]string{"provider": "stub"}); rec.Code != http.StatusOK {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodPost,
+		"/v1/orders/"+oidA+"/pay",
+		tokA,
+		map[string]string{"provider": "stub"},
+	); rec.Code != http.StatusOK {
 		t.Fatalf("pay A code=%d body=%s", rec.Code, rec.Body.String())
 	}
 	// B loses the race: 409 names the dead line, B's order is unpayable,
 	// B's payment stays pending so no money moves, stock is A's alone.
-	payRec := doReq(t, s, "POST", "/v1/orders/"+oidB+"/pay", tokB, map[string]string{"provider": "stub"})
+	payRec := doReq(
+		t,
+		s,
+		http.MethodPost,
+		"/v1/orders/"+oidB+"/pay",
+		tokB,
+		map[string]string{"provider": "stub"},
+	)
 	if payRec.Code != http.StatusConflict {
 		t.Fatalf("pay B code=%d body=%s, want 409", payRec.Code, payRec.Body.String())
 	}
@@ -142,7 +173,8 @@ func TestPayLostRaceNamesDeadLines(t *testing.T) {
 	if conflict.Code != "stock_conflict" {
 		t.Fatalf("code=%q, want stock_conflict", conflict.Code)
 	}
-	if len(conflict.DeadLines) != 1 || conflict.DeadLines[0].ProductID != pid || conflict.DeadLines[0].Name == "" {
+	if len(conflict.DeadLines) != 1 || conflict.DeadLines[0].ProductID != pid ||
+		conflict.DeadLines[0].Name == "" {
 		t.Fatalf("dead_lines=%+v, want the lost line by name", conflict.DeadLines)
 	}
 	got, err := s.Store.OrderByID(oidB)
@@ -163,7 +195,14 @@ func TestPayLostRaceNamesDeadLines(t *testing.T) {
 		t.Fatalf("stock = %d, want 0 (winner took all)", q)
 	}
 	// Retry is refused with the same conflict.
-	if rec := doReq(t, s, "POST", "/v1/orders/"+oidB+"/pay", tokB, map[string]string{"provider": "stub"}); rec.Code != http.StatusConflict {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodPost,
+		"/v1/orders/"+oidB+"/pay",
+		tokB,
+		map[string]string{"provider": "stub"},
+	); rec.Code != http.StatusConflict {
 		t.Fatalf("retry code=%d body=%s, want 409", rec.Code, rec.Body.String())
 	}
 }
@@ -174,6 +213,7 @@ func TestPayLostRaceNamesDeadLines(t *testing.T) {
 // level: with intact stock the recompute is empty and the fallback kicks
 // in; the pay path serves unpayableDeadLines in all three branches.)
 func TestUnpayableRetryAfterRecoveryNamesLines(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "recover@x.t")
 	pid := firstCatalogID(t, s)

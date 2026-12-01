@@ -50,6 +50,7 @@ func scratchDSN(t *testing.T) string {
 		t.Fatalf("parse DSN: %v", err)
 	}
 	u.Path = "/" + name
+
 	return u.String()
 }
 
@@ -61,16 +62,20 @@ func appliedVersion(t *testing.T, dsn string) int64 {
 	}
 	defer conn.Close()
 	var v int64
-	if err := conn.QueryRow(`SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version WHERE is_applied`).Scan(&v); err != nil {
+	if err := conn.QueryRow(`SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version WHERE is_applied`).
+		Scan(&v); err != nil {
 		t.Fatalf("goose_db_version unreadable: %v", err)
 	}
+
 	return v
 }
 
 func TestMigrateUpReachesLatestAndIsIdempotent(t *testing.T) {
+	t.Parallel()
 	dsn := scratchDSN(t)
 
-	if err := MigrateUp(dsn); err != nil {
+	err := MigrateUp(dsn)
+	if err != nil {
 		t.Fatalf("MigrateUp on empty db: %v", err)
 	}
 	if v, want := appliedVersion(t, dsn), wantLatest(t); v != want {
@@ -84,11 +89,15 @@ func TestMigrateUpReachesLatestAndIsIdempotent(t *testing.T) {
 	}
 	defer conn.Close()
 	var shopCol int
-	if err := conn.QueryRow(`SELECT COUNT(*) FROM information_schema.columns WHERE table_name='carts' AND column_name='shop_id'`).Scan(&shopCol); err != nil || shopCol != 1 {
+	if err := conn.QueryRow(`SELECT COUNT(*) FROM information_schema.columns WHERE table_name='carts' AND column_name='shop_id'`).
+		Scan(&shopCol); err != nil ||
+		shopCol != 1 {
 		t.Fatalf("carts.shop_id missing (err=%v count=%d)", err, shopCol)
 	}
 	var checkDef string
-	if err := conn.QueryRow(`SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='orders_status_check'`).Scan(&checkDef); err != nil || !strings.Contains(checkDef, "unpayable") {
+	if err := conn.QueryRow(`SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='orders_status_check'`).
+		Scan(&checkDef); err != nil ||
+		!strings.Contains(checkDef, "unpayable") {
 		t.Fatalf("orders_status_check lacks unpayable: %q err=%v", checkDef, err)
 	}
 	var shops int
@@ -97,7 +106,8 @@ func TestMigrateUpReachesLatestAndIsIdempotent(t *testing.T) {
 	}
 
 	// Re-run on a migrated DB: clean no-op, still at the latest version.
-	if err := MigrateUp(dsn); err != nil {
+	err = MigrateUp(dsn)
+	if err != nil {
 		t.Fatalf("MigrateUp rerun: %v", err)
 	}
 	if v, want := appliedVersion(t, dsn), wantLatest(t); v != want {
@@ -106,6 +116,7 @@ func TestMigrateUpReachesLatestAndIsIdempotent(t *testing.T) {
 }
 
 func TestMigrateDownToZeroThenUp(t *testing.T) {
+	t.Parallel()
 	dsn := scratchDSN(t)
 
 	if err := MigrateUp(dsn); err != nil {
@@ -145,6 +156,7 @@ func wantLatest(t *testing.T) int64 {
 	if err != nil {
 		t.Fatalf("LatestVersion: %v", err)
 	}
+
 	return v
 }
 
@@ -152,6 +164,7 @@ func wantLatest(t *testing.T) int64 {
 // carried by a sibling open PR) must fail loudly, never silently win by
 // filesystem order. LatestVersion reports duplicates as errors.
 func TestMigrationVersionsAreUnique(t *testing.T) {
+	t.Parallel()
 	if _, err := LatestVersion(); err != nil {
 		t.Fatalf("duplicate or unparseable migration version: %v", err)
 	}

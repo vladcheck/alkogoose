@@ -19,6 +19,7 @@ func (s *Server) resolveShopQuery(w http.ResponseWriter, r *http.Request) (strin
 		}
 	}
 	writeErr(w, http.StatusBadRequest, "bad_request", "unknown shop_id")
+
 	return "", false
 }
 
@@ -41,11 +42,10 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 	}
 	pageN := queryInt(r, "page", 1)
 	size := queryInt(r, "page_size", 20)
-	if size > 100 {
-		size = 100
-	}
+	size = min(size, 100)
 	if pageN < 1 {
 		writeErr(w, http.StatusBadRequest, "bad_request", "page must be >= 1")
+
 		return
 	}
 	items, total := s.Store.ListProducts(f, pageN, size)
@@ -69,6 +69,7 @@ func (s *Server) handleCatalogGet(w http.ResponseWriter, r *http.Request) {
 	p, err := s.Store.ProductByID(r.PathValue("id"))
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "product not found")
+
 		return
 	}
 	// Shop-scoped detail carries the same live hints as the listing

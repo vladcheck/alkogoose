@@ -2,7 +2,9 @@ package gateway
 
 import (
 	"net/http"
+	"time"
 
+	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/store"
 )
 
@@ -10,6 +12,7 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 	pageN, size, errMsg := parsePage(r)
 	if errMsg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", errMsg)
+
 		return
 	}
 	users, total := s.Store.ListUsers(pageN, size)
@@ -27,6 +30,7 @@ func (s *Server) handleAdminUserGet(w http.ResponseWriter, r *http.Request) {
 	u, err := s.Store.UserByID(r.PathValue("id"))
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "user not found")
+
 		return
 	}
 	p := s.Store.ProfileOf(u.ID)
@@ -41,15 +45,17 @@ func (s *Server) handleAdminUserGet(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAdminRole(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Role string `json:"role"`
+		Role auth.UserRole `json:"role"`
 	}
-	if err := decodeJSON(r, &body); err != nil || (body.Role != "buyer" && body.Role != "admin") {
+	if err := decodeJSON(r, &body); err != nil || (body.Role != auth.BuyerRole && body.Role != auth.AdminRole) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "role must be buyer or admin")
+
 		return
 	}
 	u, err := s.Store.SetUserRole(r.PathValue("id"), body.Role)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "user not found")
+
 		return
 	}
 	writeJSON(w, http.StatusOK, toUserView(u))
@@ -59,10 +65,13 @@ func (s *Server) handleAdminProducts(w http.ResponseWriter, r *http.Request) {
 	pageN, size, errMsg := parsePage(r)
 	if errMsg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", errMsg)
+
 		return
 	}
 	items, total := s.Store.ListProducts(store.ProductFilter{
 		Kind: r.URL.Query().Get("kind"), Brand: r.URL.Query().Get("brand"),
+		MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0, MinVintage: 0, MaxVintage: 0,
+		Query: "", HasMin: false, HasMax: false,
 	}, pageN, size)
 	out := make([]any, 0, len(items))
 	for _, p := range items {
@@ -88,19 +97,26 @@ func (s *Server) handleAdminProductCreate(w http.ResponseWriter, r *http.Request
 		Tags          []string `json:"tags"`
 		PhotoMediaIDs []string `json:"photo_media_ids"`
 	}
-	if err := decodeJSON(r, &body); err != nil || body.SKU == "" || body.Name == "" || body.Kind == "" || body.Price == nil {
+	if err := decodeJSON(
+		r,
+		&body,
+	); err != nil || body.SKU == "" || body.Name == "" || body.Kind == "" ||
+		body.Price == nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "sku, name, kind and price are required")
+
 		return
 	}
 	p, err := s.Store.CreateProduct(store.Product{
-		SKU: body.SKU, Name: body.Name, Description: body.Description,
+		ID: "", SKU: body.SKU, Name: body.Name, Description: body.Description,
 		Kind: body.Kind, Brand: body.Brand, AbvBp: body.AbvBp,
 		VolumeMl: body.VolumeMl, VintageYear: body.VintageYear,
 		PriceMinor: body.Price.AmountMinor, Currency: body.Price.Currency,
 		Tags: body.Tags, PhotoURLs: photoURLs(body.PhotoMediaIDs), InStock: true,
+		CreatedAt: time.Time{},
 	})
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+
 		return
 	}
 	writeJSON(w, http.StatusCreated, toProduct(p))
@@ -110,6 +126,7 @@ func (s *Server) handleAdminProductGet(w http.ResponseWriter, r *http.Request) {
 	p, err := s.Store.ProductByID(r.PathValue("id"))
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "product not found")
+
 		return
 	}
 	writeJSON(w, http.StatusOK, toProduct(p))
@@ -130,6 +147,7 @@ func (s *Server) handleAdminProductPatch(w http.ResponseWriter, r *http.Request)
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+
 		return
 	}
 	p, err := s.Store.UpdateProduct(r.PathValue("id"), func(pp *store.Product) {
@@ -169,6 +187,7 @@ func (s *Server) handleAdminProductPatch(w http.ResponseWriter, r *http.Request)
 	})
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "product not found")
+
 		return
 	}
 	writeJSON(w, http.StatusOK, toProduct(p))
@@ -180,17 +199,20 @@ func (s *Server) handleAdminOrderStatus(w http.ResponseWriter, r *http.Request) 
 	}
 	if err := decodeJSON(r, &body); err != nil || body.Status == "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", "status is required")
+
 		return
 	}
 	switch body.Status {
 	case "created", "payment_pending", "paid", "delivering", "delivered", "cancelled":
 	default:
 		writeErr(w, http.StatusBadRequest, "bad_request", "unknown status")
+
 		return
 	}
 	o, err := s.Store.SetOrderStatus(r.PathValue("id"), body.Status)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "order not found")
+
 		return
 	}
 	writeJSON(w, http.StatusOK, toOrderView(o))
@@ -200,15 +222,18 @@ func (s *Server) handleAdminRefund(w http.ResponseWriter, r *http.Request) {
 	o, err := s.Store.OrderByID(r.PathValue("id"))
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "order not found")
+
 		return
 	}
 	pay, err := s.Store.PaymentByOrder(o.ID)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "no payment for order")
+
 		return
 	}
 	if pay.Status != "succeeded" {
 		writeErr(w, http.StatusBadRequest, "bad_request", "only succeeded payments can be refunded")
+
 		return
 	}
 	var body struct {
@@ -217,16 +242,19 @@ func (s *Server) handleAdminRefund(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength != 0 {
 		if err := decodeJSON(r, &body); err != nil {
 			writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+
 			return
 		}
 	}
 	if body.AmountMinor != nil {
 		if *body.AmountMinor < 0 {
 			writeErr(w, http.StatusBadRequest, "bad_request", "amount_minor must be >= 0")
+
 			return
 		}
 		if *body.AmountMinor > pay.AmountMinor {
 			writeErr(w, http.StatusBadRequest, "bad_request", "amount_minor exceeds payment amount")
+
 			return
 		}
 	}
@@ -236,6 +264,7 @@ func (s *Server) handleAdminRefund(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.Store.MarkPaymentRefunded(pay.ID, amountMinor); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+
 		return
 	}
 	pay, _ = s.Store.PaymentByID(pay.ID)
@@ -252,5 +281,6 @@ func photoURLs(ids []string) []string {
 	for _, id := range ids {
 		out = append(out, "/v1/uploads/"+id+"/blob")
 	}
+
 	return out
 }

@@ -3,6 +3,7 @@ package store_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/vladcheck/alkogoose/internal/store"
 )
@@ -11,12 +12,20 @@ import (
 // lines, reporting the before→after diff; with no shop it is a no-op.
 func TestSyncCartPreview(t *testing.T) {
 	s := store.NewMemory()
-	p := s.SeedProduct(store.Product{SKU: "SYNC-1", Name: "Sync Wine", Kind: "wine", PriceMinor: 100, Currency: "RUB", InStock: true})
+	p := s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "SYNC-1", Name: "Sync Wine", Description: "", Kind: "wine",
+			Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 100,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 	shop := mustPickShop(t, s, "u")
 	have := s.StockOf(p.ID, shop)
+
 	if have < 2 {
 		t.Fatalf("setup: stock = %d, want >= 2", have)
 	}
+
 	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: have}}); err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +34,10 @@ func TestSyncCartPreview(t *testing.T) {
 	if err := s.SetCartShop(drainer, shop); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceCart(drainer, []store.CartLine{{ProductID: p.ID, Qty: have - 1}}); err != nil {
+	if err := s.ReplaceCart(
+		drainer,
+		[]store.CartLine{{ProductID: p.ID, Qty: have - 1}},
+	); err != nil {
 		t.Fatal(err)
 	}
 	if err := mustPay(t, s, drainer); err != nil {
@@ -38,7 +50,8 @@ func TestSyncCartPreview(t *testing.T) {
 	if len(after) != 1 || after[0].Qty != 1 {
 		t.Fatalf("after = %+v, want clamped qty 1", after)
 	}
-	if len(changes) != 1 || changes[0].ProductID != p.ID || changes[0].Before != have || changes[0].After != 1 {
+	if len(changes) != 1 || changes[0].ProductID != p.ID || changes[0].Before != have ||
+		changes[0].After != 1 {
 		t.Fatalf("changes = %+v", changes)
 	}
 	if cart := s.CartOf("u"); len(cart) != 1 || cart[0].Qty != 1 {
@@ -68,7 +81,13 @@ func TestSyncCartPreview(t *testing.T) {
 	}
 	// No picked shop: sync is a no-op.
 	s2 := store.NewMemory()
-	p2 := s2.SeedProduct(store.Product{SKU: "SYNC-2", Name: "Shopless", Kind: "wine", PriceMinor: 100, Currency: "RUB", InStock: true})
+	p2 := s2.SeedProduct(
+		store.Product{
+			ID: "", SKU: "SYNC-2", Name: "Shopless", Description: "", Kind: "wine",
+			Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 100,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 	if err := s2.ReplaceCart("u", []store.CartLine{{ProductID: p2.ID, Qty: 3}}); err != nil {
 		t.Fatal(err)
 	}
@@ -85,12 +104,15 @@ func mustPay(t *testing.T, s *store.Memory, userID string) error {
 	if err != nil {
 		return err
 	}
+
 	pay, err := s.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
 	if err != nil {
 		return err
 	}
+
 	if err := s.MarkPaymentSucceeded(pay.ID, "ext"); err != nil {
 		return err
 	}
+
 	return nil
 }

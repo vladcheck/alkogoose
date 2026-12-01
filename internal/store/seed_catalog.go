@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // kindSeed is the per-kind recipe used by SeedCatalog.
@@ -37,8 +38,30 @@ var seedTable = []kindSeed{
 		priceMin: 80000,
 		priceMax: 500000,
 		vintage:  true,
-		brands:   []string{"Torres", "Antinori", "Rioja Vega", "Fanagoria", "Massandra", "Trapiche", "Cloudy Bay", "Trimbach", "Marani", "Chablisienne"},
-		styles:   []string{"Chianti DOCG", "Rioja Reserva", "Bordeaux Rouge", "Malbec Mendoza", "Cabernet Sauvignon", "Pinot Noir", "Sangiovese di Toscana", "Mukuzani", "Chablis", "Riesling Trocken"},
+		brands: []string{
+			"Torres",
+			"Antinori",
+			"Rioja Vega",
+			"Fanagoria",
+			"Massandra",
+			"Trapiche",
+			"Cloudy Bay",
+			"Trimbach",
+			"Marani",
+			"Chablisienne",
+		},
+		styles: []string{
+			"Chianti DOCG",
+			"Rioja Reserva",
+			"Bordeaux Rouge",
+			"Malbec Mendoza",
+			"Cabernet Sauvignon",
+			"Pinot Noir",
+			"Sangiovese di Toscana",
+			"Mukuzani",
+			"Chablis",
+			"Riesling Trocken",
+		},
 		editions: []string{"Classico", "Riserva", "Gran Reserva", "Limited Edition"},
 		descs: []string{
 			"A refined %s with notes of ripe berries and a long finish.",
@@ -62,8 +85,31 @@ var seedTable = []kindSeed{
 		abvMax:   800,
 		priceMin: 15000,
 		priceMax: 60000,
-		brands:   []string{"Baltika", "Zhiguli", "Klinskoe", "Kozel", "Pilsner Urquell", "Guinness", "Leffe", "Hoegaarden", "BrewDog", "Konix"},
-		styles:   []string{"Classic Lager", "IPA", "Stout", "Porter", "Weissbier", "Pilsner", "Pale Ale", "Brown Ale", "Wheat Ale", "Dark Lager"},
+		vintage:  false,
+		brands: []string{
+			"Baltika",
+			"Zhiguli",
+			"Klinskoe",
+			"Kozel",
+			"Pilsner Urquell",
+			"Guinness",
+			"Leffe",
+			"Hoegaarden",
+			"BrewDog",
+			"Konix",
+		},
+		styles: []string{
+			"Classic Lager",
+			"IPA",
+			"Stout",
+			"Porter",
+			"Weissbier",
+			"Pilsner",
+			"Pale Ale",
+			"Brown Ale",
+			"Wheat Ale",
+			"Dark Lager",
+		},
 		editions: []string{"Original", "Premium", "Export", "Special"},
 		descs: []string{
 			"A crisp %s with a refreshing hop character.",
@@ -87,8 +133,31 @@ var seedTable = []kindSeed{
 		abvMax:   4500,
 		priceMin: 250000,
 		priceMax: 1500000,
-		brands:   []string{"Macallan", "Glenfiddich", "Jameson", "Jack Daniel's", "Beluga", "Hennessy", "Remy Martin", "Bacardi", "Beefeater", "Olmeca"},
-		styles:   []string{"Single Malt Whisky", "Blended Whisky", "Bourbon", "Noble Vodka", "Cognac VSOP", "White Rum", "Dark Rum", "London Dry Gin", "Tequila Blanco", "Tequila Reposado"},
+		vintage:  false,
+		brands: []string{
+			"Macallan",
+			"Glenfiddich",
+			"Jameson",
+			"Jack Daniel's",
+			"Beluga",
+			"Hennessy",
+			"Remy Martin",
+			"Bacardi",
+			"Beefeater",
+			"Olmeca",
+		},
+		styles: []string{
+			"Single Malt Whisky",
+			"Blended Whisky",
+			"Bourbon",
+			"Noble Vodka",
+			"Cognac VSOP",
+			"White Rum",
+			"Dark Rum",
+			"London Dry Gin",
+			"Tequila Blanco",
+			"Tequila Reposado",
+		},
 		editions: []string{"Classic", "Reserve", "12 YO", "Single Cask", "Limited Edition"},
 		descs: []string{
 			"A distinguished %s with deep oak and vanilla notes.",
@@ -112,8 +181,15 @@ var seedTable = []kindSeed{
 		abvMax:   3000,
 		priceMin: 120000,
 		priceMax: 600000,
+		vintage:  false,
 		brands:   []string{"Baileys", "Jagermeister", "Cointreau", "Bepi Tosolini", "Aperol"},
-		styles:   []string{"Cream Liqueur", "Herbal Liqueur", "Orange Liqueur", "Coffee Liqueur", "Cherry Liqueur"},
+		styles: []string{
+			"Cream Liqueur",
+			"Herbal Liqueur",
+			"Orange Liqueur",
+			"Coffee Liqueur",
+			"Cherry Liqueur",
+		},
 		editions: []string{"Original", "Cream", "Reserve", "Gold", "Black"},
 		descs: []string{
 			"A velvety %s with rich aroma, perfect over ice.",
@@ -137,7 +213,13 @@ var seedTable = []kindSeed{
 		priceMin: 150000,
 		priceMax: 900000,
 		vintage:  true,
-		brands:   []string{"Moet & Chandon", "Veuve Clicquot", "Abrau-Durso", "Novy Svet", "Martini"},
+		brands: []string{
+			"Moet & Chandon",
+			"Veuve Clicquot",
+			"Abrau-Durso",
+			"Novy Svet",
+			"Martini",
+		},
 		styles:   []string{"Brut", "Rose Brut", "Demi-Sec", "Prosecco DOC", "Asti Dolce"},
 		editions: []string{"Imperial", "Prestige", "Celebration", "Grand Cuvee", "Rose Edition"},
 		descs: []string{
@@ -161,6 +243,7 @@ var seedTable = []kindSeed{
 		abvMax:   600,
 		priceMin: 15000,
 		priceMax: 40000,
+		vintage:  false,
 		brands:   []string{"Strongbow", "Somersby", "Stassen", "Bullevie", "Vasaras"},
 		styles:   []string{"Apple Dry", "Apple Semi-Sweet", "Pear", "Cherry"},
 		editions: []string{"Original", "Orchard", "Garden", "Harvest", "Summer"},
@@ -212,22 +295,15 @@ func buildCatalog() []Product {
 				vol = 1000
 			}
 			out = append(out, Product{
-				SKU:         sku,
-				Name:        name,
-				Description: fmt.Sprintf(spec.descs[i%len(spec.descs)], style),
-				Kind:        spec.kind,
-				Brand:       brand,
-				AbvBp:       abv,
-				VolumeMl:    vol,
-				VintageYear: vintage,
-				PriceMinor:  price,
-				Currency:    "RUB",
-				Tags:        spec.tags[i%len(spec.tags)],
-				PhotoURLs:   []string{fmt.Sprintf("/img/seed/%s.jpg", strings.ToLower(sku))},
-				InStock:     i%25 != 24, // ~4% out of stock
+				ID: "", SKU: sku, Name: name, Description: fmt.Sprintf(spec.descs[i%len(spec.descs)], style),
+				Kind: spec.kind, Brand: brand, AbvBp: abv, VolumeMl: vol, VintageYear: vintage,
+				PriceMinor: price, Currency: "RUB", Tags: spec.tags[i%len(spec.tags)],
+				PhotoURLs: []string{fmt.Sprintf("/img/seed/%s.jpg", strings.ToLower(sku))},
+				InStock:   i%25 != 24, CreatedAt: time.Time{},
 			})
 		}
 	}
+
 	return out
 }
 
@@ -245,5 +321,6 @@ func (m *Memory) SeedCatalog() int {
 			continue
 		}
 	}
+
 	return added
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/vladcheck/alkogoose/internal/store"
 )
@@ -12,15 +13,21 @@ import (
 // pgSeedShopFixtures seeds shops + one product and returns a buyer with a
 // sized cart. Test DBs already carry the 3 shops from migration 0003, so
 // SeedShops backfills idempotently here.
-func pgSeedShopFixtures(t *testing.T, st *store.Postgres, email, sku string, qty int) (store.Product, string) {
+func pgSeedShopFixtures(
+	t *testing.T,
+	st *store.Postgres,
+	email, sku string,
+	qty int,
+) (store.Product, string) {
 	t.Helper()
 	st.SeedShops()
 	if shops := st.ListShops(); len(shops) != 3 {
 		t.Fatalf("ListShops = %d, want 3", len(shops))
 	}
 	pr, err := st.CreateProduct(store.Product{
-		SKU: sku, Name: "Prod " + sku, Kind: "wine",
-		PriceMinor: 1000, Currency: "RUB", InStock: true,
+		ID: "", SKU: sku, Name: "Prod " + sku, Description: "", Kind: "wine",
+		Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 1000,
+		Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
 	})
 	if err != nil {
 		t.Fatalf("CreateProduct: %v", err)
@@ -33,10 +40,12 @@ func pgSeedShopFixtures(t *testing.T, st *store.Postgres, email, sku string, qty
 	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: qty}}); err != nil {
 		t.Fatalf("ReplaceCart: %v", err)
 	}
+
 	return pr, u.ID
 }
 
 func TestPostgresShopsStockSeed(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
 	// Migration 0003 pre-seeds the roster, so Go SeedShops is a no-op that
 	// also proves the migration UUIDs equal the Go deterministic IDs (a
@@ -70,7 +79,9 @@ func TestPostgresShopsStockSeed(t *testing.T) {
 		}
 	}
 }
+
 func TestPostgresPaymentDecrementsAndRefuses(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
 	pr, buyer := pgSeedShopFixtures(t, st, "pgdec@x.t", "PGDEC-1", 2)
 	shop := st.CartShopOf(buyer)
@@ -99,9 +110,16 @@ func TestPostgresPaymentDecrementsAndRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	var werr *store.InsufficientStockError
-	if err := st.ReplaceCart(u2.ID, []store.CartLine{{ProductID: pr.ID, Qty: 100}}); !errors.As(err, &werr) {
+	if err := st.ReplaceCart(
+		u2.ID,
+		[]store.CartLine{{ProductID: pr.ID, Qty: 100}},
+	); !errors.As(
+		err,
+		&werr,
+	) {
 		t.Fatalf("ReplaceCart = %v, want *InsufficientStockError", err)
-	} else if len(werr.Items) != 1 || werr.Items[0].ProductID != pr.ID || werr.Items[0].Want != 100 {
+	} else if len(werr.Items) != 1 || werr.Items[0].ProductID != pr.ID ||
+		werr.Items[0].Want != 100 {
 		t.Fatalf("dead lines = %+v", werr.Items)
 	}
 	if len(st.CartOf(u2.ID)) != 0 {
@@ -110,6 +128,7 @@ func TestPostgresPaymentDecrementsAndRefuses(t *testing.T) {
 }
 
 func TestPostgresOversellConcurrencyOneWinner(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
 	pr, buyer := pgSeedShopFixtures(t, st, "pgrace@x.t", "PGRACE-1", 1)
 	probe, err := st.CreateOrderFromCart(buyer, "")

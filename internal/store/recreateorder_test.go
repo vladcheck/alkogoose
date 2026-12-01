@@ -3,6 +3,7 @@ package store_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/vladcheck/alkogoose/internal/store"
 )
@@ -11,9 +12,22 @@ import (
 // minus dead lines; the conflicted order stays unpayable, no charge for
 // the failed attempt.
 func TestRecreateOrderAfterLostRace(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	p1 := s.SeedProduct(store.Product{SKU: "REC-1", Name: "Kept Wine", Kind: "wine", PriceMinor: 100, Currency: "RUB", InStock: true})
-	p2 := s.SeedProduct(store.Product{SKU: "REC-2", Name: "Dead Wine", Kind: "wine", PriceMinor: 200, Currency: "RUB", InStock: true})
+	p1 := s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "REC-1", Name: "Kept Wine", Description: "", Kind: "wine",
+			Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 100,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
+	p2 := s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "REC-2", Name: "Dead Wine", Description: "", Kind: "wine",
+			Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 200,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 	shop := mustPickShop(t, s, "u")
 	// Leave exactly one unit of p2 so the order fits, then a winner drains it.
 	have2 := s.StockOf(p2.ID, shop)
@@ -21,7 +35,10 @@ func TestRecreateOrderAfterLostRace(t *testing.T) {
 	if err := s.SetCartShop(drainer, shop); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceCart(drainer, []store.CartLine{{ProductID: p2.ID, Qty: have2 - 1}}); err != nil {
+	if err := s.ReplaceCart(
+		drainer,
+		[]store.CartLine{{ProductID: p2.ID, Qty: have2 - 1}},
+	); err != nil {
 		t.Fatal(err)
 	}
 	if err := mustPay(t, s, drainer); err != nil {
@@ -62,7 +79,15 @@ func TestRecreateOrderAfterLostRace(t *testing.T) {
 	if got, _ := s.OrderByID(o.ID); got.Status != "unpayable" {
 		t.Fatalf("loser status = %q, want unpayable", got.Status)
 	}
-	if _, err := s.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub"); !errors.Is(err, store.ErrUnpayable) {
+	if _, err := s.CreatePayment(
+		o.ID,
+		o.TotalMinor,
+		o.Currency,
+		"stub",
+	); !errors.Is(
+		err,
+		store.ErrUnpayable,
+	) {
 		t.Fatalf("retry payment = %v, want ErrUnpayable", err)
 	}
 	// One-tap recreate: fresh order minus the dead line, same slot kept.

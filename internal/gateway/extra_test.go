@@ -9,12 +9,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/vladcheck/alkogoose/internal/auth"
 )
 
 func TestWebhookSuccessMarksPaid(t *testing.T) {
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "wh@x.t")
-	list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+	list := doReq(t, s, http.MethodGet, "/v1/catalog", "", nil)
 	var cat struct {
 		Items []struct {
 			ID string `json:"id"`
@@ -22,10 +24,10 @@ func TestWebhookSuccessMarksPaid(t *testing.T) {
 	}
 	_ = json.Unmarshal(list.Body.Bytes(), &cat)
 	pickShop(t, s, tok)
-	_ = doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
+	_ = doReq(t, s, http.MethodPut, "/v1/cart", tok, map[string]any{
 		"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 	})
-	ordRec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": "S"})
+	ordRec := doReq(t, s, http.MethodPost, "/v1/orders", tok, map[string]string{"slot": "S"})
 	var o struct {
 		ID string `json:"id"`
 	}
@@ -33,7 +35,14 @@ func TestWebhookSuccessMarksPaid(t *testing.T) {
 	pay, err := s.Store.PaymentByOrder(o.ID)
 	if err != nil {
 		// no payment yet (created without pay) — create via pay endpoint first
-		payRec := doReq(t, s, "POST", "/v1/orders/"+o.ID+"/pay", tok, map[string]string{"provider": "stub"})
+		payRec := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/orders/"+o.ID+"/pay",
+			tok,
+			map[string]string{"provider": "stub"},
+		)
 		var po struct {
 			Payment struct {
 				ID string `json:"id"`
@@ -47,10 +56,10 @@ func TestWebhookSuccessMarksPaid(t *testing.T) {
 	// reset order to payment_pending by creating a fresh order without paying
 	tok2, _ := registerToken(t, s, "wh2@x.t")
 	pickShop(t, s, tok2)
-	_ = doReq(t, s, "PUT", "/v1/cart", tok2, map[string]any{
+	_ = doReq(t, s, http.MethodPut, "/v1/cart", tok2, map[string]any{
 		"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 	})
-	ordRec2 := doReq(t, s, "POST", "/v1/orders", tok2, map[string]string{"slot": "12:00–14:00"})
+	ordRec2 := doReq(t, s, http.MethodPost, "/v1/orders", tok2, map[string]string{"slot": "12:00–14:00"})
 	var o2 struct {
 		ID string `json:"id"`
 	}
@@ -65,7 +74,7 @@ func TestWebhookSuccessMarksPaid(t *testing.T) {
 	mac := hmac.New(sha256.New, []byte("whsecret"))
 	mac.Write(body)
 	sig := hex.EncodeToString(mac.Sum(nil))
-	req := httptest.NewRequest("POST", "/v1/webhooks/payment", bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(body))
 	req.Header.Set("X-Signature", sig)
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
@@ -85,7 +94,7 @@ func TestWebhookSuccessMarksPaid(t *testing.T) {
 	})
 	mac2 := hmac.New(sha256.New, []byte("whsecret"))
 	mac2.Write(body2)
-	req2 := httptest.NewRequest("POST", "/v1/webhooks/payment", bytes.NewReader(body2))
+	req2 := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(body2))
 	req2.Header.Set("X-Signature", hex.EncodeToString(mac2.Sum(nil)))
 	rec2 := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec2, req2)
@@ -95,8 +104,9 @@ func TestWebhookSuccessMarksPaid(t *testing.T) {
 }
 
 func TestErrorEnvelopeShape(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
-	rec := doReq(t, s, "GET", "/v1/me", "bogus-token", nil)
+	rec := doReq(t, s, http.MethodGet, "/v1/me", "bogus-token", nil)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("code=%d", rec.Code)
 	}
@@ -110,25 +120,27 @@ func TestErrorEnvelopeShape(t *testing.T) {
 }
 
 func TestCatalogQueryBranches(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	for _, q := range []string{
 		"/v1/catalog?min_price=100&max_price=2000&min_abv=100&max_abv=5000&q=wine&page=1&page_size=5",
 		"/v1/catalog?min_price=abc",
 		"/v1/catalog?brand=B&page_size=200",
 	} {
-		rec := doReq(t, s, "GET", q, "", nil)
+		rec := doReq(t, s, http.MethodGet, q, "", nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: code=%d body=%s", q, rec.Code, rec.Body.String())
 		}
 	}
-	if rec := doReq(t, s, "GET", "/v1/catalog?page=0", "", nil); rec.Code != http.StatusBadRequest {
+	if rec := doReq(t, s, http.MethodGet, "/v1/catalog?page=0", "", nil); rec.Code != http.StatusBadRequest {
 		t.Fatalf("page=0: code=%d", rec.Code)
 	}
 }
 
 func TestNotFoundMethodNotAllowedJSON(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
-	rec := doReq(t, s, "GET", "/v1/nope", "", nil)
+	rec := doReq(t, s, http.MethodGet, "/v1/nope", "", nil)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -142,7 +154,7 @@ func TestNotFoundMethodNotAllowedJSON(t *testing.T) {
 	if nf["code"] != "not_found" {
 		t.Fatalf("code=%q body=%s", nf["code"], rec.Body.String())
 	}
-	rec2 := doReq(t, s, "POST", "/v1/cart", "", nil)
+	rec2 := doReq(t, s, http.MethodPost, "/v1/cart", "", nil)
 	if rec2.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("code=%d body=%s", rec2.Code, rec2.Body.String())
 	}
@@ -159,9 +171,10 @@ func TestNotFoundMethodNotAllowedJSON(t *testing.T) {
 }
 
 func TestPublicUserPrivacyName(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "priv@x.t")
-	me := doReq(t, s, "GET", "/v1/me", tok, nil)
+	me := doReq(t, s, http.MethodGet, "/v1/me", tok, nil)
 	var agg struct {
 		User struct {
 			ID string `json:"id"`
@@ -170,7 +183,7 @@ func TestPublicUserPrivacyName(t *testing.T) {
 	if err := json.Unmarshal(me.Body.Bytes(), &agg); err != nil {
 		t.Fatal(err)
 	}
-	rec := doReq(t, s, "GET", "/v1/users/"+agg.User.ID, tok, nil)
+	rec := doReq(t, s, http.MethodGet, "/v1/users/"+agg.User.ID, tok, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -194,17 +207,17 @@ func TestPaginationParity(t *testing.T) {
 	s := newTestServer()
 	_, _ = registerToken(t, s, "adm1@x.t")
 	au0, _ := s.Store.UserByEmail("adm1@x.t")
-	au0, _ = s.Store.SetUserRole(au0.ID, "admin")
-	adminTok, err := s.Auth.SignAccess(au0.ID, []string{"admin"})
+	au0, _ = s.Store.SetUserRole(au0.ID, auth.AdminRole)
+	adminTok, err := s.Auth.SignAccess(au0.ID, []auth.UserRole{auth.AdminRole})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []string{"/v1/admin/users?page=0", "/v1/admin/products?page=0"} {
-		if rec := doReq(t, s, "GET", q, adminTok, nil); rec.Code != http.StatusBadRequest {
+		if rec := doReq(t, s, http.MethodGet, q, adminTok, nil); rec.Code != http.StatusBadRequest {
 			t.Fatalf("%s: code=%d body=%s", q, rec.Code, rec.Body.String())
 		}
 	}
-	rec := doReq(t, s, "GET", "/v1/admin/users?page_size=100000", adminTok, nil)
+	rec := doReq(t, s, http.MethodGet, "/v1/admin/users?page_size=100000", adminTok, nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -220,21 +233,21 @@ func TestPaginationParity(t *testing.T) {
 		t.Fatalf("page_size=%d", au.Page.PageSize)
 	}
 	tok, _ := registerToken(t, s, "ord@x.t")
-	list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+	list := doReq(t, s, http.MethodGet, "/v1/catalog", "", nil)
 	var cat struct {
 		Items []struct {
 			ID string `json:"id"`
 		} `json:"items"`
 	}
 	_ = json.Unmarshal(list.Body.Bytes(), &cat)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		pickShop(t, s, tok)
-		_ = doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
+		_ = doReq(t, s, http.MethodPut, "/v1/cart", tok, map[string]any{
 			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 		})
-		_ = doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": ""})
+		_ = doReq(t, s, http.MethodPost, "/v1/orders", tok, map[string]string{"slot": ""})
 	}
-	p1 := doReq(t, s, "GET", "/v1/orders?page=1&page_size=2", tok, nil)
+	p1 := doReq(t, s, http.MethodGet, "/v1/orders?page=1&page_size=2", tok, nil)
 	var o1 struct {
 		Orders []any `json:"orders"`
 		Page   struct {
@@ -247,7 +260,7 @@ func TestPaginationParity(t *testing.T) {
 	if len(o1.Orders) != 2 || o1.Page.Total != 3 {
 		t.Fatalf("p1: n=%d total=%d body=%s", len(o1.Orders), o1.Page.Total, p1.Body.String())
 	}
-	p2 := doReq(t, s, "GET", "/v1/orders?page=2&page_size=2", tok, nil)
+	p2 := doReq(t, s, http.MethodGet, "/v1/orders?page=2&page_size=2", tok, nil)
 	var o2 struct {
 		Orders []any `json:"orders"`
 	}
@@ -255,7 +268,7 @@ func TestPaginationParity(t *testing.T) {
 	if len(o2.Orders) != 1 {
 		t.Fatalf("p2: n=%d body=%s", len(o2.Orders), p2.Body.String())
 	}
-	if rec := doReq(t, s, "GET", "/v1/orders?page=0", tok, nil); rec.Code != http.StatusBadRequest {
+	if rec := doReq(t, s, http.MethodGet, "/v1/orders?page=0", tok, nil); rec.Code != http.StatusBadRequest {
 		t.Fatalf("orders page=0: code=%d", rec.Code)
 	}
 }

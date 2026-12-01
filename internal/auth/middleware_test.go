@@ -9,8 +9,9 @@ import (
 )
 
 func TestMiddlewareAllowsValidBearer(t *testing.T) {
+	t.Parallel()
 	m := auth.NewManager("s")
-	tok, _ := m.SignAccess("u1", []string{"buyer"})
+	tok, _ := m.SignAccess("u1", []auth.UserRole{auth.BuyerRole})
 	var got auth.Claims
 	h := m.RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, ok := auth.FromContext(r.Context())
@@ -20,7 +21,7 @@ func TestMiddlewareAllowsValidBearer(t *testing.T) {
 		got = c
 		w.WriteHeader(http.StatusOK)
 	}))
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.Header.Set("Authorization", "Bearer "+tok)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -33,6 +34,7 @@ func TestMiddlewareAllowsValidBearer(t *testing.T) {
 }
 
 func TestMiddlewareRejects(t *testing.T) {
+	t.Parallel()
 	m := auth.NewManager("s")
 	h := m.RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("handler must not run")
@@ -42,7 +44,7 @@ func TestMiddlewareRejects(t *testing.T) {
 		"junk":    "Bearer junk",
 		"noschem": "Token abc",
 	} {
-		req := httptest.NewRequest("GET", "/", nil)
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		if hdr != "" {
 			req.Header.Set("Authorization", hdr)
 		}
@@ -55,12 +57,13 @@ func TestMiddlewareRejects(t *testing.T) {
 }
 
 func TestRequireRole(t *testing.T) {
+	t.Parallel()
 	m := auth.NewManager("s")
-	ok := m.RequireRole("admin", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	ok := m.RequireRole(auth.AdminRole, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
-	adminTok, _ := m.SignAccess("a", []string{"admin"})
-	buyerTok, _ := m.SignAccess("b", []string{"buyer"})
+	adminTok, _ := m.SignAccess("a", []auth.UserRole{auth.AdminRole})
+	buyerTok, _ := m.SignAccess("b", []auth.UserRole{auth.BuyerRole})
 	for name, tc := range map[string]struct {
 		tok  string
 		want int
@@ -69,7 +72,7 @@ func TestRequireRole(t *testing.T) {
 		"buyer": {buyerTok, http.StatusForbidden},
 		"none":  {"", http.StatusUnauthorized},
 	} {
-		req := httptest.NewRequest("GET", "/", nil)
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		if tc.tok != "" {
 			req.Header.Set("Authorization", "Bearer "+tc.tok)
 		}
@@ -82,6 +85,7 @@ func TestRequireRole(t *testing.T) {
 }
 
 func TestRefreshEdgeCases(t *testing.T) {
+	t.Parallel()
 	m := auth.NewManager("s")
 	if _, _, err := m.RotateRefresh("nope"); err == nil {
 		t.Fatal("unknown refresh must fail")

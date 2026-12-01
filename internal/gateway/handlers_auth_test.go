@@ -7,12 +7,13 @@ import (
 )
 
 func TestRegisterAgeGate(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	adultBirth := time.Now().UTC().AddDate(-20, 0, 0).Format("2006-01-02")
 	minorBirth := time.Now().UTC().AddDate(-17, 0, 0).Format("2006-01-02")
 
 	reg := func(email, name, birth string) int {
-		return doReq(t, s, "POST", "/v1/auth/register", "", map[string]string{
+		return doReq(t, s, http.MethodPost, "/v1/auth/register", "", map[string]string{
 			"email": email, "password": "secret123",
 			"full_name": name, "birthdate": birth,
 		}).Code

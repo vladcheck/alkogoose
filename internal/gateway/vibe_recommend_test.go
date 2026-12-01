@@ -29,13 +29,15 @@ func decodeRec(t *testing.T, recBody []byte) recOut {
 	if out.Items == nil {
 		t.Fatal("items must be [] not null")
 	}
+
 	return out
 }
 
 func TestRecommendKindsOnly(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	// Russian text matches nothing in English descriptions; kind filter must still yield results.
-	rec := doReq(t, s, "POST", "/v1/vibe/recommendations", "", map[string]any{
+	rec := doReq(t, s, http.MethodPost, "/v1/vibe/recommendations", "", map[string]any{
 		"vibe_text": "красное сухое для ужина", "preferred_kinds": []string{"beer"},
 	})
 	if rec.Code != http.StatusOK {
@@ -57,8 +59,9 @@ func TestRecommendKindsOnly(t *testing.T) {
 }
 
 func TestRecommendOccasionsBoost(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
-	rec := doReq(t, s, "POST", "/v1/vibe/recommendations", "", map[string]any{
+	rec := doReq(t, s, http.MethodPost, "/v1/vibe/recommendations", "", map[string]any{
 		"vibe_text": "вечер с друзьями", "occasion_tags": []string{"party"},
 	})
 	if rec.Code != http.StatusOK {
@@ -71,16 +74,24 @@ func TestRecommendOccasionsBoost(t *testing.T) {
 	top := out.Items[0].Score
 	bottom := out.Items[len(out.Items)-1].Score
 	if !(top > bottom) {
-		t.Fatalf("expected party-matching products boosted above non-matching (top=%v bottom=%v)", top, bottom)
+		t.Fatalf(
+			"expected party-matching products boosted above non-matching (top=%v bottom=%v)",
+			top,
+			bottom,
+		)
 	}
 	if top < 0.4 {
 		t.Fatalf("expected top score >= base+occasion (0.4), got %v", top)
 	}
 }
+
 func TestRecommendTextPlusFilters(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
-	rec := doReq(t, s, "POST", "/v1/vibe/recommendations", "", map[string]any{
-		"vibe_text": "crisp lager", "preferred_kinds": []string{"wine", "beer"}, "occasion_tags": []string{"party"},
+	rec := doReq(t, s, http.MethodPost, "/v1/vibe/recommendations", "", map[string]any{
+		"vibe_text":       "crisp lager",
+		"preferred_kinds": []string{"wine", "beer"},
+		"occasion_tags":   []string{"party"},
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
@@ -97,8 +108,9 @@ func TestRecommendTextPlusFilters(t *testing.T) {
 }
 
 func TestRecommendEmptyStore(t *testing.T) {
+	t.Parallel()
 	s := New(store.NewMemory(), auth.NewManager("testsecret"), "whsecret")
-	rec := doReq(t, s, "POST", "/v1/vibe/recommendations", "", map[string]any{
+	rec := doReq(t, s, http.MethodPost, "/v1/vibe/recommendations", "", map[string]any{
 		"vibe_text": "dry red", "preferred_kinds": []string{"wine"},
 	})
 	if rec.Code != http.StatusOK {

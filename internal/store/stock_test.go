@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/vladcheck/alkogoose/internal/store"
 )
@@ -12,12 +13,14 @@ import (
 func seedShopProduct(t *testing.T, s *store.Memory, sku string) store.Product {
 	t.Helper()
 	return s.SeedProduct(store.Product{
-		SKU: sku, Name: "Prod " + sku, Kind: "wine",
-		PriceMinor: 1000, Currency: "RUB", InStock: true,
+		ID: "", SKU: sku, Name: "Prod " + sku, Description: "", Kind: "wine",
+		Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 1000,
+		Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
 	})
 }
 
 func TestSeedShopsDeterministic(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
 	if n := s.SeedShops(); n != 3 {
 		t.Fatalf("SeedShops = %d, want 3", n)
@@ -37,6 +40,7 @@ func TestSeedShopsDeterministic(t *testing.T) {
 }
 
 func TestStockSeededEverywhere(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
 	s.SeedShops()
 	p := seedShopProduct(t, s, "STK-1")
@@ -49,6 +53,7 @@ func TestStockSeededEverywhere(t *testing.T) {
 }
 
 func TestPaymentDecrementsStockExactly(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
 	s.SeedShops()
 	p := seedShopProduct(t, s, "DEC-1")
@@ -75,20 +80,35 @@ func TestPaymentDecrementsStockExactly(t *testing.T) {
 		t.Fatalf("stock after pay = %d, want %d", got, before-2)
 	}
 }
+
 func TestPaymentInsufficientStock409(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
 	s.SeedShops()
 	p := seedShopProduct(t, s, "SHORT-1")
 	shop := mustPickShop(t, s, "u1")
 	// Cart holds more than the picked shop has (rule caps at 12): the
 	// write is refused with the dead line and live count, nothing persists.
-	if err := s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 100}}); !errors.Is(err, store.ErrInsufficientStock) {
+	if err := s.ReplaceCart(
+		"u1",
+		[]store.CartLine{{ProductID: p.ID, Qty: 100}},
+	); !errors.Is(
+		err,
+		store.ErrInsufficientStock,
+	) {
 		t.Fatalf("ReplaceCart = %v, want ErrInsufficientStock", err)
 	}
 	var werr *store.InsufficientStockError
-	if err := s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 100}}); !errors.As(err, &werr) {
+	if err := s.ReplaceCart(
+		"u1",
+		[]store.CartLine{{ProductID: p.ID, Qty: 100}},
+	); !errors.As(
+		err,
+		&werr,
+	) {
 		t.Fatalf("ReplaceCart = %v, want *InsufficientStockError", err)
-	} else if len(werr.Items) != 1 || werr.Items[0].ProductID != p.ID || werr.Items[0].Want != 100 || werr.Items[0].Have != s.StockOf(p.ID, shop) {
+	} else if len(werr.Items) != 1 || werr.Items[0].ProductID != p.ID || werr.Items[0].Want != 100 ||
+		werr.Items[0].Have != s.StockOf(p.ID, shop) {
 		t.Fatalf("dead lines = %+v", werr.Items)
 	}
 	if len(s.CartOf("u1")) != 0 {
@@ -104,7 +124,10 @@ func TestPaymentInsufficientStock409(t *testing.T) {
 	if err := s.SetCartShop(drainer, shop); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceCart(drainer, []store.CartLine{{ProductID: p.ID, Qty: have - 1}}); err != nil {
+	if err := s.ReplaceCart(
+		drainer,
+		[]store.CartLine{{ProductID: p.ID, Qty: have - 1}},
+	); err != nil {
 		t.Fatal(err)
 	}
 	do, err := s.CreateOrderFromCart(drainer, "")
@@ -122,12 +145,17 @@ func TestPaymentInsufficientStock409(t *testing.T) {
 	if _, err := s.CreateOrderFromCart("u1", ""); !errors.As(err, &cerr) {
 		t.Fatalf("CreateOrderFromCart = %v, want *InsufficientStockError", err)
 	} else if len(cerr.Items) != 1 || cerr.Items[0].Name != p.Name || cerr.Items[0].Want != have || cerr.Items[0].Have != 1 {
-		t.Fatalf("dead lines = %+v, want the short line named with want=%d have=1", cerr.Items, have)
+		t.Fatalf(
+			"dead lines = %+v, want the short line named with want=%d have=1",
+			cerr.Items,
+			have,
+		)
 	}
 	if len(s.OrdersOf("u1")) != 0 {
 		t.Fatal("refused creation must write nothing")
 	}
 }
+
 func TestOversellConcurrencyOneWinner(t *testing.T) {
 	s := store.NewMemory()
 	s.SeedShops()

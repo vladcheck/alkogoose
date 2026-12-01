@@ -70,7 +70,7 @@ paths:
                   format: date
                   description: Must be 18+ (YYYY-MM-DD)
       responses:
-        '201':
+        "201":
           description: Registered
           content:
             application/json:
@@ -82,13 +82,13 @@ paths:
                   - refresh_token
                 properties:
                   user:
-                    $ref: '#/components/schemas/User'
+                    $ref: "#/components/schemas/User"
                   access_token:
                     type: string
                   refresh_token:
                     type: string
-        '400':
-          $ref: '#/components/responses/BadRequest'
+        "400":
+          $ref: "#/components/responses/BadRequest"
   /v1/auth/login:
     post:
       summary: Log in with email and password
@@ -113,7 +113,7 @@ paths:
                   type: string
                   format: password
       responses:
-        '200':
+        "200":
           description: Logged in
           content:
             application/json:
@@ -125,13 +125,13 @@ paths:
                   - refresh_token
                 properties:
                   user:
-                    $ref: '#/components/schemas/User'
+                    $ref: "#/components/schemas/User"
                   access_token:
                     type: string
                   refresh_token:
                     type: string
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /v1/auth/refresh:
     post:
       summary: Refresh access token
@@ -151,7 +151,7 @@ paths:
                 refresh_token:
                   type: string
       responses:
-        '200':
+        "200":
           description: Tokens refreshed
           content:
             application/json:
@@ -165,8 +165,8 @@ paths:
                     type: string
                   refresh_token:
                     type: string
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /v1/auth/logout:
     post:
       summary: Log out (revoke refresh token)
@@ -185,10 +185,10 @@ paths:
                 refresh_token:
                   type: string
       responses:
-        '204':
+        "204":
           description: Logged out
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /v1/me:
     get:
       summary: Get my aggregate profile
@@ -196,14 +196,14 @@ paths:
       tags:
         - me
       responses:
-        '200':
+        "200":
           description: My aggregate
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MeAggregate'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/MeAggregate"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
     patch:
       summary: Update my profile
       operationId: updateMyProfile
@@ -224,26 +224,26 @@ paths:
                 avatar_media_id:
                   type: string
       responses:
-        '200':
+        "200":
           description: Updated profile
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Profile'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Profile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
     delete:
       summary: Delete own account
       operationId: deleteMe
       tags:
         - me
       responses:
-        '204':
+        "204":
           description: Account deleted
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /v1/me/addresses:
     post:
       summary: Add a delivery address
@@ -271,16 +271,16 @@ paths:
                 is_default:
                   type: boolean
       responses:
-        '201':
+        "201":
           description: Address created
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Address'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Address"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /v1/me/addresses/{id}:
     delete:
       summary: Delete a delivery address
@@ -288,14 +288,14 @@ paths:
       tags:
         - me
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       responses:
-        '204':
+        "204":
           description: Address deleted
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/users/{id}:
     get:
       summary: Get public user slice
@@ -303,18 +303,18 @@ paths:
       tags:
         - users
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       responses:
-        '200':
+        "200":
           description: Public user
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/UserPublic'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
+                $ref: "#/components/schemas/UserPublic"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/uploads:
     post:
       summary: Initiate a file upload
@@ -341,16 +341,16 @@ paths:
                   format: int64
                   minimum: 1
       responses:
-        '201':
+        "201":
           description: Upload initiated
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Upload'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Upload"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /v1/uploads/{id}:
     delete:
       summary: Abort a pending upload
@@ -358,14 +358,14 @@ paths:
       tags:
         - uploads
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       responses:
-        '204':
+        "204":
           description: Upload deleted
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/uploads/{id}/confirm:
     post:
       summary: Confirm a completed upload
@@ -373,20 +373,20 @@ paths:
       tags:
         - uploads
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       responses:
-        '200':
+        "200":
           description: Upload confirmed
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MediaConfirm'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
+                $ref: "#/components/schemas/MediaConfirm"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /v1/uploads/{id}/blob:
     put:
       summary: Upload file bytes for a pending upload
@@ -394,7 +394,7 @@ paths:
       tags:
         - uploads
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       requestBody:
         required: true
         content:
@@ -419,20 +419,20 @@ paths:
               type: string
               format: binary
       responses:
-        '200':
+        "200":
           description: Blob stored
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/MediaConfirm'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '413':
-          $ref: '#/components/responses/PayloadTooLarge'
+                $ref: "#/components/schemas/MediaConfirm"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
     get:
       summary: Download stored upload bytes
       operationId: getUploadBlob
@@ -440,9 +440,9 @@ paths:
         - uploads
       security: []
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       responses:
-        '200':
+        "200":
           description: Image bytes
           content:
             image/png:
@@ -465,8 +465,8 @@ paths:
               schema:
                 type: string
                 format: binary
-        '404':
-          $ref: '#/components/responses/NotFound'
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/catalog:
     get:
       summary: List catalog products
@@ -475,20 +475,20 @@ paths:
         - catalog
       security: []
       parameters:
-        - $ref: '#/components/parameters/KindQuery'
-        - $ref: '#/components/parameters/BrandQuery'
-        - $ref: '#/components/parameters/MinPriceQuery'
-        - $ref: '#/components/parameters/MaxPriceQuery'
-        - $ref: '#/components/parameters/MinAbvQuery'
-        - $ref: '#/components/parameters/MaxAbvQuery'
-        - $ref: '#/components/parameters/MinVintageQuery'
-        - $ref: '#/components/parameters/MaxVintageQuery'
-        - $ref: '#/components/parameters/SearchQuery'
-        - $ref: '#/components/parameters/ShopQuery'
-        - $ref: '#/components/parameters/PageQuery'
-        - $ref: '#/components/parameters/PageSizeQuery'
+        - $ref: "#/components/parameters/KindQuery"
+        - $ref: "#/components/parameters/BrandQuery"
+        - $ref: "#/components/parameters/MinPriceQuery"
+        - $ref: "#/components/parameters/MaxPriceQuery"
+        - $ref: "#/components/parameters/MinAbvQuery"
+        - $ref: "#/components/parameters/MaxAbvQuery"
+        - $ref: "#/components/parameters/MinVintageQuery"
+        - $ref: "#/components/parameters/MaxVintageQuery"
+        - $ref: "#/components/parameters/SearchQuery"
+        - $ref: "#/components/parameters/ShopQuery"
+        - $ref: "#/components/parameters/PageQuery"
+        - $ref: "#/components/parameters/PageSizeQuery"
       responses:
-        '200':
+        "200":
           description: Catalog page
           content:
             application/json:
@@ -501,11 +501,11 @@ paths:
                   items:
                     type: array
                     items:
-                      $ref: '#/components/schemas/ProductCard'
+                      $ref: "#/components/schemas/ProductCard"
                   page:
-                    $ref: '#/components/schemas/Page'
-        '400':
-          $ref: '#/components/responses/BadRequest'
+                    $ref: "#/components/schemas/Page"
+        "400":
+          $ref: "#/components/responses/BadRequest"
   /v1/catalog/{id}:
     get:
       summary: Get product detail
@@ -515,19 +515,19 @@ paths:
         - catalog
       security: []
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
-        - $ref: '#/components/parameters/ShopQuery'
+        - $ref: "#/components/parameters/IdPathParam"
+        - $ref: "#/components/parameters/ShopQuery"
       responses:
-        '200':
+        "200":
           description: Product detail
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProductDetail'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
+                $ref: "#/components/schemas/ProductDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/shops:
     get:
       summary: List shops for the picker
@@ -552,7 +552,7 @@ paths:
             maximum: 100
           description: Max shops returned, default 20
       responses:
-        '200':
+        "200":
           description: Shop roster
           content:
             application/json:
@@ -564,7 +564,7 @@ paths:
                   shops:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Shop'
+                      $ref: "#/components/schemas/Shop"
 
   /v1/cart:
     get:
@@ -573,14 +573,14 @@ paths:
       tags:
         - cart
       responses:
-        '200':
+        "200":
           description: Cart
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Cart'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Cart"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
     put:
       summary: Replace cart contents
       description: Replace cart contents. An empty items array clears the cart (200).
@@ -592,38 +592,38 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CartPut'
+              $ref: "#/components/schemas/CartPut"
       responses:
-        '200':
+        "200":
           description: Updated cart
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Cart'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '409':
+                $ref: "#/components/schemas/Cart"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
           description: Over-qty line rejected — live stock named in dead_lines
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StockConflict'
+                $ref: "#/components/schemas/StockConflict"
     delete:
       summary: Empty the cart
       operationId: clearCart
       tags:
         - cart
       responses:
-        '200':
+        "200":
           description: Emptied cart
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Cart'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Cart"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /v1/cart/shop:
     put:
       summary: Pick the cart's shop
@@ -643,16 +643,16 @@ paths:
                 shop_id:
                   type: string
       responses:
-        '200':
+        "200":
           description: Updated cart
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Cart'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/Cart"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /v1/cart/sync:
     post:
       summary: Revalidate cart against live shop stock
@@ -661,14 +661,14 @@ paths:
       tags:
         - cart
       responses:
-        '200':
+        "200":
           description: Before/after cart sync preview
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/CartSyncResult'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                $ref: "#/components/schemas/CartSyncResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
 
   /v1/vibe/recommendations:
     post:
@@ -682,9 +682,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RecommendRequest'
+              $ref: "#/components/schemas/RecommendRequest"
       responses:
-        '200':
+        "200":
           description: Recommendations
           content:
             application/json:
@@ -697,11 +697,11 @@ paths:
                   items:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Recommendation'
+                      $ref: "#/components/schemas/Recommendation"
                   request_id:
                     type: string
-        '400':
-          $ref: '#/components/responses/BadRequest'
+        "400":
+          $ref: "#/components/responses/BadRequest"
   /v1/vibe/recommendations/{id}/feedback:
     post:
       summary: Send recommendation feedback
@@ -709,7 +709,7 @@ paths:
       tags:
         - vibe
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       requestBody:
         required: true
         content:
@@ -727,14 +727,14 @@ paths:
                   minimum: 1
                   maximum: 5
       responses:
-        '202':
+        "202":
           description: Feedback accepted
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/vibe/occasions:
     get:
       summary: List vibe occasions
@@ -743,7 +743,7 @@ paths:
         - vibe
       security: []
       responses:
-        '200':
+        "200":
           description: Occasions
           content:
             application/json:
@@ -755,9 +755,9 @@ paths:
                   occasions:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Occasion'
-        '400':
-          $ref: '#/components/responses/BadRequest'
+                      $ref: "#/components/schemas/Occasion"
+        "400":
+          $ref: "#/components/responses/BadRequest"
   /v1/orders:
     post:
       summary: Create an order from cart
@@ -776,17 +776,17 @@ paths:
                   type: string
                   description: Pickup window for the order
       responses:
-        '201':
+        "201":
           description: Order created
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Order'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '409':
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
           description: Slot busy (retry with suggested_slot) or unfulfillable lines refused before anything is written
           content:
             application/json:
@@ -804,24 +804,24 @@ paths:
                         type: string
                       suggested_slot:
                         type: string
-                  - $ref: '#/components/schemas/StockConflict'
-        '422':
+                  - $ref: "#/components/schemas/StockConflict"
+        "422":
           description: No shop picked, or cart is empty after silently dropping out-of-stock lines
           content:
             application/json:
               schema:
                 oneOf:
-                  - $ref: '#/components/schemas/NoShop'
-                  - $ref: '#/components/schemas/Error'
+                  - $ref: "#/components/schemas/NoShop"
+                  - $ref: "#/components/schemas/Error"
     get:
       summary: List my orders
       operationId: listOrders
       tags:
         - orders
       parameters:
-        - $ref: '#/components/parameters/PageQuery'
+        - $ref: "#/components/parameters/PageQuery"
       responses:
-        '200':
+        "200":
           description: Orders page
           content:
             application/json:
@@ -834,11 +834,11 @@ paths:
                   orders:
                     type: array
                     items:
-                      $ref: '#/components/schemas/OrderWithPayment'
+                      $ref: "#/components/schemas/OrderWithPayment"
                   page:
-                    $ref: '#/components/schemas/Page'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                    $ref: "#/components/schemas/Page"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /v1/orders/{id}:
     get:
       summary: Get order with payment state
@@ -846,18 +846,18 @@ paths:
       tags:
         - orders
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       responses:
-        '200':
+        "200":
           description: Order with payment
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/OrderWithPayment'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
+                $ref: "#/components/schemas/OrderWithPayment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/orders/{id}/cancel:
     post:
       summary: Cancel an order
@@ -865,20 +865,20 @@ paths:
       tags:
         - orders
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       responses:
-        '200':
+        "200":
           description: Cancelled order
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Order'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
+                $ref: "#/components/schemas/Order"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /v1/orders/{id}/pay:
     post:
       summary: Start payment for an order
@@ -886,7 +886,7 @@ paths:
       tags:
         - orders
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       requestBody:
         required: true
         content:
@@ -899,7 +899,7 @@ paths:
                 provider:
                   type: string
       responses:
-        '200':
+        "200":
           description: Payment started
           content:
             application/json:
@@ -910,22 +910,22 @@ paths:
                   - payment_url
                 properties:
                   payment:
-                    $ref: '#/components/schemas/Payment'
+                    $ref: "#/components/schemas/Payment"
                   payment_url:
                     type: string
                     format: uri
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
           description: Lost the payment race — order marked unpayable, dead lines named, payment stays pending. Retrying after stock recovered still names the order's lines with live counts, never an empty dead_lines.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StockConflict'
+                $ref: "#/components/schemas/StockConflict"
   /v1/orders/{id}/recreate:
     post:
       summary: Recreate an order from the cart minus dead lines
@@ -934,7 +934,7 @@ paths:
       tags:
         - orders
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       requestBody:
         required: false
         content:
@@ -946,19 +946,19 @@ paths:
                   type: string
                   description: Pickup window for the fresh order
       responses:
-        '201':
+        "201":
           description: Fresh order created
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Order'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
           description: Not an unpayable order, slot busy, cart picked to another shop than the order's, or remaining lines unfulfillable
           content:
             application/json:
@@ -996,15 +996,15 @@ paths:
                         description: shop_conflict when the cart is picked to another shop than the unpayable order's — re-pick the order's shop and retry
                       message:
                         type: string
-                  - $ref: '#/components/schemas/StockConflict'
-        '422':
+                  - $ref: "#/components/schemas/StockConflict"
+        "422":
           description: No shop picked, or cart is empty after dropping dead lines
           content:
             application/json:
               schema:
                 oneOf:
-                  - $ref: '#/components/schemas/NoShop'
-                  - $ref: '#/components/schemas/Error'
+                  - $ref: "#/components/schemas/NoShop"
+                  - $ref: "#/components/schemas/Error"
   /v1/webhooks/payment:
     post:
       summary: Receive payment provider webhook
@@ -1024,20 +1024,20 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/WebhookRequest'
+              $ref: "#/components/schemas/WebhookRequest"
       responses:
-        '200':
+        "200":
           description: Webhook processed — a lost stock race is acked here too, carrying the stock_conflict body (dead lines named, payment stays pending, processed false) instead of a 409 so the provider does not retry
           content:
             application/json:
               schema:
                 oneOf:
-                  - $ref: '#/components/schemas/WebhookAck'
-                  - $ref: '#/components/schemas/StockConflict'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+                  - $ref: "#/components/schemas/WebhookAck"
+                  - $ref: "#/components/schemas/StockConflict"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /v1/admin/users:
     get:
       summary: List users (admin)
@@ -1046,9 +1046,9 @@ paths:
       tags:
         - admin-users
       parameters:
-        - $ref: '#/components/parameters/PageQuery'
+        - $ref: "#/components/parameters/PageQuery"
       responses:
-        '200':
+        "200":
           description: Users page
           content:
             application/json:
@@ -1061,13 +1061,13 @@ paths:
                   users:
                     type: array
                     items:
-                      $ref: '#/components/schemas/User'
+                      $ref: "#/components/schemas/User"
                   page:
-                    $ref: '#/components/schemas/Page'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+                    $ref: "#/components/schemas/Page"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /v1/admin/users/{id}:
     get:
       summary: Get user with profile (admin)
@@ -1076,9 +1076,9 @@ paths:
       tags:
         - admin-users
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       responses:
-        '200':
+        "200":
           description: User with profile
           content:
             application/json:
@@ -1089,15 +1089,15 @@ paths:
                   - profile
                 properties:
                   user:
-                    $ref: '#/components/schemas/User'
+                    $ref: "#/components/schemas/User"
                   profile:
-                    $ref: '#/components/schemas/Profile'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+                    $ref: "#/components/schemas/Profile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/admin/users/{id}/roles:
     post:
       summary: Assign user role (admin)
@@ -1106,28 +1106,28 @@ paths:
       tags:
         - admin-users
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RoleAssign'
+              $ref: "#/components/schemas/RoleAssign"
       responses:
-        '200':
+        "200":
           description: Updated user
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/admin/products:
     post:
       summary: Create product (admin)
@@ -1165,7 +1165,7 @@ paths:
                 vintage_year:
                   type: integer
                 price:
-                  $ref: '#/components/schemas/Money'
+                  $ref: "#/components/schemas/Money"
                 tags:
                   type: array
                   items:
@@ -1175,18 +1175,18 @@ paths:
                   items:
                     type: string
       responses:
-        '201':
+        "201":
           description: Product created
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Product'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+                $ref: "#/components/schemas/Product"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     get:
       summary: List products (admin)
       operationId: listAdminProducts
@@ -1194,11 +1194,11 @@ paths:
       tags:
         - admin-catalog
       parameters:
-        - $ref: '#/components/parameters/KindQuery'
-        - $ref: '#/components/parameters/BrandQuery'
-        - $ref: '#/components/parameters/PageQuery'
+        - $ref: "#/components/parameters/KindQuery"
+        - $ref: "#/components/parameters/BrandQuery"
+        - $ref: "#/components/parameters/PageQuery"
       responses:
-        '200':
+        "200":
           description: Products page
           content:
             application/json:
@@ -1211,13 +1211,13 @@ paths:
                   products:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Product'
+                      $ref: "#/components/schemas/Product"
                   page:
-                    $ref: '#/components/schemas/Page'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
+                    $ref: "#/components/schemas/Page"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /v1/admin/products/{id}:
     get:
       summary: Get product (admin)
@@ -1226,20 +1226,20 @@ paths:
       tags:
         - admin-catalog
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       responses:
-        '200':
+        "200":
           description: Product
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Product'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+                $ref: "#/components/schemas/Product"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     patch:
       summary: Update product (admin)
       operationId: updateAdminProduct
@@ -1247,7 +1247,7 @@ paths:
       tags:
         - admin-catalog
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       requestBody:
         required: true
         content:
@@ -1268,7 +1268,7 @@ paths:
                 vintage_year:
                   type: integer
                 price:
-                  $ref: '#/components/schemas/Money'
+                  $ref: "#/components/schemas/Money"
                 tags:
                   type: array
                   items:
@@ -1280,20 +1280,20 @@ paths:
                 in_stock:
                   type: boolean
       responses:
-        '200':
+        "200":
           description: Updated product
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Product'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+                $ref: "#/components/schemas/Product"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/admin/orders/{id}/status:
     patch:
       summary: Update order status (admin)
@@ -1302,7 +1302,7 @@ paths:
       tags:
         - admin-orders
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       requestBody:
         required: true
         content:
@@ -1322,20 +1322,20 @@ paths:
                     - delivered
                     - cancelled
       responses:
-        '200':
+        "200":
           description: Updated order
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Order'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/admin/orders/{id}/refund:
     post:
       summary: Refund order payment (admin)
@@ -1344,28 +1344,28 @@ paths:
       tags:
         - admin-orders
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - $ref: "#/components/parameters/IdPathParam"
       requestBody:
         required: false
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RefundRequest'
+              $ref: "#/components/schemas/RefundRequest"
       responses:
-        '200':
+        "200":
           description: Refunded payment
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Payment'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
+                $ref: "#/components/schemas/Payment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     bearerAuth:
@@ -1473,37 +1473,37 @@ components:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
     Unauthorized:
       description: Unauthorized
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
     Forbidden:
       description: Forbidden
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
     NotFound:
       description: Not found
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
     PayloadTooLarge:
       description: Payload too large
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
     Conflict:
       description: Conflict
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
+            $ref: "#/components/schemas/Error"
   schemas:
     Error:
       type: object
@@ -1528,7 +1528,7 @@ components:
           example: stock_conflict
         message:
           type: string
-          example: 'insufficient stock: first successful payment wins'
+          example: "insufficient stock: first successful payment wins"
         dead_lines:
           type: array
           items:
@@ -1678,15 +1678,15 @@ components:
         - addresses
       properties:
         user:
-          $ref: '#/components/schemas/User'
+          $ref: "#/components/schemas/User"
         profile:
-          $ref: '#/components/schemas/Profile'
+          $ref: "#/components/schemas/Profile"
         cart:
-          $ref: '#/components/schemas/Cart'
+          $ref: "#/components/schemas/Cart"
         addresses:
           type: array
           items:
-            $ref: '#/components/schemas/Address'
+            $ref: "#/components/schemas/Address"
     Upload:
       type: object
       required:
@@ -1730,7 +1730,7 @@ components:
         brand:
           type: string
         price:
-          $ref: '#/components/schemas/Money'
+          $ref: "#/components/schemas/Money"
         photo_url:
           type: string
           format: uri
@@ -1766,7 +1766,7 @@ components:
         vintage_year:
           type: integer
         price:
-          $ref: '#/components/schemas/Money'
+          $ref: "#/components/schemas/Money"
         tags:
           type: array
           items:
@@ -1815,7 +1815,7 @@ components:
         vintage_year:
           type: integer
         price:
-          $ref: '#/components/schemas/Money'
+          $ref: "#/components/schemas/Money"
         tags:
           type: array
           items:
@@ -1842,7 +1842,7 @@ components:
           type: integer
           minimum: 1
         card:
-          $ref: '#/components/schemas/ProductCard'
+          $ref: "#/components/schemas/ProductCard"
     Cart:
       type: object
       required:
@@ -1853,14 +1853,14 @@ components:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/CartItem'
+            $ref: "#/components/schemas/CartItem"
         total:
-          $ref: '#/components/schemas/Money'
+          $ref: "#/components/schemas/Money"
         shop_id:
           type: string
           description: Picked shop id, empty when no shop picked
         shop:
-          $ref: '#/components/schemas/Shop'
+          $ref: "#/components/schemas/Shop"
     Shop:
       type: object
       description: A physical shop; the picked shop snapshot in the cart, the picker roster item
@@ -1931,7 +1931,7 @@ components:
                 type: integer
                 description: Qty after sync, 0 means the line was dropped as out of stock
         cart:
-          $ref: '#/components/schemas/Cart'
+          $ref: "#/components/schemas/Cart"
     CartPut:
       type: object
       required:
@@ -1961,7 +1961,7 @@ components:
         - reason
       properties:
         card:
-          $ref: '#/components/schemas/ProductCard'
+          $ref: "#/components/schemas/ProductCard"
         score:
           type: number
           minimum: 0
@@ -2022,7 +2022,7 @@ components:
           type: integer
           minimum: 1
         price:
-          $ref: '#/components/schemas/Money'
+          $ref: "#/components/schemas/Money"
     Order:
       type: object
       required:
@@ -2052,9 +2052,9 @@ components:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/OrderItem'
+            $ref: "#/components/schemas/OrderItem"
         total:
-          $ref: '#/components/schemas/Money'
+          $ref: "#/components/schemas/Money"
         address_line:
           type: string
         slot:
@@ -2110,9 +2110,9 @@ components:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/OrderItem'
+            $ref: "#/components/schemas/OrderItem"
         total:
-          $ref: '#/components/schemas/Money'
+          $ref: "#/components/schemas/Money"
         address_line:
           type: string
         slot:
@@ -2121,7 +2121,7 @@ components:
           type: string
           format: date-time
         payment:
-          $ref: '#/components/schemas/PaymentSummary'
+          $ref: "#/components/schemas/PaymentSummary"
     Payment:
       type: object
       required:
@@ -2146,7 +2146,7 @@ components:
             - failed
             - refunded
         amount:
-          $ref: '#/components/schemas/Money'
+          $ref: "#/components/schemas/Money"
         created_at:
           type: string
           format: date-time

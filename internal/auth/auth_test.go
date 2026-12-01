@@ -8,6 +8,7 @@ import (
 )
 
 func TestPasswordHashAndVerify(t *testing.T) {
+	t.Parallel()
 	hash, err := auth.HashPassword("secret123")
 	if err != nil {
 		t.Fatalf("HashPassword: %v", err)
@@ -24,8 +25,9 @@ func TestPasswordHashAndVerify(t *testing.T) {
 }
 
 func TestAccessTokenRoundTrip(t *testing.T) {
+	t.Parallel()
 	m := auth.NewManager("testsecret")
-	tok, err := m.SignAccess("user-1", []string{"buyer"})
+	tok, err := m.SignAccess("user-1", []auth.UserRole{auth.BuyerRole})
 	if err != nil {
 		t.Fatalf("SignAccess: %v", err)
 	}
@@ -39,18 +41,20 @@ func TestAccessTokenRoundTrip(t *testing.T) {
 }
 
 func TestAccessTokenRejectsGarbage(t *testing.T) {
+	t.Parallel()
 	m := auth.NewManager("testsecret")
 	if _, err := m.ParseAccess("garbage"); err == nil {
 		t.Fatal("expected error for garbage token")
 	}
 	other := auth.NewManager("other-secret")
-	tok, _ := other.SignAccess("u", []string{"buyer"})
+	tok, _ := other.SignAccess("u", []auth.UserRole{auth.BuyerRole})
 	if _, err := m.ParseAccess(tok); err == nil {
 		t.Fatal("expected error for wrong-secret token")
 	}
 }
 
 func TestRefreshRotationSingleUse(t *testing.T) {
+	t.Parallel()
 	m := auth.NewManager("testsecret")
 	r1, err := m.NewRefresh("user-1")
 	if err != nil {
@@ -69,6 +73,7 @@ func TestRefreshRotationSingleUse(t *testing.T) {
 }
 
 func TestRefreshLogoutRevokes(t *testing.T) {
+	t.Parallel()
 	m := auth.NewManager("testsecret")
 	r1, _ := m.NewRefresh("user-1")
 	m.RevokeRefresh(r1)
@@ -78,8 +83,9 @@ func TestRefreshLogoutRevokes(t *testing.T) {
 }
 
 func TestExpiredAccessRejected(t *testing.T) {
+	t.Parallel()
 	m := auth.NewManagerWithTTL("s", -time.Hour, time.Hour)
-	tok, _ := m.SignAccess("u", []string{"buyer"})
+	tok, _ := m.SignAccess("u", []auth.UserRole{auth.BuyerRole})
 	if _, err := m.ParseAccess(tok); err == nil {
 		t.Fatal("expected expired token to fail")
 	}

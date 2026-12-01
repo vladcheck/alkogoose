@@ -11,6 +11,7 @@ func (s *Server) handleCartGet(w http.ResponseWriter, r *http.Request) {
 	u, ok := currentUser(s, r)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+
 		return
 	}
 	writeJSON(w, http.StatusOK, s.cartView(u.ID))
@@ -20,6 +21,7 @@ func (s *Server) handleCartPut(w http.ResponseWriter, r *http.Request) {
 	u, ok := currentUser(s, r)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+
 		return
 	}
 	var body struct {
@@ -31,22 +33,31 @@ func (s *Server) handleCartPut(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+
 		return
 	}
 	if body.ShopID != nil && *body.ShopID != s.Store.CartShopOf(u.ID) {
 		if err := s.Store.SetCartShop(u.ID, *body.ShopID); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				writeErr(w, http.StatusBadRequest, "bad_request", "unknown shop_id")
+
 				return
 			}
 			writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+
 			return
 		}
 	}
 	lines := make([]store.CartLine, 0, len(body.Items))
 	for _, it := range body.Items {
 		if it.ProductID == "" || it.Qty < 1 {
-			writeErr(w, http.StatusBadRequest, "bad_request", "each item needs product_id and qty >= 1")
+			writeErr(
+				w,
+				http.StatusBadRequest,
+				"bad_request",
+				"each item needs product_id and qty >= 1",
+			)
+
 			return
 		}
 		lines = append(lines, store.CartLine{ProductID: it.ProductID, Qty: it.Qty})
@@ -54,14 +65,16 @@ func (s *Server) handleCartPut(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store.ReplaceCart(u.ID, lines); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeErr(w, http.StatusBadRequest, "bad_request", "unknown product_id")
+
 			return
 		}
-		var shortage *store.InsufficientStockError
-		if errors.As(err, &shortage) {
+		if shortage, ok := errors.AsType[*store.InsufficientStockError](err); ok {
 			writeStockConflict(w, shortage.Items)
+
 			return
 		}
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+
 		return
 	}
 	writeJSON(w, http.StatusOK, s.cartView(u.ID))
@@ -73,6 +86,7 @@ func (s *Server) handleCartShopSet(w http.ResponseWriter, r *http.Request) {
 	u, ok := currentUser(s, r)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+
 		return
 	}
 	var body struct {
@@ -80,14 +94,17 @@ func (s *Server) handleCartShopSet(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+
 		return
 	}
 	if err := s.Store.SetCartShop(u.ID, body.ShopID); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeErr(w, http.StatusBadRequest, "bad_request", "unknown shop_id")
+
 			return
 		}
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+
 		return
 	}
 	writeJSON(w, http.StatusOK, s.cartView(u.ID))
@@ -99,6 +116,7 @@ func (s *Server) handleCartSync(w http.ResponseWriter, r *http.Request) {
 	u, ok := currentUser(s, r)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+
 		return
 	}
 	before, after, changes := s.Store.SyncCart(u.ID)
@@ -107,6 +125,7 @@ func (s *Server) handleCartSync(w http.ResponseWriter, r *http.Request) {
 		for _, l := range lines {
 			out = append(out, map[string]any{"product_id": l.ProductID, "qty": l.Qty})
 		}
+
 		return out
 	}
 	diff := make([]any, 0, len(changes))
@@ -128,6 +147,7 @@ func (s *Server) handleCartClear(w http.ResponseWriter, r *http.Request) {
 	u, ok := currentUser(s, r)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+
 		return
 	}
 	s.Store.ClearCart(u.ID)

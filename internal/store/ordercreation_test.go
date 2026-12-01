@@ -3,6 +3,7 @@ package store_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/vladcheck/alkogoose/internal/store"
 )
@@ -11,8 +12,15 @@ import (
 // the address snapshot comes from the shop, and unfulfillable orders are
 // refused before anything is written.
 func TestOrderCreationUsesPickedShop(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	p := s.SeedProduct(store.Product{SKU: "ORD-SHOP-1", Name: "Order Wine", Kind: "wine", PriceMinor: 700, Currency: "RUB", InStock: true})
+	p := s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "ORD-SHOP-1", Name: "Order Wine", Description: "", Kind: "wine", Brand: "",
+			AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 700,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 	shop := mustPickShop(t, s, "u")
 	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
 		t.Fatal(err)
@@ -39,8 +47,15 @@ func TestOrderCreationUsesPickedShop(t *testing.T) {
 }
 
 func TestOrderCreationRequiresShop(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	p := s.SeedProduct(store.Product{SKU: "ORD-SHOP-2", Name: "No Shop Wine", Kind: "wine", PriceMinor: 100, Currency: "RUB", InStock: true})
+	p := s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "ORD-SHOP-2", Name: "No Shop Wine", Description: "", Kind: "wine", Brand: "",
+			AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 100,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
 		t.Fatal(err)
 	}

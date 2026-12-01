@@ -1,19 +1,36 @@
 version: "2"
 linters:
-  enable:
-    - govet
-    - staticcheck
-    - unused
-    - misspell
-    - unconvert
-    - unparam
-    - ineffassign
+  default: all
   disable:
     - errcheck
+    - wsl
+    - exhaustruct
+    - gomodguard
+    - mnd
+    - lll
+    - wsl_v5
+    - wrapcheck
+    - tagliatelle
+    - testpackage
+    - revive
+    - depguard
+  settings:
+    funlen:
+      ignore-comments: true
+    cyclop:
+      max-complexity: 20
+    varnamelen:
+      max-distance: 10
+      min-name-length: 1
+      ignore-type-assert-ok: true
+      ignore-map-index-ok: true
+      ignore-chan-recv-ok: true
 run:
   timeout: 5m
   tests: true
 formatters:
   enable:
-    - gofmt
+    - gofumpt
     - goimports
+    - golines
+    - gci

@@ -2,18 +2,29 @@ package store_test
 
 import (
 	"testing"
+	"time"
 
+	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/store"
 )
 
 // Ticket #13: the order address snapshot comes from the picked shop;
 // saved addresses are untouched by checkout.
 func TestPickupCheckoutAddressFromShop(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	u, _ := s.CreateUser("pickup@x.t", "h", "buyer")
-	s.AddAddress(store.Address{UserID: u.ID, Label: "home", Line: "Home 1", City: "Moscow", IsDefault: true})
+	u, _ := s.CreateUser("pickup@x.t", "h", auth.BuyerRole)
+	s.AddAddress(
+		store.Address{UserID: u.ID, Label: "home", Line: "Home 1", City: "Moscow", IsDefault: true, ID: "", Postal: ""},
+	)
 	before := s.AddressesOf(u.ID)
-	p := s.SeedProduct(store.Product{SKU: "PICK-1", Name: "Pickup Wine", Kind: "wine", PriceMinor: 100, Currency: "RUB", InStock: true})
+	p := s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "PICK-1", Name: "Pickup Wine", Description: "", Kind: "wine",
+			Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 100,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 	shop := mustPickShop(t, s, u.ID)
 	if err := s.ReplaceCart(u.ID, []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
 		t.Fatal(err)

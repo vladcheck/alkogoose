@@ -6,6 +6,8 @@ package store
 import (
 	"errors"
 	"time"
+
+	"github.com/vladcheck/alkogoose/internal/auth"
 )
 
 // Domain errors.
@@ -34,11 +36,22 @@ var (
 
 // User is an account row.
 type User struct {
-	ID           string    `json:"id"`
-	Email        string    `json:"email"`
-	PasswordHash string    `json:"-"`
-	Role         string    `json:"role"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID           string        `json:"id"`
+	Email        string        `json:"email"`
+	PasswordHash string        `json:"-"`
+	Role         auth.UserRole `json:"role"`
+	CreatedAt    time.Time     `json:"created_at"`
+}
+
+func (u User) RoleString() string {
+	switch u.Role {
+	case auth.BuyerRole:
+		return "buyer"
+	case auth.AdminRole:
+		return "admin"
+	default:
+		return itoa(u.Role)
+	}
 }
 
 // Profile is the buyer profile row.
@@ -197,11 +210,13 @@ type Feedback struct {
 }
 
 // Store is the repository interface used by the gateway.
+//
+//nolint:interfacebloat
 type Store interface {
-	CreateUser(email, hash, role string) (User, error)
+	CreateUser(email, hash string, role auth.UserRole) (User, error)
 	UserByID(id string) (User, error)
 	UserByEmail(email string) (User, error)
-	SetUserRole(id, role string) (User, error)
+	SetUserRole(id string, role auth.UserRole) (User, error)
 	ListUsers(page, pageSize int) ([]User, int)
 	ProfileOf(userID string) Profile
 	UpdateProfile(userID string, fn func(*Profile)) Profile

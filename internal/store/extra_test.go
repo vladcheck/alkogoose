@@ -2,14 +2,18 @@ package store_test
 
 import (
 	"testing"
+	"time"
 
+	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/store"
 )
 
 func TestMemoryUsersProfilesAddresses(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	u, _ := s.CreateUser("z@b.c", "h", "buyer")
-	if _, err := s.CreateUser("a@b.c", "h", "buyer"); err != nil {
+	u, _ := s.CreateUser("z@b.c", "h", auth.BuyerRole)
+	_, err := s.CreateUser("a@b.c", "h", auth.BuyerRole)
+	if err != nil {
 		t.Fatal(err)
 	}
 	users, total := s.ListUsers(1, 20)
@@ -22,14 +26,16 @@ func TestMemoryUsersProfilesAddresses(t *testing.T) {
 	if _, total := s.ListUsers(9, 20); total != 2 {
 		t.Fatalf("total=%d", total)
 	}
-	upd, err := s.SetUserRole(u.ID, "admin")
-	if err != nil || upd.Role != "admin" {
+	upd, err := s.SetUserRole(u.ID, auth.AdminRole)
+	if err != nil || upd.Role != auth.AdminRole {
 		t.Fatalf("SetUserRole: %+v %v", upd, err)
 	}
-	if _, err := s.SetUserRole("nope", "admin"); err == nil {
+	_, err = s.SetUserRole("nope", auth.AdminRole)
+	if err == nil {
 		t.Fatal("expected not-found")
 	}
-	if _, err := s.UserByEmail("nope@x"); err == nil {
+	_, err = s.UserByEmail("nope@x")
+	if err == nil {
 		t.Fatal("expected not-found")
 	}
 	p := s.UpdateProfile(u.ID, func(pp *store.Profile) { pp.FullName = "Zed" })
@@ -45,8 +51,12 @@ func TestMemoryUsersProfilesAddresses(t *testing.T) {
 		t.Fatal("ghost age not verified")
 	}
 	s.MarkUserAgeVerified(u.ID)
-	a1 := s.AddAddress(store.Address{UserID: u.ID, Label: "h", Line: "L1"})
-	a2 := s.AddAddress(store.Address{UserID: u.ID, Label: "w", Line: "L2"})
+	a1 := s.AddAddress(store.Address{
+		ID: "", UserID: u.ID, Label: "h", Line: "L1", City: "", Postal: "", IsDefault: false,
+	})
+	a2 := s.AddAddress(store.Address{
+		ID: "", UserID: u.ID, Label: "w", Line: "L2", City: "", Postal: "", IsDefault: false,
+	})
 	if len(s.AddressesOf(u.ID)) != 2 {
 		t.Fatal("expected 2 addresses")
 	}
@@ -65,11 +75,28 @@ func TestMemoryUsersProfilesAddresses(t *testing.T) {
 }
 
 func TestMemoryProductsFilters(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	p1 := s.SeedProduct(store.Product{SKU: "A", Name: "X", Kind: "wine", Brand: "B1", PriceMinor: 100, AbvBp: 1000})
+	p1 := s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "A", Name: "X", Description: "", Kind: "wine", Brand: "B1",
+			AbvBp: 1000, VolumeMl: 0, VintageYear: 0, PriceMinor: 100,
+			Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
+		},
+	)
 	_ = p1
-	s.SeedProduct(store.Product{SKU: "B", Name: "Y", Kind: "beer", Brand: "B1", PriceMinor: 500, AbvBp: 500})
-	if _, err := s.CreateProduct(store.Product{SKU: "A"}); err == nil {
+	s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "B", Name: "Y", Description: "", Kind: "beer", Brand: "B1",
+			AbvBp: 500, VolumeMl: 0, VintageYear: 0, PriceMinor: 500,
+			Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
+		},
+	)
+	if _, err := s.CreateProduct(store.Product{
+		ID: "", SKU: "A", Name: "", Description: "", Kind: "", Brand: "",
+		AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 0,
+		Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
+	}); err == nil {
 		t.Fatal("dup sku must fail")
 	}
 	if _, err := s.ProductByID("nope"); err == nil {
@@ -87,13 +114,34 @@ func TestMemoryProductsFilters(t *testing.T) {
 		f    store.ProductFilter
 		want int
 	}{
-		{"kind", store.ProductFilter{Kind: "WINE"}, 1},
-		{"brand", store.ProductFilter{Brand: "b1"}, 2},
-		{"minprice", store.ProductFilter{MinPrice: 400, HasMin: true}, 1},
-		{"maxprice", store.ProductFilter{MaxPrice: 200, HasMax: true}, 1},
-		{"minabv", store.ProductFilter{MinAbv: 900}, 1},
-		{"maxabv", store.ProductFilter{MaxAbv: 600}, 1},
-		{"query", store.ProductFilter{Query: "y"}, 1},
+		{"kind", store.ProductFilter{
+			Kind: "WINE", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+			MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+		}, 1},
+		{"brand", store.ProductFilter{
+			Kind: "", Brand: "b1", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+			MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+		}, 2},
+		{"minprice", store.ProductFilter{
+			Kind: "", Brand: "", MinPrice: 400, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+			MinVintage: 0, MaxVintage: 0, Query: "", HasMin: true, HasMax: false,
+		}, 1},
+		{"maxprice", store.ProductFilter{
+			Kind: "", Brand: "", MinPrice: 0, MaxPrice: 200, MinAbv: 0, MaxAbv: 0,
+			MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: true,
+		}, 1},
+		{"minabv", store.ProductFilter{
+			Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 900, MaxAbv: 0,
+			MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+		}, 1},
+		{"maxabv", store.ProductFilter{
+			Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 600,
+			MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+		}, 1},
+		{"query", store.ProductFilter{
+			Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+			MinVintage: 0, MaxVintage: 0, Query: "y", HasMin: false, HasMax: false,
+		}, 1},
 	}
 	for _, c := range cases {
 		items, total := s.ListProducts(c.f, 1, 20)
@@ -101,17 +149,28 @@ func TestMemoryProductsFilters(t *testing.T) {
 			t.Fatalf("%s: got %d/%d want %d", c.name, len(items), total, c.want)
 		}
 	}
-	if items, _ := s.ListProducts(store.ProductFilter{}, 9, 20); len(items) != 0 {
+	if items, _ := s.ListProducts(store.ProductFilter{
+		Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+		MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+	}, 9, 20); len(items) != 0 {
 		t.Fatal("page overflow must be empty")
 	}
-	if items, _ := s.ListProducts(store.ProductFilter{}, 0, 0); len(items) != 2 {
+	if items, _ := s.ListProducts(store.ProductFilter{
+		Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+		MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+	}, 0, 0); len(items) != 2 {
 		t.Fatalf("zero page defaults: %d", len(items))
 	}
 }
 
 func TestMemoryCartErrors(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	p := s.SeedProduct(store.Product{SKU: "C", Name: "C", Kind: "wine", PriceMinor: 10})
+	p := s.SeedProduct(store.Product{
+		ID: "", SKU: "C", Name: "C", Description: "", Kind: "wine", Brand: "",
+		AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 10,
+		Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
+	})
 	mustPickShop(t, s, "u")
 	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: "nope", Qty: 1}}); err == nil {
 		t.Fatal("unknown product must fail")
@@ -194,8 +253,11 @@ func TestMemoryCartErrors(t *testing.T) {
 }
 
 func TestMemoryUploadsOccasions(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	up := s.CreateUpload(store.Upload{OwnerUserID: "u", ObjectKey: "k", ContentType: "image/png", SizeBytes: 5})
+	up := s.CreateUpload(
+		store.Upload{ID: "", OwnerUserID: "u", ObjectKey: "k", ContentType: "image/png", SizeBytes: 5, Status: "", CreatedAt: time.Time{}},
+	)
 	if up.Status != "pending" {
 		t.Fatalf("status=%q", up.Status)
 	}

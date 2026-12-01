@@ -17,6 +17,13 @@ import (
 	"github.com/google/uuid"
 )
 
+type UserRole = int
+
+const (
+	BuyerRole UserRole = iota
+	AdminRole
+)
+
 // TTLs mandated by the Slice E brief.
 const (
 	AccessTTL  = 15 * time.Minute
@@ -28,10 +35,10 @@ var ErrUnauthorized = errors.New("unauthorized")
 
 // Claims carried in access tokens.
 type Claims struct {
-	UserID string   `json:"sub"`
-	Roles  []string `json:"roles"`
-	Exp    int64    `json:"exp"`
-	JTI    string   `json:"jti"`
+	UserID string     `json:"sub"`
+	Roles  []UserRole `json:"roles"`
+	Exp    int64      `json:"exp"`
+	JTI    string     `json:"jti"`
 }
 
 // Manager signs access tokens (stateless HS256) and tracks single-use
@@ -65,11 +72,12 @@ func NewManagerWithTTL(secret string, accessTTL, refreshTTL time.Duration) *Mana
 		refreshTTL: refreshTTL,
 		refresh:    make(map[string]refreshEntry),
 		revoked:    make(map[string]string),
+		mu:         sync.Mutex{},
 	}
 }
 
 // SignAccess issues a stateless HS256 access token.
-func (m *Manager) SignAccess(userID string, roles []string) (string, error) {
+func (m *Manager) SignAccess(userID string, roles []UserRole) (string, error) {
 	c := Claims{
 		UserID: userID,
 		Roles:  roles,
@@ -84,6 +92,7 @@ func (m *Manager) SignAccess(userID string, roles []string) (string, error) {
 	mac := hmac.New(sha256.New, m.secret)
 	mac.Write([]byte(p))
 	sig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+
 	return p + "." + sig, nil
 }
 
@@ -105,19 +114,22 @@ func (m *Manager) ParseAccess(tok string) (Claims, error) {
 		return zero, fmt.Errorf("%w: bad payload", ErrUnauthorized)
 	}
 	var c Claims
-	if err := json.Unmarshal(raw, &c); err != nil {
+	err = json.Unmarshal(raw, &c)
+	if err != nil {
 		return zero, fmt.Errorf("%w: bad payload", ErrUnauthorized)
 	}
 	if time.Now().Unix() > c.Exp {
 		return zero, fmt.Errorf("%w: token expired", ErrUnauthorized)
 	}
+
 	return c, nil
 }
 
 // NewRefresh mints a single-use opaque refresh token.
 func (m *Manager) NewRefresh(userID string) (string, error) {
 	var b [32]byte
-	if _, err := rand.Read(b[:]); err != nil {
+	_, err := rand.Read(b[:])
+	if err != nil {
 		return "", err
 	}
 	tok := base64.RawURLEncoding.EncodeToString(b[:])
@@ -128,6 +140,7 @@ func (m *Manager) NewRefresh(userID string) (string, error) {
 		family: uuid.NewString(),
 		exp:    time.Now().Add(m.refreshTTL),
 	}
+
 	return tok, nil
 }
 
@@ -144,22 +157,31 @@ func (m *Manager) RotateRefresh(old string) (string, string, error) {
 					delete(m.refresh, tok)
 				}
 			}
+
 			return "", "", fmt.Errorf("%w: refresh reuse detected, family revoked", ErrUnauthorized)
 		}
+
 		return "", "", fmt.Errorf("%w: unknown refresh token", ErrUnauthorized)
 	}
 	if time.Now().After(e.exp) {
 		delete(m.refresh, old)
+
 		return "", "", fmt.Errorf("%w: refresh expired", ErrUnauthorized)
 	}
 	delete(m.refresh, old)
 	m.revoked[old] = e.family
 	var b [32]byte
-	if _, err := rand.Read(b[:]); err != nil {
+	_, err := rand.Read(b[:])
+	if err != nil {
 		return "", "", err
 	}
 	next := base64.RawURLEncoding.EncodeToString(b[:])
-	m.refresh[next] = refreshEntry{userID: e.userID, family: e.family, exp: time.Now().Add(m.refreshTTL)}
+	m.refresh[next] = refreshEntry{
+		userID: e.userID,
+		family: e.family,
+		exp:    time.Now().Add(m.refreshTTL),
+	}
+
 	return next, e.userID, nil
 }
 
@@ -171,6 +193,7 @@ func (m *Manager) RefreshUserID(tok string) (string, bool) {
 	if !ok || time.Now().After(e.exp) {
 		return "", false
 	}
+
 	return e.userID, true
 }
 
@@ -211,5 +234,6 @@ func (m *Manager) FamilyOf(tok string) (string, bool) {
 	if !ok {
 		return "", false
 	}
+
 	return e.family, true
 }
