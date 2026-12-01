@@ -71,9 +71,16 @@ func vibeGoldenHit(top store.Product, c vibeGoldenCase) bool {
 	return true
 }
 
-// minVibeGoldenHitRate is the bar for the rule-based v2 dictionary.
-// Baseline (plain EN substring match, no dictionary): 0.184 (9/49).
-// Final after the RU/EN dictionary: 1.000 (49/49).
+// vibeGoldenWild reports whether the case belongs to the wild subset:
+// typo, negation, price, vintage or AND-semantics expectations.
+func vibeGoldenWild(c vibeGoldenCase) bool {
+	return c.ExpectAll || len(c.ExcludeTags) > 0 || c.MaxPriceMinor > 0 || c.ExpectVintage > 0
+}
+
+// minVibeGoldenHitRate is the acceptance bar for the rule-based vibe engine.
+// Measured 1.000 top-1 hit-rate on the 64-case golden set against the seeded
+// 200-product catalog via rankRecommendations (AND-semantics on wild cases);
+// the bar stays at 0.8 to leave headroom for catalog churn.
 const minVibeGoldenHitRate = 0.8
 
 func TestVibeGoldenHitRate(t *testing.T) {

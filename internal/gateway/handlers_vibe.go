@@ -26,7 +26,7 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := recommendLimit(body.Limit)
 	priceCap := recommendPriceCap(body.MaxPrice, body.Budget)
-	words := vibeTokenize(body.VibeText)
+	words, vc := vibeParseQuery(body.VibeText)
 	products, _ := s.Store.ListProducts(store.ProductFilter{
 		Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
 		MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
@@ -38,6 +38,7 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 		body.PreferredKind,
 		priceCap,
 		limit,
+		vc,
 	)
 	items := recommendItems(ranked, body.OccasionTags, body.PreferredKind)
 	resp := map[string]any{"items": items, "request_id": uuid.NewString()}
@@ -65,6 +66,7 @@ const (
 	vibeMaxTextBonus   = 0.6
 	vibeOccasionWeight = 0.3
 	vibeImpliedWeight  = 0.1
+	vibeVintageBonus   = 0.05
 )
 
 // recommendLimit clamps the requested result count to the [1, 50] window.
@@ -95,17 +97,26 @@ func rankRecommendations(
 	words, occasionTags, preferredKind []string,
 	priceCap int64,
 	limit int,
+	vc vibeConstraints,
 ) []recommendScored {
 	an := vibeAnalyzeWords(words)
+	cap := priceCap
+	if vc.MaxPrice > 0 && (cap == 0 || vc.MaxPrice < cap) {
+		cap = vc.MaxPrice
+	}
 	ranked := []recommendScored{}
 	for _, p := range products {
 		if len(preferredKind) > 0 && !slices.Contains(preferredKind, p.Kind) {
 			continue
 		}
-		if priceCap > 0 && p.PriceMinor > priceCap {
+		if cap > 0 && p.PriceMinor > cap {
 			continue
 		}
-		score, hits := scoreRecommendProduct(p, an, occasionTags)
+		// Unknown ABV passes the strength filter (honest skip).
+		if vc.MinAbv > 0 && p.AbvBp != 0 && p.AbvBp < vc.MinAbv {
+			continue
+		}
+		score, hits := scoreRecommendProduct(p, an, occasionTags, vc)
 		ranked = append(ranked, recommendScored{p: p, score: score, hits: hits, phrases: an.phrases})
 	}
 	slices.SortFunc(ranked, func(a, b recommendScored) int {
@@ -135,11 +146,13 @@ func rankRecommendations(
 // most once per product. That way one broadly-expanded word cannot outscore
 // two precise ones, while a product covering more of the query still wins.
 // Words the dictionary misses fall back to a raw substring match. Hits name
-// the matched catalog tags.
+// the matched catalog tags. Excluded tags (from "не X") penalize, an exact
+// vintage match boosts; neither touches products without the data.
 func scoreRecommendProduct(
 	p store.Product,
 	an vibeAnalyzed,
 	occasionTags []string,
+	vc vibeConstraints,
 ) (float64, []string) {
 	lowerName := strings.ToLower(p.Name)
 	lowerDesc := strings.ToLower(p.Description)
@@ -205,6 +218,17 @@ func scoreRecommendProduct(
 		text = vibeMaxTextBonus
 	}
 	score := vibeBaseScore + text + recommendOccasionBonus(p, occasionTags, an.occasions)
+	if vc.Vintage > 0 && p.VintageYear == vc.Vintage {
+		score += vibeVintageBonus
+	}
+	for _, ex := range vc.Excluded {
+		if tagSet[ex] {
+			score -= vibeExcludePenalty
+		}
+	}
+	if score < 0 {
+		score = 0
+	}
 
 	return score, hits
 }

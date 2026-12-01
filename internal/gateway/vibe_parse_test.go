@@ -28,8 +28,8 @@ func TestVibeParsePrice(t *testing.T) {
 			t.Fatalf("query %q: maxPrice=%d, want %d", c.query, vc.MaxPrice, c.want)
 		}
 		for _, w := range words {
-			if w == "1000" || w == "500" || w == "2000" || w == "1500" || w == "800" ||
-				w == "рублей" || w == "рублей" {
+			switch w {
+			case "1000", "500", "2000", "1500", "800", "3000", "рублей", "руб", "бюджет", "дороже", "дешевле":
 				t.Fatalf("query %q: constraint token %q leaked into words %v", c.query, w, words)
 			}
 		}
@@ -101,8 +101,8 @@ func TestVibeNegationPenalty(t *testing.T) {
 	if !(sDry > sSweet) {
 		t.Fatalf("negation failed: dry=%v sweet=%v", sDry, sSweet)
 	}
-	if sSweet != 0.1 {
-		t.Fatalf("excluded-only product must fall back to base score, got %v", sSweet)
+	if sSweet != 0 {
+		t.Fatalf("excluded-only product must floor at 0, got %v", sSweet)
 	}
 }
 
@@ -122,6 +122,7 @@ func TestVibeFuzzyTypo(t *testing.T) {
 	if !slices.Contains(an.kinds, "champagne") {
 		t.Fatalf("шампанкое did not imply champagne: %+v", an)
 	}
+	an = vibeAnalyzeWords(vibeTokenize("пиво"))
 	if slices.Contains(an.kinds, "wine") || !slices.Contains(an.kinds, "beer") {
 		t.Fatalf("пиво conflated: %+v", an.kinds)
 	}

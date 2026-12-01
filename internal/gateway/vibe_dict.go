@@ -33,8 +33,8 @@ var vibeDictEntries = []vibeDictEntry{
 	{phrase: "полусухое", tags: []string{"dry"}},
 	{phrase: "сухое белое", tags: []string{"dry", "white"}},
 	{phrase: "красное сухое", tags: []string{"red", "dry"}},
-	{phrase: "терпкое", tags: []string{"red", "dinner", "tannin"}},
-	{phrase: "танинное", tags: []string{"red", "dinner", "tannin"}},
+	{phrase: "терпкое", tags: []string{"red", "dinner"}},
+	{phrase: "танинное", tags: []string{"red", "dinner"}},
 	{phrase: "сладкое", tags: []string{"sweet", "dessert"}},
 	{phrase: "полусладкое", tags: []string{"sweet"}},
 	{phrase: "сладкий десерт", tags: []string{"sweet", "dessert"}},
@@ -47,6 +47,12 @@ var vibeDictEntries = []vibeDictEntry{
 	{phrase: "освежающее", tags: []string{"refreshing", "crisp", "light"}},
 	{phrase: "легкое", tags: []string{"light", "crisp"}},
 	{phrase: "крепкое", tags: []string{"strong"}},
+	{phrase: "крепче", tags: []string{"strong"}},
+	{phrase: "покрепче", tags: []string{"strong"}},
+	{phrase: "легче", tags: []string{"light"}},
+	{phrase: "слаще", tags: []string{"sweet"}},
+	{phrase: "суше", tags: []string{"dry"}},
+	{phrase: "мягче", tags: []string{"smooth", "soft"}},
 	{phrase: "фруктовое", tags: []string{"fruity"}},
 	{phrase: "цитрусовое", tags: []string{"citrus"}},
 	{phrase: "цитрус", tags: []string{"citrus"}},
@@ -55,7 +61,7 @@ var vibeDictEntries = []vibeDictEntry{
 	{phrase: "сливочное", tags: []string{"cream"}},
 	{phrase: "кофейное", tags: []string{"coffee"}},
 	{phrase: "шоколадное", tags: []string{"dessert", "sweet"}},
-	{phrase: "ванильное", tags: []string{"vanilla", "smooth"}},
+	{phrase: "ванильное", tags: []string{"oak", "smooth"}},
 	{phrase: "медовое", tags: []string{"sweet", "smooth"}},
 	{phrase: "дубовое", tags: []string{"oak"}},
 	{phrase: "выдержанное", tags: []string{"aged", "oak", "reserve"}},
@@ -104,6 +110,22 @@ var vibeDictEntries = []vibeDictEntry{
 	{phrase: "просекко", tags: []string{"prosecco"}, kinds: []string{"champagne"}},
 	{phrase: "кава", tags: []string{"sparkling"}, kinds: []string{"champagne"}},
 	{phrase: "асти", tags: []string{"sweet", "sparkling"}, kinds: []string{"champagne"}},
+
+	// Wine and beer styles in Cyrillic, matched against catalog names.
+	{phrase: "бордо", tags: []string{"bordeaux"}, kinds: []string{"wine"}},
+	{phrase: "кьянти", tags: []string{"chianti"}, kinds: []string{"wine"}},
+	{phrase: "риоха", tags: []string{"rioja"}, kinds: []string{"wine"}},
+	{phrase: "мальбек", tags: []string{"malbec"}, kinds: []string{"wine"}},
+	{phrase: "каберне", tags: []string{"cabernet"}, kinds: []string{"wine"}},
+	{phrase: "совиньон", tags: []string{"sauvignon"}, kinds: []string{"wine"}},
+	{phrase: "пино", tags: []string{"pinot"}, kinds: []string{"wine"}},
+	{phrase: "нуар", tags: []string{"noir"}, kinds: []string{"wine"}},
+	{phrase: "санджовезе", tags: []string{"sangiovese"}, kinds: []string{"wine"}},
+	{phrase: "мукузани", tags: []string{"mukuzani"}, kinds: []string{"wine"}},
+	{phrase: "шабли", tags: []string{"chablis"}, kinds: []string{"wine"}},
+	{phrase: "рислинг", tags: []string{"riesling"}, kinds: []string{"wine"}},
+	{phrase: "пилснер", tags: []string{"pilsner"}, kinds: []string{"beer"}},
+	{phrase: "вайсбир", tags: []string{"weissbier"}, kinds: []string{"beer"}},
 
 	// Food pairing, RU.
 	{phrase: "к мясу", tags: []string{"red", "dinner"}, kinds: []string{"wine"}},
@@ -532,21 +554,26 @@ func vibeAnalyzeWords(words []string) vibeAnalyzed {
 		}
 	}
 	matched := map[int]bool{}
-	for ei, idx := range vibeDictIndex {
-		if !idx.single {
+	for i, w := range words {
+		if w == "" || vibeIsStop(w) {
 			continue
 		}
-		hit := false
-		for i, w := range words {
-			if w == "" || vibeIsStop(w) {
+		var hits []int
+		for ei, idx := range vibeDictIndex {
+			if !idx.single {
 				continue
 			}
 			if vibeTokenMatches(w, stems[i], idx.tokens[0], idx.stems[0]) {
-				addTags(i, idx.entry.tags)
-				hit = true
+				hits = append(hits, ei)
 			}
 		}
-		if hit {
+		// Typo tolerance: only when nothing matched exactly, and never
+		// for short tokens (вино/пиво differ by one letter).
+		if len(hits) == 0 {
+			hits = vibeFuzzyEntries(w)
+		}
+		for _, ei := range hits {
+			addTags(i, vibeDictIndex[ei].entry.tags)
 			matched[ei] = true
 		}
 	}
