@@ -14,6 +14,36 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  kafka:
+    # Single-node KRaft broker (no ZooKeeper). Image pinned; digest verified
+    # via `docker manifest inspect apache/kafka:3.9.0` (see task-1 report).
+    image: apache/kafka:3.9.0
+    user: root
+    ports:
+      # EXTERNAL listener for host tools (kcat, console scripts on localhost).
+      - "9094:9094"
+    volumes:
+      - kafkadata:/mnt/kafka
+    environment:
+      CLUSTER_ID: 7d3f9a2c-4e5b-4f1a-8c6d-9e0b1a2c3d4e
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /mnt/kafka/kraft-combined-logs
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
 
   gateway:
     # gateway image: embeds web/ SPA (embedweb build) and serves it with the Go BFF API
@@ -24,12 +54,17 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-alkogoose}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-alkogoose}?sslmode=disable
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       SEED_ADMIN: ${SEED_ADMIN:-1}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
       SEED_BUYER_PASSWORD: ${SEED_BUYER_PASSWORD:-}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:9092}
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-alkogoose.orders}
+      KAFKA_GROUP_ID: ${KAFKA_GROUP_ID:-gateway-audit}
       PORT: "8080"
 
   storybook:
@@ -55,4 +90,5 @@ services:
 
 volumes:
   pgdata:
+  kafkadata:
   storybook-node-modules:
