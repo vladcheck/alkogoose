@@ -8,17 +8,18 @@ import (
 // Ticket #13: pickup checkout — the address snapshot comes from the picked
 // shop (no address input on the order path); saved addresses are untouched.
 func TestPickupCheckoutAddress(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "pickup@x.t")
 	pid := firstCatalogID(t, s)
-	if rec := doReq(t, s, "POST", "/v1/me/addresses", tok, map[string]any{
+	if rec := doReq(t, s, http.MethodPost, "/v1/me/addresses", tok, map[string]any{
 		"label": "home", "line": "Home 1", "city": "Moscow", "is_default": true,
 	}); rec.Code != http.StatusCreated {
 		t.Fatalf("address add code=%d body=%s", rec.Code, rec.Body.String())
 	}
 	shop := pickShop(t, s, tok)
 	putCart(t, s, tok, pid)
-	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": "18:00–20:00"})
+	rec := doReq(t, s, http.MethodPost, "/v1/orders", tok, map[string]string{"slot": "18:00–20:00"})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -40,7 +41,7 @@ func TestPickupCheckoutAddress(t *testing.T) {
 	if o.Slot != "18:00–20:00" {
 		t.Fatalf("slot = %q, want the pickup window kept", o.Slot)
 	}
-	me := doReq(t, s, "GET", "/v1/me", tok, nil)
+	me := doReq(t, s, http.MethodGet, "/v1/me", tok, nil)
 	var agg struct {
 		Addresses []struct {
 			Line string `json:"line"`
@@ -51,7 +52,14 @@ func TestPickupCheckoutAddress(t *testing.T) {
 		t.Fatalf("saved addresses changed: %+v", agg.Addresses)
 	}
 	// address_line is not an order input: strict decode rejects it.
-	if rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"address_line": "Home 1", "slot": ""}); rec.Code != http.StatusBadRequest {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodPost,
+		"/v1/orders",
+		tok,
+		map[string]string{"address_line": "Home 1", "slot": ""},
+	); rec.Code != http.StatusBadRequest {
 		t.Fatalf("address input code=%d, want 400", rec.Code)
 	}
 }

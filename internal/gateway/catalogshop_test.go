@@ -8,12 +8,13 @@ import (
 // Ticket #10: shop-scoped catalog listings attach live per-card stock
 // hints; unscoped listings carry no availability signals at all.
 func TestCatalogShopScopedHints(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "catshop@x.t")
 	shop := pickShop(t, s, tok)
 	list := func(query string) []map[string]any {
 		t.Helper()
-		rec := doReq(t, s, "GET", "/v1/catalog"+query, "", nil)
+		rec := doReq(t, s, http.MethodGet, "/v1/catalog"+query, "", nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("GET /v1/catalog%s code=%d body=%s", query, rec.Code, rec.Body.String())
 		}
@@ -21,6 +22,7 @@ func TestCatalogShopScopedHints(t *testing.T) {
 			Items []map[string]any `json:"items"`
 		}
 		decodeBody(t, rec.Body.Bytes(), &out)
+
 		return out.Items
 	}
 	plain := list("?page_size=100")
@@ -60,7 +62,14 @@ func TestCatalogShopScopedHints(t *testing.T) {
 			t.Fatalf("card %q stock_qty = %v, want live %d", id, sc["stock_qty"], have)
 		}
 	}
-	if rec := doReq(t, s, "GET", "/v1/catalog?shop_id=nope", "", nil); rec.Code != http.StatusBadRequest {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodGet,
+		"/v1/catalog?shop_id=nope",
+		"",
+		nil,
+	); rec.Code != http.StatusBadRequest {
 		t.Fatalf("unknown shop_id code=%d, want 400", rec.Code)
 	}
 }
@@ -69,15 +78,17 @@ func TestCatalogShopScopedHints(t *testing.T) {
 // listing; unscoped detail carries no availability signals, unknown shops
 // are rejected like the listing.
 func TestCatalogDetailShopScopedHints(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "catdetail@x.t")
 	shop := pickShop(t, s, tok)
 	pid := firstCatalogID(t, s)
 	get := func(query string) (int, map[string]any) {
 		t.Helper()
-		rec := doReq(t, s, "GET", "/v1/catalog/"+pid+query, "", nil)
+		rec := doReq(t, s, http.MethodGet, "/v1/catalog/"+pid+query, "", nil)
 		var detail map[string]any
 		decodeBody(t, rec.Body.Bytes(), &detail)
+
 		return rec.Code, detail
 	}
 	code, plain := get("")
@@ -104,10 +115,24 @@ func TestCatalogDetailShopScopedHints(t *testing.T) {
 	if id, ok := scoped["shop_id"].(string); !ok || id != shop {
 		t.Fatalf("scoped shop_id = %v, want %q echoed", scoped["shop_id"], shop)
 	}
-	if rec := doReq(t, s, "GET", "/v1/catalog/"+pid+"?shop_id=nope", "", nil); rec.Code != http.StatusBadRequest {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodGet,
+		"/v1/catalog/"+pid+"?shop_id=nope",
+		"",
+		nil,
+	); rec.Code != http.StatusBadRequest {
 		t.Fatalf("unknown shop_id code=%d, want 400", rec.Code)
 	}
-	if rec := doReq(t, s, "GET", "/v1/catalog/00000000-0000-0000-0000-000000000000?shop_id="+shop, "", nil); rec.Code != http.StatusNotFound {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodGet,
+		"/v1/catalog/00000000-0000-0000-0000-000000000000?shop_id="+shop,
+		"",
+		nil,
+	); rec.Code != http.StatusNotFound {
 		t.Fatalf("missing product code=%d, want 404", rec.Code)
 	}
 }

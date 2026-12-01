@@ -44,6 +44,7 @@ type stockKey struct {
 func stockQtyFor(productID, shopID string) int {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(productID + "|" + shopID))
+
 	return 3 + int(h.Sum32()%10)
 }
 
@@ -76,6 +77,7 @@ func (m *Memory) ListShops() []Shop {
 	defer m.mu.RUnlock()
 	out := make([]Shop, len(m.shops))
 	copy(out, m.shops)
+
 	return out
 }
 
@@ -83,6 +85,7 @@ func (m *Memory) ListShops() []Shop {
 func (m *Memory) StockOf(productID, shopID string) int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+
 	return m.stock[stockKey{productID: productID, shopID: shopID}]
 }
 
@@ -90,8 +93,11 @@ func (m *Memory) StockOf(productID, shopID string) int {
 // product. Idempotent: returns the number of newly added shops.
 func (m *Memory) SeedShops() int {
 	m.mu.Lock()
+
 	defer m.mu.Unlock()
+
 	added := 0
+
 	for _, s := range seedShopDefs() {
 		if _, ok := m.shopIdx[s.ID]; ok {
 			continue
@@ -100,8 +106,10 @@ func (m *Memory) SeedShops() int {
 		m.shops = append(m.shops, s)
 		added++
 	}
+
 	for id := range m.products {
 		m.ensureStockLocked(id)
 	}
+
 	return added
 }

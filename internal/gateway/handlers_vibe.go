@@ -20,6 +20,7 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeJSON(r, &body); err != nil || strings.TrimSpace(body.VibeText) == "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", "vibe_text is required")
+
 		return
 	}
 	limit := body.Limit
@@ -34,7 +35,10 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 		cap = body.Budget
 	}
 	words := strings.Fields(strings.ToLower(body.VibeText))
-	products, _ := s.Store.ListProducts(store.ProductFilter{}, 1, 1000)
+	products, _ := s.Store.ListProducts(store.ProductFilter{
+		Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+		MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+	}, 1, 1000)
 	type scored struct {
 		p     store.Product
 		score float64
@@ -48,7 +52,9 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 		if cap > 0 && p.PriceMinor > cap {
 			continue
 		}
-		hay := strings.ToLower(p.Name + " " + p.Description + " " + strings.Join(p.Tags, " ") + " " + p.Kind)
+		hay := strings.ToLower(
+			p.Name + " " + p.Description + " " + strings.Join(p.Tags, " ") + " " + p.Kind,
+		)
 		var hits []string
 		for _, wd := range words {
 			if len(wd) < 3 {
@@ -71,6 +77,7 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 			}
 			if slices.Contains(loweredTags, lot) || strings.Contains(loweredDesc, lot) {
 				score += 0.3
+
 				break
 			}
 		}
@@ -86,8 +93,10 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 			if a.score > b.score {
 				return -1
 			}
+
 			return 1
 		}
+
 		return strings.Compare(a.p.ID, b.p.ID)
 	})
 	if len(ranked) > limit {
@@ -132,18 +141,25 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 	u, ok := currentUser(s, r)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+
 		return
 	}
 	var body struct {
 		ProductID string `json:"product_id"`
 		Rating    int    `json:"rating"`
 	}
-	if err := decodeJSON(r, &body); err != nil || body.ProductID == "" || body.Rating < 1 || body.Rating > 5 {
+	if err := decodeJSON(
+		r,
+		&body,
+	); err != nil || body.ProductID == "" || body.Rating < 1 ||
+		body.Rating > 5 {
 		writeErr(w, http.StatusBadRequest, "bad_request", "product_id and rating 1..5 required")
+
 		return
 	}
 	if _, err := s.Store.ProductByID(body.ProductID); err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "product not found")
+
 		return
 	}
 	s.Store.RecordFeedback(store.Feedback{

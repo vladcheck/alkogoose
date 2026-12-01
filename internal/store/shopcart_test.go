@@ -3,6 +3,7 @@ package store_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/vladcheck/alkogoose/internal/store"
 )
@@ -11,8 +12,15 @@ import (
 // stock are rejected with live counts (no silent clamp); switching shops
 // wipes all lines (no carry-over).
 func TestCartShopPickWipeAndReject(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	p := s.SeedProduct(store.Product{SKU: "SHOP-1", Name: "Shop Wine", Kind: "wine", PriceMinor: 500, Currency: "RUB", InStock: true})
+	p := s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "SHOP-1", Name: "Shop Wine", Description: "", Kind: "wine",
+			Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 500,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 	s.SeedShops()
 	shops := s.ListShops()
 	shopA, shopB := shops[0].ID, shops[1].ID
@@ -40,7 +48,13 @@ func TestCartShopPickWipeAndReject(t *testing.T) {
 	}
 	have := s.StockOf(p.ID, shopA)
 	var werr *store.InsufficientStockError
-	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: have + 1}}); !errors.As(err, &werr) {
+	if err := s.ReplaceCart(
+		"u",
+		[]store.CartLine{{ProductID: p.ID, Qty: have + 1}},
+	); !errors.As(
+		err,
+		&werr,
+	) {
 		t.Fatalf("ReplaceCart over-qty = %v, want *InsufficientStockError", err)
 	}
 	if len(werr.Items) != 1 || werr.Items[0].ProductID != p.ID || werr.Items[0].Name != p.Name ||

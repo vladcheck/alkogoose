@@ -22,16 +22,18 @@ type Server struct {
 func New(st store.Store, am *auth.Manager, webhookSecret string) *Server {
 	s := &Server{Store: st, Auth: am, WebhookSecret: webhookSecret, mux: http.NewServeMux()}
 	s.routes()
+
 	return s
 }
 
 // Handler returns the HTTP handler, converting 405s to JSON.
 func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rec := &statusRecorder{header: make(http.Header)}
+		rec := &statusRecorder{header: make(http.Header), body: nil, code: 0, wroteJSON: false}
 		s.mux.ServeHTTP(rec, r)
 		if rec.code == http.StatusMethodNotAllowed && !rec.wroteJSON {
 			writeErr(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+
 			return
 		}
 		for k, vv := range rec.header {
@@ -70,6 +72,7 @@ func (r *statusRecorder) Write(b []byte) (int, error) {
 		r.wroteJSON = true
 	}
 	r.body = append(r.body, b...)
+
 	return len(b), nil
 }
 
@@ -106,7 +109,10 @@ func (s *Server) routes() {
 	m.Handle("POST /v1/orders/{id}/cancel", authn(http.HandlerFunc(s.handleOrderCancel)))
 	m.Handle("POST /v1/orders/{id}/pay", authn(http.HandlerFunc(s.handleOrderPay)))
 	m.Handle("POST /v1/orders/{id}/recreate", authn(http.HandlerFunc(s.handleOrderRecreate)))
-	m.Handle("POST /v1/vibe/recommendations/{id}/feedback", authn(http.HandlerFunc(s.handleFeedback)))
+	m.Handle(
+		"POST /v1/vibe/recommendations/{id}/feedback",
+		authn(http.HandlerFunc(s.handleFeedback)),
+	)
 	m.Handle("POST /v1/uploads", authn(http.HandlerFunc(s.handleUploadCreate)))
 	m.Handle("DELETE /v1/uploads/{id}", authn(http.HandlerFunc(s.handleUploadDelete)))
 	m.Handle("POST /v1/uploads/{id}/confirm", authn(http.HandlerFunc(s.handleUploadConfirm)))
@@ -114,7 +120,7 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /v1/uploads/{id}/blob", s.handleUploadBlobGet)
 
 	// Admin.
-	admin := func(h http.HandlerFunc) http.Handler { return s.Auth.RequireRole("admin", h) }
+	admin := func(h http.HandlerFunc) http.Handler { return s.Auth.RequireRole(auth.AdminRole, h) }
 	m.Handle("GET /v1/admin/users", admin(s.handleAdminUsers))
 	m.Handle("GET /v1/admin/users/{id}", admin(s.handleAdminUserGet))
 	m.Handle("POST /v1/admin/users/{id}/roles", admin(s.handleAdminRole))
@@ -145,6 +151,7 @@ func decodeJSON(r *http.Request, v any) error {
 	defer r.Body.Close()
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
+
 	return dec.Decode(v)
 }
 
@@ -157,22 +164,22 @@ func queryInt(r *http.Request, name string, def int) int {
 	if err != nil {
 		return def
 	}
+
 	return n
 }
 
 // parsePage validates page/page_size exactly like the catalog list.
-func parsePage(r *http.Request) (page, size int, errMsg string) {
-	page = queryInt(r, "page", 1)
-	size = queryInt(r, "page_size", 20)
-	if size > 100 {
-		size = 100
-	}
+func parsePage(r *http.Request) (int, int, string) {
+	page := queryInt(r, "page", 1)
+	size := queryInt(r, "page_size", 20)
+	size = min(size, 100)
 	if page < 1 {
 		return 0, 0, "page must be >= 1"
 	}
 	if size < 1 {
 		return 0, 0, "page_size must be >= 1"
 	}
+
 	return page, size, ""
 }
 
@@ -188,6 +195,7 @@ func queryInt64(r *http.Request, name string, def int64, ok *bool) int64 {
 	if ok != nil {
 		*ok = true
 	}
+
 	return n
 }
 
@@ -201,20 +209,22 @@ type money struct {
 // (page payloads are built inline as maps)
 
 type userView struct {
-	ID        string   `json:"id"`
-	Email     string   `json:"email"`
-	Roles     []string `json:"roles"`
-	CreatedAt string   `json:"created_at"`
+	ID        string          `json:"id"`
+	Email     string          `json:"email"`
+	Roles     []auth.UserRole `json:"roles"`
+	CreatedAt string          `json:"created_at"`
 }
 
 func toUserView(u store.User) userView {
-	return userView{ID: u.ID, Email: u.Email, Roles: []string{roleOf(u)}, CreatedAt: u.CreatedAt.Format("2006-01-02T15:04:05Z07:00")}
+	return userView{
+		ID:        u.ID,
+		Email:     u.Email,
+		Roles:     []auth.UserRole{roleOf(u)},
+		CreatedAt: u.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+	}
 }
 
-func roleOf(u store.User) string {
-	if u.Role == "" {
-		return "buyer"
-	}
+func roleOf(u store.User) auth.UserRole {
 	return u.Role
 }
 
@@ -229,6 +239,7 @@ func toCard(p store.Product) map[string]any {
 	if len(p.PhotoURLs) > 0 {
 		card["photo_url"] = p.PhotoURLs[0]
 	}
+
 	return card
 }
 
@@ -282,10 +293,12 @@ func (s *Server) cartView(userID string) map[string]any {
 					"id": sh.ID, "name": sh.Name,
 					"address_line": sh.AddressLine, "city": sh.City,
 				}
+
 				break
 			}
 		}
 	}
+
 	return view
 }
 
@@ -300,6 +313,7 @@ func toOrderView(o store.Order) map[string]any {
 	if items == nil {
 		items = []any{}
 	}
+
 	return map[string]any{
 		"id": o.ID, "status": o.Status, "shop_id": o.ShopID, "items": items,
 		"total":        map[string]any{"amount_minor": o.TotalMinor, "currency": o.Currency},
@@ -313,8 +327,10 @@ func (s *Server) orderWithPayment(o store.Order) map[string]any {
 	pay, err := s.Store.PaymentByOrder(o.ID)
 	if err != nil {
 		v["payment"] = map[string]any{"id": "", "status": "pending", "provider": ""}
+
 		return v
 	}
 	v["payment"] = map[string]any{"id": pay.ID, "status": pay.Status, "provider": pay.Provider}
+
 	return v
 }

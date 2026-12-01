@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/vladcheck/alkogoose/internal/auth"
 )
 
 // Postgres is a pgx-backed Store implementation. It mirrors Memory semantics
@@ -50,8 +51,10 @@ func NewPostgres(ctx context.Context, connStr string) (*Postgres, error) {
 	}
 	if err := pool.Ping(ctx); err != nil {
 		pool.Close()
+
 		return nil, err
 	}
+
 	return &Postgres{pool: pool}, nil
 }
 
@@ -64,11 +67,13 @@ func pgCtx() context.Context { return context.Background() }
 
 func pgConflict(err error) bool {
 	var pgErr *pgconn.PgError
+
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 func pgFK(err error) bool {
 	var pgErr *pgconn.PgError
+
 	return errors.As(err, &pgErr) && pgErr.Code == "23503"
 }
 
@@ -77,6 +82,7 @@ func uuidOrNil(s string) any {
 	if id, err := uuid.Parse(s); err == nil {
 		return id.String()
 	}
+
 	return nil
 }
 
@@ -87,13 +93,20 @@ func normPage(page, pageSize int) (int, int) {
 	if pageSize < 1 {
 		pageSize = 20
 	}
+
 	return page, pageSize
 }
 
 // CreateUser inserts an account; duplicate e-mail (any case) is ErrConflict.
-func (p *Postgres) CreateUser(email, hash, role string) (User, error) {
+func (p *Postgres) CreateUser(email, hash string, role auth.UserRole) (User, error) {
 	ctx := pgCtx()
-	u := User{ID: uuid.NewString(), Email: email, PasswordHash: hash, Role: role, CreatedAt: time.Now().UTC()}
+	u := User{
+		ID:           uuid.NewString(),
+		Email:        email,
+		PasswordHash: hash,
+		Role:         role,
+		CreatedAt:    time.Now().UTC(),
+	}
 	_, err := p.pool.Exec(ctx,
 		`INSERT INTO users(id,email,password_hash,role,created_at) VALUES($1,$2,$3,$4,$5)`,
 		u.ID, email, hash, role, u.CreatedAt)
@@ -101,55 +114,76 @@ func (p *Postgres) CreateUser(email, hash, role string) (User, error) {
 		if pgConflict(err) {
 			return User{}, ErrConflict
 		}
+
 		return User{}, err
 	}
 	// Mirror Memory: every account has a profile row.
-	_, _ = p.pool.Exec(ctx, `INSERT INTO profiles(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING`, u.ID)
+	_, _ = p.pool.Exec(
+		ctx,
+		`INSERT INTO profiles(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING`,
+		u.ID,
+	)
+
 	return u, nil
 }
 
 // UserByID fetches an account by id.
 func (p *Postgres) UserByID(id string) (User, error) {
 	var u User
-	err := p.pool.QueryRow(pgCtx(),
-		`SELECT id,email,password_hash,role,created_at FROM users WHERE id=$1::uuid`, uuidOrNil(id)).Scan(
+	err := p.pool.QueryRow(
+		pgCtx(),
+		`SELECT id,email,password_hash,role,created_at FROM users WHERE id=$1::uuid`,
+		uuidOrNil(id),
+	).Scan(
 		&u.ID, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return User{}, ErrNotFound
 		}
+
 		return User{}, err
 	}
+
 	return u, nil
 }
 
 // UserByEmail fetches an account by e-mail, case-insensitively like Memory.
 func (p *Postgres) UserByEmail(email string) (User, error) {
 	var u User
-	err := p.pool.QueryRow(pgCtx(),
-		`SELECT id,email,password_hash,role,created_at FROM users WHERE lower(email)=lower($1)`, email).Scan(
+	err := p.pool.QueryRow(
+		pgCtx(),
+		`SELECT id,email,password_hash,role,created_at FROM users WHERE lower(email)=lower($1)`,
+		email,
+	).Scan(
 		&u.ID, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return User{}, ErrNotFound
 		}
+
 		return User{}, err
 	}
+
 	return u, nil
 }
 
 // SetUserRole updates the role of an existing account.
-func (p *Postgres) SetUserRole(id, role string) (User, error) {
+func (p *Postgres) SetUserRole(id string, role auth.UserRole) (User, error) {
 	var u User
-	err := p.pool.QueryRow(pgCtx(),
+	err := p.pool.QueryRow(
+		pgCtx(),
 		`UPDATE users SET role=$2 WHERE id=$1::uuid RETURNING id,email,password_hash,role,created_at`,
-		uuidOrNil(id), role).Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt)
+		uuidOrNil(id),
+		role,
+	).Scan(&u.ID, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return User{}, ErrNotFound
 		}
+
 		return User{}, err
 	}
+
 	return u, nil
 }
 
@@ -176,6 +210,7 @@ func (p *Postgres) ListUsers(page, pageSize int) ([]User, int) {
 		}
 		out = append(out, u)
 	}
+
 	return out, total
 }
 
@@ -187,14 +222,23 @@ func (p *Postgres) ProfileOf(userID string) Profile {
 		avatarMedia         *string
 		ageVerified         bool
 	)
-	err := p.pool.QueryRow(pgCtx(),
+	err := p.pool.QueryRow(
+		pgCtx(),
 		`SELECT full_name, to_char(birthdate,'YYYY-MM-DD'), avatar_media_id::text, age_verified, avatar_url
-		 FROM profiles WHERE user_id=$1::uuid`, uuidOrNil(userID)).Scan(
+		 FROM profiles WHERE user_id=$1::uuid`,
+		uuidOrNil(userID),
+	).Scan(
 		&fullName, &birth, &avatarMedia, &ageVerified, &avatarURL)
 	if err != nil {
-		return Profile{UserID: userID}
+		return Profile{
+			UserID: userID, FullName: "", Birthdate: "", AvatarURL: "", AvatarMedia: "",
+			AgeVerified: false,
+		}
 	}
-	pr := Profile{UserID: userID, FullName: fullName, AgeVerified: ageVerified, AvatarURL: avatarURL}
+	pr := Profile{
+		UserID: userID, FullName: fullName, Birthdate: "", AvatarMedia: "",
+		AgeVerified: ageVerified, AvatarURL: avatarURL,
+	}
 	if birth != nil {
 		pr.Birthdate = *birth
 	}
@@ -204,6 +248,7 @@ func (p *Postgres) ProfileOf(userID string) Profile {
 			pr.AvatarURL = "/v1/uploads/" + *avatarMedia + "/blob"
 		}
 	}
+
 	return pr
 }
 
@@ -213,28 +258,43 @@ func (p *Postgres) ProfileOf(userID string) Profile {
 func (p *Postgres) UpdateProfile(userID string, fn func(*Profile)) Profile {
 	cur := p.ProfileOf(userID)
 	fn(&cur)
-	_, _ = p.pool.Exec(pgCtx(),
+	_, _ = p.pool.Exec(
+		pgCtx(),
 		`INSERT INTO profiles(user_id,full_name,birthdate,avatar_media_id,avatar_url,age_verified,updated_at)
 		 VALUES($1::uuid,$2,NULLIF($3,'')::date,(SELECT id FROM media WHERE id=$4::uuid),$5,$6,now())
 		 ON CONFLICT(user_id) DO UPDATE SET
 		   full_name=EXCLUDED.full_name, birthdate=EXCLUDED.birthdate,
 		   avatar_media_id=EXCLUDED.avatar_media_id, avatar_url=EXCLUDED.avatar_url,
 		   age_verified=EXCLUDED.age_verified, updated_at=now()`,
-		uuidOrNil(userID), cur.FullName, cur.Birthdate, uuidOrNil(cur.AvatarMedia), cur.AvatarURL, cur.AgeVerified)
+		uuidOrNil(
+			userID,
+		),
+		cur.FullName,
+		cur.Birthdate,
+		uuidOrNil(cur.AvatarMedia),
+		cur.AvatarURL,
+		cur.AgeVerified,
+	)
+
 	return cur
 }
 
 // MarkUserAgeVerified flags the profile; no-op persistence for ghost users.
 func (p *Postgres) MarkUserAgeVerified(userID string) {
 	ctx := pgCtx()
-	res, err := p.pool.Exec(ctx,
-		`UPDATE profiles SET age_verified=true, updated_at=now() WHERE user_id=$1::uuid`, uuidOrNil(userID))
+	res, err := p.pool.Exec(
+		ctx,
+		`UPDATE profiles SET age_verified=true, updated_at=now() WHERE user_id=$1::uuid`,
+		uuidOrNil(userID),
+	)
 	if err == nil && res.RowsAffected() > 0 {
 		return
 	}
-	_, _ = p.pool.Exec(ctx,
+	_, _ = p.pool.Exec(
+		ctx,
 		`INSERT INTO profiles(user_id,age_verified) VALUES($1::uuid,true) ON CONFLICT(user_id) DO UPDATE SET age_verified=true, updated_at=now()`,
-		uuidOrNil(userID))
+		uuidOrNil(userID),
+	)
 }
 
 // AddAddress inserts a delivery address with a generated id.
@@ -248,13 +308,19 @@ func (p *Postgres) AddAddress(a Address) Address {
 		// FK miss on a ghost user: still return the addressed value like Memory.
 		_ = err
 	}
+
 	return a
 }
 
 // DeleteAddress removes one address of one user.
 func (p *Postgres) DeleteAddress(userID, id string) bool {
-	res, err := p.pool.Exec(pgCtx(),
-		`DELETE FROM addresses WHERE id=$1::uuid AND user_id=$2::uuid`, uuidOrNil(id), uuidOrNil(userID))
+	res, err := p.pool.Exec(
+		pgCtx(),
+		`DELETE FROM addresses WHERE id=$1::uuid AND user_id=$2::uuid`,
+		uuidOrNil(id),
+		uuidOrNil(userID),
+	)
+
 	return err == nil && res.RowsAffected() > 0
 }
 
@@ -271,11 +337,19 @@ func (p *Postgres) AddressesOf(userID string) []Address {
 	for rows.Next() {
 		var a Address
 		a.UserID = userID
-		if err := rows.Scan(&a.ID, &a.Label, &a.Line, &a.City, &a.Postal, &a.IsDefault); err != nil {
+		if err := rows.Scan(
+			&a.ID,
+			&a.Label,
+			&a.Line,
+			&a.City,
+			&a.Postal,
+			&a.IsDefault,
+		); err != nil {
 			return out
 		}
 		out = append(out, a)
 	}
+
 	return out
 }
 
@@ -294,6 +368,7 @@ func scanProductRow(rows pgx.Rows) (Product, error) {
 	if pr.Tags == nil {
 		pr.Tags = []string{}
 	}
+
 	return pr, err
 }
 
@@ -311,18 +386,38 @@ func (p *Postgres) insertProductRow(ctx context.Context, pr Product) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx,
+	if _, err := tx.Exec(
+		ctx,
 		`INSERT INTO products(id,sku,name,description,kind,brand,abv_bp,volume_ml,vintage_year,price_minor,currency,in_stock,created_at,updated_at,photo_urls)
 		 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14)`,
-		pr.ID, pr.SKU, pr.Name, pr.Description, pr.Kind, pr.Brand, pr.AbvBp,
-		pr.VolumeMl, pr.VintageYear, pr.PriceMinor, pr.Currency, pr.InStock, pr.CreatedAt, pr.PhotoURLs); err != nil {
+		pr.ID,
+		pr.SKU,
+		pr.Name,
+		pr.Description,
+		pr.Kind,
+		pr.Brand,
+		pr.AbvBp,
+		pr.VolumeMl,
+		pr.VintageYear,
+		pr.PriceMinor,
+		pr.Currency,
+		pr.InStock,
+		pr.CreatedAt,
+		pr.PhotoURLs,
+	); err != nil {
 		return err
 	}
 	for _, t := range pr.Tags {
-		if _, err := tx.Exec(ctx, `INSERT INTO product_tags(product_id,tag) VALUES($1,$2) ON CONFLICT DO NOTHING`, pr.ID, t); err != nil {
+		if _, err := tx.Exec(
+			ctx,
+			`INSERT INTO product_tags(product_id,tag) VALUES($1,$2) ON CONFLICT DO NOTHING`,
+			pr.ID,
+			t,
+		); err != nil {
 			return err
 		}
 	}
+
 	return tx.Commit(ctx)
 }
 
@@ -330,6 +425,7 @@ func (p *Postgres) insertProductRow(ctx context.Context, pr Product) error {
 func (p *Postgres) SeedProduct(pr Product) Product {
 	if existing, err := p.productBySKU(pr.SKU); err == nil {
 		_ = ensureShopsAndStock(pgCtx(), p.pool, []string{existing.ID})
+
 		return existing
 	}
 	if pr.ID == "" {
@@ -342,6 +438,7 @@ func (p *Postgres) SeedProduct(pr Product) Product {
 	if err := p.insertProductRow(pgCtx(), pr); err != nil {
 		if existing, err2 := p.productBySKU(pr.SKU); err2 == nil {
 			_ = ensureShopsAndStock(pgCtx(), p.pool, []string{existing.ID})
+
 			return existing
 		}
 	}
@@ -349,6 +446,7 @@ func (p *Postgres) SeedProduct(pr Product) Product {
 	if got, err := p.ProductByID(pr.ID); err == nil {
 		return got
 	}
+
 	return pr
 }
 
@@ -366,6 +464,7 @@ func (p *Postgres) productBySKU(sku string) (Product, error) {
 	if err != nil {
 		return Product{}, err
 	}
+
 	return pr, nil
 }
 
@@ -380,19 +479,24 @@ func (p *Postgres) CreateProduct(pr Product) (Product, error) {
 		if pgConflict(err) {
 			return Product{}, ErrConflict
 		}
+
 		return Product{}, err
 	}
 	_ = ensureShopsAndStock(pgCtx(), p.pool, []string{pr.ID})
 	if got, err := p.ProductByID(pr.ID); err == nil {
 		return got, nil
 	}
+
 	return pr, nil
 }
 
 // ProductByID fetches one product with tags.
 func (p *Postgres) ProductByID(id string) (Product, error) {
-	rows, err := p.pool.Query(pgCtx(),
-		`SELECT `+productCols+`,`+productTagsSubquery()+` FROM products WHERE id=$1::uuid`, uuidOrNil(id))
+	rows, err := p.pool.Query(
+		pgCtx(),
+		`SELECT `+productCols+`,`+productTagsSubquery()+` FROM products WHERE id=$1::uuid`,
+		uuidOrNil(id),
+	)
 	if err != nil {
 		return Product{}, err
 	}
@@ -400,6 +504,7 @@ func (p *Postgres) ProductByID(id string) (Product, error) {
 	if !rows.Next() {
 		return Product{}, ErrNotFound
 	}
+
 	return scanProductRow(rows)
 }
 
@@ -445,11 +550,15 @@ func productFilterWhere(f ProductFilter, args *[]any) string {
 		q = strings.ReplaceAll(q, `_`, `\_`)
 		*args = append(*args, `%`+q+`%`)
 		n := itoa(len(*args))
-		conds = append(conds, `lower(name||' '||coalesce(description,'')||' '||coalesce((SELECT string_agg(tag,' ') FROM product_tags WHERE product_id=products.id),'')) LIKE $`+n+` ESCAPE '\'`)
+		conds = append(
+			conds,
+			`lower(name||' '||coalesce(description,'')||' '||coalesce((SELECT string_agg(tag,' ') FROM product_tags WHERE product_id=products.id),'')) LIKE $`+n+` ESCAPE '\'`,
+		)
 	}
 	if len(conds) == 0 {
 		return ""
 	}
+
 	return "WHERE " + strings.Join(conds, " AND ")
 }
 
@@ -464,6 +573,7 @@ func itoa(n int) string {
 		b[i] = byte('0' + n%10)
 		n /= 10
 	}
+
 	return string(b[i:])
 }
 
@@ -471,10 +581,11 @@ func itoa(n int) string {
 func (p *Postgres) ListProducts(f ProductFilter, page, pageSize int) ([]Product, int) {
 	ctx := pgCtx()
 	page, pageSize = normPage(page, pageSize)
-	var args []any
+	args := make([]any, 2, 4)
 	where := productFilterWhere(f, &args)
 	var total int
-	if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM products `+where, args...).Scan(&total); err != nil {
+	if err := p.pool.QueryRow(ctx, `SELECT count(*) FROM products `+where, args...).
+		Scan(&total); err != nil {
 		return []Product{}, 0
 	}
 	args = append(args, pageSize, (page-1)*pageSize)
@@ -493,6 +604,7 @@ func (p *Postgres) ListProducts(f ProductFilter, page, pageSize int) ([]Product,
 		}
 		out = append(out, pr)
 	}
+
 	return out, total
 }
 
@@ -512,38 +624,65 @@ func (p *Postgres) UpdateProduct(id string, fn func(*Product)) (Product, error) 
 	if cur.PhotoURLs == nil {
 		cur.PhotoURLs = []string{}
 	}
-	cmd, err := tx.Exec(ctx,
+	cmd, err := tx.Exec(
+		ctx,
 		`UPDATE products SET sku=$2,name=$3,description=$4,kind=$5,brand=$6,abv_bp=$7,
 		 volume_ml=$8,vintage_year=$9,price_minor=$10,currency=$11,in_stock=$12,updated_at=now(),photo_urls=$13
 		 WHERE id=$1::uuid`,
-		uuidOrNil(id), cur.SKU, cur.Name, cur.Description, cur.Kind, cur.Brand,
-		cur.AbvBp, cur.VolumeMl, cur.VintageYear, cur.PriceMinor, cur.Currency, cur.InStock, cur.PhotoURLs)
+		uuidOrNil(id),
+		cur.SKU,
+		cur.Name,
+		cur.Description,
+		cur.Kind,
+		cur.Brand,
+		cur.AbvBp,
+		cur.VolumeMl,
+		cur.VintageYear,
+		cur.PriceMinor,
+		cur.Currency,
+		cur.InStock,
+		cur.PhotoURLs,
+	)
 	if err != nil {
 		if pgConflict(err) {
 			return Product{}, ErrConflict
 		}
+
 		return Product{}, err
 	}
 	if cmd.RowsAffected() == 0 {
 		return Product{}, ErrNotFound
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM product_tags WHERE product_id=$1::uuid`, uuidOrNil(id)); err != nil {
+	if _, err := tx.Exec(
+		ctx,
+		`DELETE FROM product_tags WHERE product_id=$1::uuid`,
+		uuidOrNil(id),
+	); err != nil {
 		return Product{}, err
 	}
 	for _, t := range cur.Tags {
-		if _, err := tx.Exec(ctx, `INSERT INTO product_tags(product_id,tag) VALUES($1::uuid,$2) ON CONFLICT DO NOTHING`, uuidOrNil(id), t); err != nil {
+		if _, err := tx.Exec(
+			ctx,
+			`INSERT INTO product_tags(product_id,tag) VALUES($1::uuid,$2) ON CONFLICT DO NOTHING`,
+			uuidOrNil(id),
+			t,
+		); err != nil {
 			return Product{}, err
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Product{}, err
 	}
+
 	return p.ProductByID(id)
 }
 
 func (p *Postgres) productExists(ctx context.Context, id string) bool {
 	var one int
-	return p.pool.QueryRow(ctx, `SELECT 1 FROM products WHERE id=$1::uuid`, uuidOrNil(id)).Scan(&one) == nil
+
+	return p.pool.QueryRow(ctx, `SELECT 1 FROM products WHERE id=$1::uuid`, uuidOrNil(id)).
+		Scan(&one) ==
+		nil
 }
 
 // ReplaceCart validates every line (unknown product → ErrNotFound, qty < 1 →
@@ -564,14 +703,20 @@ func (p *Postgres) ReplaceCart(userID string, lines []CartLine) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `INSERT INTO carts(user_id) VALUES($1::uuid) ON CONFLICT(user_id) DO UPDATE SET updated_at=now()`, uuidOrNil(userID)); err != nil {
+	if _, err := tx.Exec(
+		ctx,
+		`INSERT INTO carts(user_id) VALUES($1::uuid) ON CONFLICT(user_id) DO UPDATE SET updated_at=now()`,
+		uuidOrNil(userID),
+	); err != nil {
 		if pgFK(err) {
 			return ErrNotFound
 		}
+
 		return err
 	}
 	var shopID string
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(shop_id::text,'') FROM carts WHERE user_id=$1::uuid`, uuidOrNil(userID)).Scan(&shopID); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(shop_id::text,'') FROM carts WHERE user_id=$1::uuid`, uuidOrNil(userID)).
+		Scan(&shopID); err != nil {
 		return err
 	}
 	if shopID != "" {
@@ -586,34 +731,51 @@ func (p *Postgres) ReplaceCart(userID string, lines []CartLine) error {
 		for _, l := range lines {
 			var name string
 			var have int
-			if err := tx.QueryRow(ctx,
+			if err := tx.QueryRow(
+				ctx,
 				`SELECT pr.name, COALESCE((SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid),0)
 				 FROM products pr WHERE pr.id=$1::uuid`,
-				uuidOrNil(l.ProductID), uuidOrNil(shopID)).Scan(&name, &have); err != nil {
+				uuidOrNil(l.ProductID),
+				uuidOrNil(shopID),
+			).Scan(&name, &have); err != nil {
 				return err
 			}
 			if l.Qty > have {
-				short = append(short, StockShortage{ProductID: l.ProductID, Name: name, Want: l.Qty, Have: have})
+				short = append(
+					short,
+					StockShortage{ProductID: l.ProductID, Name: name, Want: l.Qty, Have: have},
+				)
 			}
 		}
 		if len(short) > 0 {
 			return &InsufficientStockError{Items: short}
 		}
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM cart_items WHERE cart_user_id=$1::uuid`, uuidOrNil(userID)); err != nil {
+	if _, err := tx.Exec(
+		ctx,
+		`DELETE FROM cart_items WHERE cart_user_id=$1::uuid`,
+		uuidOrNil(userID),
+	); err != nil {
 		return err
 	}
 	for _, l := range lines {
 		var price int64
-		if err := tx.QueryRow(ctx, `SELECT price_minor FROM products WHERE id=$1::uuid`, uuidOrNil(l.ProductID)).Scan(&price); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT price_minor FROM products WHERE id=$1::uuid`, uuidOrNil(l.ProductID)).
+			Scan(&price); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx,
+		if _, err := tx.Exec(
+			ctx,
 			`INSERT INTO cart_items(cart_user_id,product_id,qty,unit_price_minor) VALUES($1::uuid,$2::uuid,$3,$4)`,
-			uuidOrNil(userID), uuidOrNil(l.ProductID), l.Qty, price); err != nil {
+			uuidOrNil(userID),
+			uuidOrNil(l.ProductID),
+			l.Qty,
+			price,
+		); err != nil {
 			return err
 		}
 	}
+
 	return tx.Commit(ctx)
 }
 
@@ -625,6 +787,7 @@ func (p *Postgres) CartShopOf(userID string) string {
 		uuidOrNil(userID)).Scan(&shopID); err != nil {
 		return ""
 	}
+
 	return shopID
 }
 
@@ -634,7 +797,8 @@ func (p *Postgres) SetCartShop(userID, shopID string) error {
 	ctx := pgCtx()
 	if shopID != "" {
 		var one int
-		if err := p.pool.QueryRow(ctx, `SELECT 1 FROM shops WHERE id=$1::uuid`, uuidOrNil(shopID)).Scan(&one); err != nil {
+		if err := p.pool.QueryRow(ctx, `SELECT 1 FROM shops WHERE id=$1::uuid`, uuidOrNil(shopID)).
+			Scan(&one); err != nil {
 			return ErrNotFound
 		}
 	}
@@ -643,24 +807,40 @@ func (p *Postgres) SetCartShop(userID, shopID string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `INSERT INTO carts(user_id) VALUES($1::uuid) ON CONFLICT(user_id) DO UPDATE SET updated_at=now()`, uuidOrNil(userID)); err != nil {
+	if _, err := tx.Exec(
+		ctx,
+		`INSERT INTO carts(user_id) VALUES($1::uuid) ON CONFLICT(user_id) DO UPDATE SET updated_at=now()`,
+		uuidOrNil(userID),
+	); err != nil {
 		if pgFK(err) {
 			return ErrNotFound
 		}
+
 		return err
 	}
 	var cur string
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(shop_id::text,'') FROM carts WHERE user_id=$1::uuid`, uuidOrNil(userID)).Scan(&cur); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(shop_id::text,'') FROM carts WHERE user_id=$1::uuid`, uuidOrNil(userID)).
+		Scan(&cur); err != nil {
 		return err
 	}
 	if cur != shopID {
-		if _, err := tx.Exec(ctx, `DELETE FROM cart_items WHERE cart_user_id=$1::uuid`, uuidOrNil(userID)); err != nil {
+		if _, err := tx.Exec(
+			ctx,
+			`DELETE FROM cart_items WHERE cart_user_id=$1::uuid`,
+			uuidOrNil(userID),
+		); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE carts SET shop_id=$2::uuid WHERE user_id=$1::uuid`, uuidOrNil(userID), uuidOrNil(shopID)); err != nil {
+		if _, err := tx.Exec(
+			ctx,
+			`UPDATE carts SET shop_id=$2::uuid WHERE user_id=$1::uuid`,
+			uuidOrNil(userID),
+			uuidOrNil(shopID),
+		); err != nil {
 			return err
 		}
 	}
+
 	return tx.Commit(ctx)
 }
 
@@ -678,22 +858,30 @@ func (p *Postgres) SyncCart(userID string) (before, after []CartLine, changes []
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
 		log.Printf("store: SyncCart begin for user %s: %v", userID, err)
+
 		return before, slices.Clone(before), nil
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	for _, l := range before {
 		var have int
-		if err := tx.QueryRow(ctx,
+		if err := tx.QueryRow(
+			ctx,
 			`SELECT COALESCE((SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid),0)`,
-			uuidOrNil(l.ProductID), uuidOrNil(shopID)).Scan(&have); err != nil {
+			uuidOrNil(l.ProductID),
+			uuidOrNil(shopID),
+		).Scan(&have); err != nil {
 			log.Printf("store: SyncCart stock read for user %s: %v", userID, err)
+
 			return before, slices.Clone(before), nil
 		}
 		switch {
 		case have <= 0:
-			changes = append(changes, CartSyncChange{ProductID: l.ProductID, Before: l.Qty})
+			changes = append(changes, CartSyncChange{ProductID: l.ProductID, Before: l.Qty, After: 0})
 		case l.Qty > have:
-			changes = append(changes, CartSyncChange{ProductID: l.ProductID, Before: l.Qty, After: have})
+			changes = append(
+				changes,
+				CartSyncChange{ProductID: l.ProductID, Before: l.Qty, After: have},
+			)
 			after = append(after, CartLine{ProductID: l.ProductID, Qty: have})
 		default:
 			after = append(after, l)
@@ -702,30 +890,40 @@ func (p *Postgres) SyncCart(userID string) (before, after []CartLine, changes []
 	if len(changes) > 0 {
 		for _, c := range changes {
 			if c.After == 0 {
-				if _, err := tx.Exec(ctx, `DELETE FROM cart_items WHERE cart_user_id=$1::uuid AND product_id=$2::uuid`,
-					uuidOrNil(userID), uuidOrNil(c.ProductID)); err != nil {
+				if _, err := tx.Exec(
+					ctx,
+					`DELETE FROM cart_items WHERE cart_user_id=$1::uuid AND product_id=$2::uuid`,
+					uuidOrNil(userID),
+					uuidOrNil(c.ProductID),
+				); err != nil {
 					log.Printf("store: SyncCart drop line for user %s: %v", userID, err)
+
 					return before, slices.Clone(before), nil
 				}
 			} else if _, err := tx.Exec(ctx, `UPDATE cart_items SET qty=$3 WHERE cart_user_id=$1::uuid AND product_id=$2::uuid`,
 				uuidOrNil(userID), uuidOrNil(c.ProductID), c.After); err != nil {
 				log.Printf("store: SyncCart clamp line for user %s: %v", userID, err)
+
 				return before, slices.Clone(before), nil
 			}
 		}
 		if err := tx.Commit(ctx); err != nil {
 			log.Printf("store: SyncCart commit for user %s: %v", userID, err)
+
 			return before, slices.Clone(before), nil
 		}
 	}
+
 	return before, after, changes
 }
 
 // CartOf returns lines ordered by product_id (insertion order is not stored).
 func (p *Postgres) CartOf(userID string) []CartLine {
-	rows, err := p.pool.Query(pgCtx(),
+	rows, err := p.pool.Query(
+		pgCtx(),
 		`SELECT product_id::text,qty FROM cart_items WHERE cart_user_id=$1::uuid ORDER BY product_id`,
-		uuidOrNil(userID))
+		uuidOrNil(userID),
+	)
 	if err != nil {
 		return nil
 	}
@@ -738,12 +936,17 @@ func (p *Postgres) CartOf(userID string) []CartLine {
 		}
 		out = append(out, l)
 	}
+
 	return out
 }
 
 // ClearCart empties the lines but keeps the picked shop (like Memory).
 func (p *Postgres) ClearCart(userID string) {
-	_, _ = p.pool.Exec(pgCtx(), `DELETE FROM cart_items WHERE cart_user_id=$1::uuid`, uuidOrNil(userID))
+	_, _ = p.pool.Exec(
+		pgCtx(),
+		`DELETE FROM cart_items WHERE cart_user_id=$1::uuid`,
+		uuidOrNil(userID),
+	)
 }
 
 // SuggestSlot returns the next slot after busy, wrapping around.
@@ -753,6 +956,7 @@ func (p *Postgres) SuggestSlot(busy string) string {
 			return Slots[(i+1)%len(Slots)]
 		}
 	}
+
 	return Slots[0]
 }
 
@@ -761,7 +965,8 @@ func (p *Postgres) SuggestSlot(busy string) string {
 func (p *Postgres) NotePaymentSucceeded(orderID string) {
 	ctx := pgCtx()
 	var userID string
-	if err := p.pool.QueryRow(ctx, `SELECT user_id::text FROM orders WHERE id=$1::uuid`, uuidOrNil(orderID)).Scan(&userID); err != nil {
+	if err := p.pool.QueryRow(ctx, `SELECT user_id::text FROM orders WHERE id=$1::uuid`, uuidOrNil(orderID)).
+		Scan(&userID); err != nil {
 		return
 	}
 	_, _ = p.pool.Exec(ctx, `DELETE FROM cart_items WHERE cart_user_id=$1::uuid`, uuidOrNil(userID))
@@ -776,6 +981,7 @@ func (p *Postgres) DeleteUser(userID string) error {
 	if res.RowsAffected() == 0 {
 		return ErrNotFound
 	}
+
 	return nil
 }
 
@@ -793,6 +999,7 @@ func (p *Postgres) CreateOrderFromCart(userID, slot string) (Order, error) {
 	if err := tx.Commit(ctx); err != nil {
 		return Order{}, err
 	}
+
 	return o, nil
 }
 
@@ -814,7 +1021,12 @@ func (p *Postgres) RecreateOrder(userID, orderID, slot string) (Order, error) {
 	// to another shop would mix shops, so reject and name the conflict
 	// instead of silently re-pointing the cart.
 	if cs := p.CartShopOf(userID); cs != "" && cs != o.ShopID {
-		return Order{}, fmt.Errorf("%w: cart picked to shop %s, order is at shop %s", ErrShopConflict, cs, o.ShopID)
+		return Order{}, fmt.Errorf(
+			"%w: cart picked to shop %s, order is at shop %s",
+			ErrShopConflict,
+			cs,
+			o.ShopID,
+		)
 	}
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
@@ -835,6 +1047,7 @@ func (p *Postgres) RecreateOrder(userID, orderID, slot string) (Order, error) {
 		var qty, have int
 		if err := rows.Scan(&pid, &qty, &have); err != nil {
 			rows.Close()
+
 			return Order{}, err
 		}
 		if have < qty {
@@ -852,6 +1065,7 @@ func (p *Postgres) RecreateOrder(userID, orderID, slot string) (Order, error) {
 	if err := tx.Commit(ctx); err != nil {
 		return Order{}, err
 	}
+
 	return nu, nil
 }
 
@@ -867,7 +1081,12 @@ type cartOrderLine struct {
 // leftovers) and out-of-stock lines are silently dropped, then an emptied
 // cart → ErrEmptyCart and remaining shortfalls → *InsufficientStockError.
 // Nothing is written on refusal.
-func (p *Postgres) createOrderTx(ctx context.Context, tx pgx.Tx, userID, slot string, dead map[string]bool) (Order, error) {
+func (p *Postgres) createOrderTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	userID, slot string,
+	dead map[string]bool,
+) (Order, error) {
 	rows, err := tx.Query(ctx,
 		// No product-delete endpoint exists: ghost cart lines (if any) are
 		// silently dropped by this JOIN, while Memory returns ErrNotFound
@@ -883,13 +1102,15 @@ func (p *Postgres) createOrderTx(ctx context.Context, tx pgx.Tx, userID, slot st
 		var l cartOrderLine
 		if err := rows.Scan(&l.productID, &l.qty, &l.name, &l.price); err != nil {
 			rows.Close()
+
 			return Order{}, err
 		}
 		raw = append(raw, l)
 	}
 	rows.Close()
 	var shopID string
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(shop_id::text,'') FROM carts WHERE user_id=$1::uuid`, uuidOrNil(userID)).Scan(&shopID); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(shop_id::text,'') FROM carts WHERE user_id=$1::uuid`, uuidOrNil(userID)).
+		Scan(&shopID); err != nil {
 		return Order{}, err
 	}
 	if shopID == "" {
@@ -903,11 +1124,16 @@ func (p *Postgres) createOrderTx(ctx context.Context, tx pgx.Tx, userID, slot st
 		return Order{}, err
 	}
 	var shopAddr string
-	if err := tx.QueryRow(ctx, `SELECT address_line FROM shops WHERE id=$1::uuid`, uuidOrNil(shopID)).Scan(&shopAddr); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT address_line FROM shops WHERE id=$1::uuid`, uuidOrNil(shopID)).
+		Scan(&shopAddr); err != nil {
 		return Order{}, ErrNoShop
 	}
 	stock := map[string]int{}
-	srows, err := tx.Query(ctx, `SELECT product_id::text, qty FROM product_stock WHERE shop_id=$1::uuid`, uuidOrNil(shopID))
+	srows, err := tx.Query(
+		ctx,
+		`SELECT product_id::text, qty FROM product_stock WHERE shop_id=$1::uuid`,
+		uuidOrNil(shopID),
+	)
 	if err != nil {
 		return Order{}, err
 	}
@@ -916,6 +1142,7 @@ func (p *Postgres) createOrderTx(ctx context.Context, tx pgx.Tx, userID, slot st
 		var qty int
 		if err := srows.Scan(&pid, &qty); err != nil {
 			srows.Close()
+
 			return Order{}, err
 		}
 		stock[pid] = qty
@@ -938,9 +1165,12 @@ func (p *Postgres) createOrderTx(ctx context.Context, tx pgx.Tx, userID, slot st
 		var busy bool
 		// Pickup windows are per-shop capacity (each shop fulfills its own
 		// orders), so only the same shop blocks the slot.
-		if err := tx.QueryRow(ctx,
+		if err := tx.QueryRow(
+			ctx,
 			`SELECT exists(SELECT 1 FROM orders WHERE slot=$1 AND shop_id=$2::uuid AND status NOT IN ('cancelled','delivered','unpayable'))`,
-			slot, uuidOrNil(shopID)).Scan(&busy); err != nil {
+			slot,
+			uuidOrNil(shopID),
+		).Scan(&busy); err != nil {
 			return Order{}, err
 		}
 		if busy {
@@ -950,25 +1180,43 @@ func (p *Postgres) createOrderTx(ctx context.Context, tx pgx.Tx, userID, slot st
 	var short []StockShortage
 	for _, l := range lines {
 		if have := stock[l.productID]; l.qty > have {
-			short = append(short, StockShortage{ProductID: l.productID, Name: l.name, Want: l.qty, Have: have})
+			short = append(
+				short,
+				StockShortage{ProductID: l.productID, Name: l.name, Want: l.qty, Have: have},
+			)
 		}
 	}
 	if len(short) > 0 {
 		return Order{}, &InsufficientStockError{Items: short}
 	}
-	o := Order{ID: uuid.NewString(), UserID: userID, Status: "created", ShopID: shopID,
-		AddressLine: shopAddr, Slot: slot, Currency: "RUB", CreatedAt: time.Now().UTC()}
+	o := Order{
+		ID: uuid.NewString(), UserID: userID, Status: "created", ShopID: shopID,
+		Items: nil, TotalMinor: 0,
+		AddressLine: shopAddr, Slot: slot, Currency: "RUB", CreatedAt: time.Now().UTC(),
+	}
 	for _, l := range lines {
-		o.Items = append(o.Items, OrderItem{ProductID: l.productID, Name: l.name, Qty: l.qty, PriceMinor: l.price})
+		o.Items = append(
+			o.Items,
+			OrderItem{ProductID: l.productID, Name: l.name, Qty: l.qty, PriceMinor: l.price},
+		)
 		o.TotalMinor += int64(l.qty) * l.price
 	}
-	if _, err := tx.Exec(ctx,
+	if _, err := tx.Exec(
+		ctx,
 		`INSERT INTO orders(id,user_id,status,shop_id,address_line,slot,total_minor,currency,created_at)
 		 VALUES($1::uuid,$2,'created',$3::uuid,$4,$5,$6,'RUB',$7)`,
-		o.ID, uuidOrNil(userID), uuidOrNil(o.ShopID), shopAddr, slot, o.TotalMinor, o.CreatedAt); err != nil {
+		o.ID,
+		uuidOrNil(userID),
+		uuidOrNil(o.ShopID),
+		shopAddr,
+		slot,
+		o.TotalMinor,
+		o.CreatedAt,
+	); err != nil {
 		if pgFK(err) {
 			return Order{}, ErrNotFound
 		}
+
 		return Order{}, err
 	}
 	for _, it := range o.Items {
@@ -979,6 +1227,7 @@ func (p *Postgres) createOrderTx(ctx context.Context, tx pgx.Tx, userID, slot st
 			return Order{}, err
 		}
 	}
+
 	return o, nil
 }
 
@@ -986,17 +1235,21 @@ func (p *Postgres) scanOrder(ctx context.Context, orderID string) (Order, error)
 	var o Order
 	err := p.pool.QueryRow(ctx,
 		`SELECT id::text,user_id::text,status,COALESCE(shop_id::text,''),address_line,slot,total_minor,currency,created_at
-		 FROM orders WHERE id=$1::uuid`, uuidOrNil(orderID)).Scan(
-		&o.ID, &o.UserID, &o.Status, &o.ShopID, &o.AddressLine, &o.Slot, &o.TotalMinor, &o.Currency, &o.CreatedAt)
+		 FROM orders WHERE id=$1::uuid`, uuidOrNil(orderID)).
+		Scan(
+			&o.ID, &o.UserID, &o.Status, &o.ShopID, &o.AddressLine, &o.Slot, &o.TotalMinor, &o.Currency, &o.CreatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Order{}, ErrNotFound
 		}
+
 		return Order{}, err
 	}
-	rows, err := p.pool.Query(ctx,
+	rows, err := p.pool.Query(
+		ctx,
 		`SELECT product_id::text,name,qty,unit_price_minor FROM order_items WHERE order_id=$1::uuid ORDER BY product_id`,
-		uuidOrNil(orderID))
+		uuidOrNil(orderID),
+	)
 	if err != nil {
 		return Order{}, err
 	}
@@ -1008,14 +1261,18 @@ func (p *Postgres) scanOrder(ctx context.Context, orderID string) (Order, error)
 		}
 		o.Items = append(o.Items, it)
 	}
+
 	return o, nil
 }
 
 // OrdersOf lists a user's orders oldest-first.
 func (p *Postgres) OrdersOf(userID string) []Order {
 	ctx := pgCtx()
-	rows, err := p.pool.Query(ctx,
-		`SELECT id::text FROM orders WHERE user_id=$1::uuid ORDER BY created_at,id`, uuidOrNil(userID))
+	rows, err := p.pool.Query(
+		ctx,
+		`SELECT id::text FROM orders WHERE user_id=$1::uuid ORDER BY created_at,id`,
+		uuidOrNil(userID),
+	)
 	if err != nil {
 		return nil
 	}
@@ -1035,6 +1292,7 @@ func (p *Postgres) OrdersOf(userID string) []Order {
 			out = append(out, o)
 		}
 	}
+
 	return out
 }
 
@@ -1045,13 +1303,19 @@ func (p *Postgres) OrderByID(id string) (Order, error) {
 
 // SetOrderStatus overwrites the status unconditionally (like Memory).
 func (p *Postgres) SetOrderStatus(id, status string) (Order, error) {
-	res, err := p.pool.Exec(pgCtx(), `UPDATE orders SET status=$2 WHERE id=$1::uuid`, uuidOrNil(id), status)
+	res, err := p.pool.Exec(
+		pgCtx(),
+		`UPDATE orders SET status=$2 WHERE id=$1::uuid`,
+		uuidOrNil(id),
+		status,
+	)
 	if err != nil {
 		return Order{}, err
 	}
 	if res.RowsAffected() == 0 {
 		return Order{}, ErrNotFound
 	}
+
 	return p.OrderByID(id)
 }
 
@@ -1059,11 +1323,13 @@ func (p *Postgres) SetOrderStatus(id, status string) (Order, error) {
 func (p *Postgres) CancelOrder(userID, id string) (Order, error) {
 	ctx := pgCtx()
 	var owner, status string
-	err := p.pool.QueryRow(ctx, `SELECT user_id::text,status FROM orders WHERE id=$1::uuid`, uuidOrNil(id)).Scan(&owner, &status)
+	err := p.pool.QueryRow(ctx, `SELECT user_id::text,status FROM orders WHERE id=$1::uuid`, uuidOrNil(id)).
+		Scan(&owner, &status)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Order{}, ErrNotFound
 		}
+
 		return Order{}, err
 	}
 	if owner != userID {
@@ -1073,20 +1339,31 @@ func (p *Postgres) CancelOrder(userID, id string) (Order, error) {
 	case "paid", "delivering", "delivered":
 		return Order{}, ErrConflict
 	}
-	if _, err := p.pool.Exec(ctx, `UPDATE orders SET status='cancelled' WHERE id=$1::uuid`, uuidOrNil(id)); err != nil {
+	if _, err := p.pool.Exec(
+		ctx,
+		`UPDATE orders SET status='cancelled' WHERE id=$1::uuid`,
+		uuidOrNil(id),
+	); err != nil {
 		return Order{}, err
 	}
+
 	return p.OrderByID(id)
 }
 
 // CreatePayment is idempotent per order: repeats return the existing payment.
-func (p *Postgres) CreatePayment(orderID string, amount int64, currency, provider string) (Payment, error) {
+func (p *Postgres) CreatePayment(
+	orderID string,
+	amount int64,
+	currency, provider string,
+) (Payment, error) {
 	ctx := pgCtx()
 	var status string
-	if err := p.pool.QueryRow(ctx, `SELECT status FROM orders WHERE id=$1::uuid`, uuidOrNil(orderID)).Scan(&status); err != nil {
+	if err := p.pool.QueryRow(ctx, `SELECT status FROM orders WHERE id=$1::uuid`, uuidOrNil(orderID)).
+		Scan(&status); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Payment{}, ErrNotFound
 		}
+
 		return Payment{}, err
 	}
 	// A conflicted order stays unpayable: no charge for a failed attempt.
@@ -1096,14 +1373,24 @@ func (p *Postgres) CreatePayment(orderID string, amount int64, currency, provide
 	if existing, err := p.PaymentByOrder(orderID); err == nil {
 		return existing, nil
 	}
-	pay := Payment{ID: uuid.NewString(), OrderID: orderID, Provider: provider,
+	pay := Payment{
+		ID: uuid.NewString(), OrderID: orderID, Provider: provider,
 		Status: "pending", AmountMinor: amount, Currency: currency,
-		IdempotencyKey: uuid.NewString(), CreatedAt: time.Now().UTC()}
-	_, err := p.pool.Exec(ctx,
+		ProviderPayment: "", IdempotencyKey: uuid.NewString(), CreatedAt: time.Now().UTC(),
+	}
+	_, err := p.pool.Exec(
+		ctx,
 		`INSERT INTO payments(id,order_id,amount_minor,currency,status,provider,provider_payment_id,idempotency_key,created_at)
 		 VALUES($1::uuid,$2::uuid,$3,$4,'pending',$5,'',$6,$7)
 		 ON CONFLICT(order_id) DO NOTHING`,
-		pay.ID, uuidOrNil(orderID), amount, currency, provider, pay.IdempotencyKey, pay.CreatedAt)
+		pay.ID,
+		uuidOrNil(orderID),
+		amount,
+		currency,
+		provider,
+		pay.IdempotencyKey,
+		pay.CreatedAt,
+	)
 	if err != nil {
 		return Payment{}, err
 	}
@@ -1113,7 +1400,12 @@ func (p *Postgres) CreatePayment(orderID string, amount int64, currency, provide
 		}
 		pay = existing
 	}
-	_, _ = p.pool.Exec(ctx, `UPDATE orders SET status='payment_pending' WHERE id=$1::uuid AND status='created'`, uuidOrNil(orderID))
+	_, _ = p.pool.Exec(
+		ctx,
+		`UPDATE orders SET status='payment_pending' WHERE id=$1::uuid AND status='created'`,
+		uuidOrNil(orderID),
+	)
+
 	return pay, nil
 }
 
@@ -1125,23 +1417,31 @@ func scanPayment(row pgx.Row) (Payment, error) {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Payment{}, ErrNotFound
 		}
+
 		return Payment{}, err
 	}
+
 	return pay, nil
 }
 
 // PaymentByID fetches one payment.
 func (p *Postgres) PaymentByID(id string) (Payment, error) {
-	return scanPayment(p.pool.QueryRow(pgCtx(),
+	return scanPayment(p.pool.QueryRow(
+		pgCtx(),
 		`SELECT id::text,order_id::text,provider,status,amount_minor,currency,provider_payment_id,idempotency_key,created_at
-		 FROM payments WHERE id=$1::uuid`, uuidOrNil(id)))
+		 FROM payments WHERE id=$1::uuid`,
+		uuidOrNil(id),
+	))
 }
 
 // PaymentByOrder fetches the payment for an order.
 func (p *Postgres) PaymentByOrder(orderID string) (Payment, error) {
-	return scanPayment(p.pool.QueryRow(pgCtx(),
+	return scanPayment(p.pool.QueryRow(
+		pgCtx(),
 		`SELECT id::text,order_id::text,provider,status,amount_minor,currency,provider_payment_id,idempotency_key,created_at
-		 FROM payments WHERE order_id=$1::uuid`, uuidOrNil(orderID)))
+		 FROM payments WHERE order_id=$1::uuid`,
+		uuidOrNil(orderID),
+	))
 }
 
 // stockNeed is one order line with its live cell quantity to decrement.
@@ -1153,10 +1453,22 @@ type stockNeed struct {
 
 // shortLinesTx locks the shop's stock cells in fixed product order and
 // names the order lines the shop cannot fulfill right now.
-func shortLinesTx(ctx context.Context, tx pgx.Tx, orderID, shopID string) (needs []stockNeed, short []StockShortage, err error) {
-	rows, err := tx.Query(ctx,
+func shortLinesTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	orderID, shopID string,
+) ([]stockNeed, []StockShortage, error) {
+	var (
+		needs []stockNeed
+		short []StockShortage
+		err   error
+	)
+
+	rows, err := tx.Query(
+		ctx,
 		`SELECT product_id::text, qty, name FROM order_items WHERE order_id=$1::uuid ORDER BY product_id`,
-		uuidOrNil(orderID))
+		uuidOrNil(orderID),
+	)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1164,6 +1476,7 @@ func shortLinesTx(ctx context.Context, tx pgx.Tx, orderID, shopID string) (needs
 		var n stockNeed
 		if err := rows.Scan(&n.productID, &n.qty, &n.name); err != nil {
 			rows.Close()
+
 			return nil, nil, err
 		}
 		needs = append(needs, n)
@@ -1171,19 +1484,31 @@ func shortLinesTx(ctx context.Context, tx pgx.Tx, orderID, shopID string) (needs
 	rows.Close()
 	for _, n := range needs {
 		var have int
-		if err := tx.QueryRow(ctx,
+		if err := tx.QueryRow(
+			ctx,
 			`SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid FOR UPDATE`,
-			uuidOrNil(n.productID), uuidOrNil(shopID)).Scan(&have); err != nil {
+			uuidOrNil(n.productID),
+			uuidOrNil(shopID),
+		).Scan(&have); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				short = append(short, StockShortage{ProductID: n.productID, Name: n.name, Want: n.qty})
+				short = append(
+					short,
+					StockShortage{ProductID: n.productID, Name: n.name, Want: n.qty, Have: 0},
+				)
+
 				continue
 			}
+
 			return nil, nil, err
 		}
 		if have < n.qty {
-			short = append(short, StockShortage{ProductID: n.productID, Name: n.name, Want: n.qty, Have: have})
+			short = append(
+				short,
+				StockShortage{ProductID: n.productID, Name: n.name, Want: n.qty, Have: have},
+			)
 		}
 	}
+
 	return needs, short, nil
 }
 
@@ -1206,15 +1531,20 @@ func (p *Postgres) MarkPaymentSucceeded(paymentID, providerPayment string) error
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
+
 		return err
 	}
 	if status == "succeeded" {
 		return tx.Commit(ctx) // idempotent: stock went down on first success
 	}
 	var orderStatus, shopID string
-	if err := tx.QueryRow(ctx,
+	if err := tx.QueryRow(
+		ctx,
 		`SELECT status, COALESCE(shop_id::text,'') FROM orders WHERE id=$1::uuid FOR UPDATE`,
-		uuidOrNil(orderID)).Scan(&orderStatus, &shopID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		uuidOrNil(
+			orderID,
+		),
+	).Scan(&orderStatus, &shopID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
 	// A conflicted order stays unpayable: retries are refused even if stock
@@ -1227,6 +1557,7 @@ func (p *Postgres) MarkPaymentSucceeded(paymentID, providerPayment string) error
 		if err := tx.Commit(ctx); err != nil {
 			return err
 		}
+
 		return &InsufficientStockError{Items: short}
 	}
 	if shopID != "" {
@@ -1237,18 +1568,27 @@ func (p *Postgres) MarkPaymentSucceeded(paymentID, providerPayment string) error
 		// A shortfall marks the order unpayable and names the dead lines;
 		// the payment stays pending so no money moves.
 		if len(short) > 0 {
-			if _, err := tx.Exec(ctx, `UPDATE orders SET status='unpayable' WHERE id=$1::uuid`, uuidOrNil(orderID)); err != nil {
+			if _, err := tx.Exec(
+				ctx,
+				`UPDATE orders SET status='unpayable' WHERE id=$1::uuid`,
+				uuidOrNil(orderID),
+			); err != nil {
 				return err
 			}
 			if err := tx.Commit(ctx); err != nil {
 				return err
 			}
+
 			return &InsufficientStockError{Items: short}
 		}
 		for _, n := range needs {
-			if _, err := tx.Exec(ctx,
+			if _, err := tx.Exec(
+				ctx,
 				`UPDATE product_stock SET qty = qty - $3 WHERE product_id=$1::uuid AND shop_id=$2::uuid`,
-				uuidOrNil(n.productID), uuidOrNil(shopID), n.qty); err != nil {
+				uuidOrNil(n.productID),
+				uuidOrNil(shopID),
+				n.qty,
+			); err != nil {
 				return err
 			}
 		}
@@ -1258,9 +1598,14 @@ func (p *Postgres) MarkPaymentSucceeded(paymentID, providerPayment string) error
 		uuidOrNil(paymentID), providerPayment); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE orders SET status='paid' WHERE id=$1::uuid`, uuidOrNil(orderID)); err != nil {
+	if _, err := tx.Exec(
+		ctx,
+		`UPDATE orders SET status='paid' WHERE id=$1::uuid`,
+		uuidOrNil(orderID),
+	); err != nil {
 		return err
 	}
+
 	return tx.Commit(ctx)
 }
 
@@ -1269,11 +1614,13 @@ func (p *Postgres) MarkPaymentRefunded(paymentID string, amountMinor int64) erro
 	ctx := pgCtx()
 	var status string
 	var amount int64
-	err := p.pool.QueryRow(ctx, `SELECT status,amount_minor FROM payments WHERE id=$1::uuid`, uuidOrNil(paymentID)).Scan(&status, &amount)
+	err := p.pool.QueryRow(ctx, `SELECT status,amount_minor FROM payments WHERE id=$1::uuid`, uuidOrNil(paymentID)).
+		Scan(&status, &amount)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
+
 		return err
 	}
 	if status == "refunded" || status == "partially_refunded" {
@@ -1283,7 +1630,13 @@ func (p *Postgres) MarkPaymentRefunded(paymentID string, amountMinor int64) erro
 	if amountMinor <= 0 || amountMinor >= amount {
 		next = "refunded"
 	}
-	_, err = p.pool.Exec(ctx, `UPDATE payments SET status=$2 WHERE id=$1::uuid`, uuidOrNil(paymentID), next)
+	_, err = p.pool.Exec(
+		ctx,
+		`UPDATE payments SET status=$2 WHERE id=$1::uuid`,
+		uuidOrNil(paymentID),
+		next,
+	)
+
 	return err
 }
 
@@ -1295,10 +1648,18 @@ func (p *Postgres) CreateUpload(u Upload) Upload {
 		u.Status = "pending"
 	}
 	ctx := pgCtx()
-	_, err := p.pool.Exec(ctx,
+	_, err := p.pool.Exec(
+		ctx,
 		`INSERT INTO media(id,owner_user_id,object_key,content_type,size_bytes,status,created_at)
 		 VALUES($1::uuid,(SELECT id FROM users WHERE id=$2::uuid),$3,$4,$5,$6,$7)`,
-		u.ID, uuidOrNil(u.OwnerUserID), u.ObjectKey, u.ContentType, u.SizeBytes, u.Status, u.CreatedAt)
+		u.ID,
+		uuidOrNil(u.OwnerUserID),
+		u.ObjectKey,
+		u.ContentType,
+		u.SizeBytes,
+		u.Status,
+		u.CreatedAt,
+	)
 	if err != nil {
 		// status CHECK etc. should not trigger via gateway-validated inputs;
 		// keep Memory's infallible signature.
@@ -1306,24 +1667,36 @@ func (p *Postgres) CreateUpload(u Upload) Upload {
 	}
 	if got, err := p.UploadByID(u.ID); err == nil {
 		got.OwnerUserID = u.OwnerUserID
+
 		return got
 	}
+
 	return u
 }
 
 func (p *Postgres) scanUpload(row pgx.Row) (Upload, error) {
 	var up Upload
 	var owner *string
-	err := row.Scan(&up.ID, &owner, &up.ObjectKey, &up.ContentType, &up.SizeBytes, &up.Status, &up.CreatedAt)
+	err := row.Scan(
+		&up.ID,
+		&owner,
+		&up.ObjectKey,
+		&up.ContentType,
+		&up.SizeBytes,
+		&up.Status,
+		&up.CreatedAt,
+	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Upload{}, ErrNotFound
 		}
+
 		return Upload{}, err
 	}
 	if owner != nil {
 		up.OwnerUserID = *owner
 	}
+
 	return up, nil
 }
 
@@ -1339,54 +1712,73 @@ func (p *Postgres) ConfirmUpload(id string) (Upload, error) {
 	ctx := pgCtx()
 	var isNull bool
 	var length *int64
-	err := p.pool.QueryRow(ctx,
-		`SELECT bytes IS NULL, octet_length(bytes) FROM media WHERE id=$1::uuid`, uuidOrNil(id)).Scan(&isNull, &length)
+	err := p.pool.QueryRow(
+		ctx,
+		`SELECT bytes IS NULL, octet_length(bytes) FROM media WHERE id=$1::uuid`,
+		uuidOrNil(id),
+	).Scan(&isNull, &length)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Upload{}, ErrNotFound
 		}
+
 		return Upload{}, err
 	}
 	if isNull || length == nil || *length == 0 {
 		return Upload{}, ErrConflict
 	}
-	if _, err := p.pool.Exec(ctx, `UPDATE media SET status='confirmed' WHERE id=$1::uuid`, uuidOrNil(id)); err != nil {
+	if _, err := p.pool.Exec(
+		ctx,
+		`UPDATE media SET status='confirmed' WHERE id=$1::uuid`,
+		uuidOrNil(id),
+	); err != nil {
 		return Upload{}, err
 	}
+
 	return p.UploadByID(id)
 }
 
 // DeleteUpload removes the media row (and its bytes).
 func (p *Postgres) DeleteUpload(id string) bool {
 	res, err := p.pool.Exec(pgCtx(), `DELETE FROM media WHERE id=$1::uuid`, uuidOrNil(id))
+
 	return err == nil && res.RowsAffected() > 0
 }
 
 // PutUploadBlob stores bytes for an existing upload.
 func (p *Postgres) PutUploadBlob(id string, data []byte) error {
-	res, err := p.pool.Exec(pgCtx(), `UPDATE media SET bytes=$2 WHERE id=$1::uuid`, uuidOrNil(id), data)
+	res, err := p.pool.Exec(
+		pgCtx(),
+		`UPDATE media SET bytes=$2 WHERE id=$1::uuid`,
+		uuidOrNil(id),
+		data,
+	)
 	if err != nil {
 		return err
 	}
 	if res.RowsAffected() == 0 {
 		return ErrNotFound
 	}
+
 	return nil
 }
 
 // UploadBlob returns bytes; missing upload or NULL bytes is ErrNotFound.
 func (p *Postgres) UploadBlob(id string) ([]byte, error) {
 	var data []byte
-	err := p.pool.QueryRow(pgCtx(), `SELECT bytes FROM media WHERE id=$1::uuid`, uuidOrNil(id)).Scan(&data)
+	err := p.pool.QueryRow(pgCtx(), `SELECT bytes FROM media WHERE id=$1::uuid`, uuidOrNil(id)).
+		Scan(&data)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
+
 		return nil, err
 	}
 	if data == nil {
 		return nil, ErrNotFound
 	}
+
 	return append([]byte(nil), data...), nil
 }
 
@@ -1395,13 +1787,16 @@ func (p *Postgres) SeedAdmin(email, hash string) User {
 	if u, err := p.UserByEmail(email); err == nil {
 		return u
 	}
-	u, err := p.CreateUser(email, hash, "admin")
+	u, err := p.CreateUser(email, hash, auth.AdminRole)
 	if err != nil {
 		if existing, err2 := p.UserByEmail(email); err2 == nil {
 			return existing
 		}
-		return User{Email: email, Role: "admin"}
+		return User{
+			ID: "", Email: email, PasswordHash: "", Role: auth.AdminRole, CreatedAt: time.Time{},
+		}
 	}
+
 	return u
 }
 
@@ -1413,6 +1808,7 @@ func (p *Postgres) SeedCatalog() int {
 			added++
 		}
 	}
+
 	return added
 }
 
@@ -1421,7 +1817,7 @@ func (p *Postgres) SeedUsers(adminHash, buyerHash string) int {
 	added := 0
 	for _, s := range seedUsers {
 		hash := buyerHash
-		if s.role == "admin" {
+		if s.role == auth.AdminRole {
 			hash = adminHash
 		}
 		u, err := p.CreateUser(s.email, hash, s.role)
@@ -1429,22 +1825,20 @@ func (p *Postgres) SeedUsers(adminHash, buyerHash string) int {
 			continue
 		}
 		fullName := s.fullName
-		ageVerified := s.role == "buyer"
+		ageVerified := s.role == auth.BuyerRole
 		p.UpdateProfile(u.ID, func(pr *Profile) {
 			pr.FullName = fullName
 			pr.AgeVerified = ageVerified
 		})
-		if s.role == "buyer" {
+		if s.role == auth.BuyerRole {
 			p.AddAddress(Address{
-				UserID:    u.ID,
-				Label:     "home",
-				Line:      s.address,
-				City:      "Moscow",
-				IsDefault: true,
+				ID: "", UserID: u.ID, Label: "home", Line: s.address, City: "Moscow",
+				Postal: "", IsDefault: true,
 			})
 		}
 		added++
 	}
+
 	return added
 }
 
@@ -1452,7 +1846,11 @@ func (p *Postgres) SeedUsers(adminHash, buyerHash string) int {
 func (p *Postgres) ListOccasions() []Occasion {
 	rows, err := p.pool.Query(pgCtx(), `SELECT slug,title FROM occasions ORDER BY slug`)
 	if err != nil {
-		return []Occasion{{Slug: "date", Title: "Romantic date"}, {Slug: "party", Title: "Party with friends"}, {Slug: "gift", Title: "Gift"}}
+		return []Occasion{
+			{Slug: "date", Title: "Romantic date"},
+			{Slug: "party", Title: "Party with friends"},
+			{Slug: "gift", Title: "Gift"},
+		}
 	}
 	defer rows.Close()
 	var out []Occasion
@@ -1464,8 +1862,13 @@ func (p *Postgres) ListOccasions() []Occasion {
 		out = append(out, o)
 	}
 	if len(out) == 0 {
-		return []Occasion{{Slug: "date", Title: "Romantic date"}, {Slug: "party", Title: "Party with friends"}, {Slug: "gift", Title: "Gift"}}
+		return []Occasion{
+			{Slug: "date", Title: "Romantic date"},
+			{Slug: "party", Title: "Party with friends"},
+			{Slug: "gift", Title: "Gift"},
+		}
 	}
+
 	return out
 }
 
@@ -1474,11 +1877,13 @@ func (p *Postgres) ListOccasions() []Occasion {
 func (p *Postgres) RecordFeedback(f Feedback) {
 	ctx := pgCtx()
 	var one int
-	if err := p.pool.QueryRow(ctx, `SELECT 1 FROM products WHERE id=$1::uuid`, uuidOrNil(f.ProductID)).Scan(&one); err != nil {
+	if err := p.pool.QueryRow(ctx, `SELECT 1 FROM products WHERE id=$1::uuid`, uuidOrNil(f.ProductID)).
+		Scan(&one); err != nil {
 		return
 	}
 	var userID any
-	if err := p.pool.QueryRow(ctx, `SELECT id FROM users WHERE id=$1::uuid`, uuidOrNil(f.UserID)).Scan(&one); err == nil {
+	if err := p.pool.QueryRow(ctx, `SELECT id FROM users WHERE id=$1::uuid`, uuidOrNil(f.UserID)).
+		Scan(&one); err == nil {
 		userID = f.UserID
 	}
 	_, _ = p.pool.Exec(ctx,
@@ -1489,8 +1894,10 @@ func (p *Postgres) RecordFeedback(f Feedback) {
 
 // Feedbacks returns all recorded feedback oldest-first.
 func (p *Postgres) Feedbacks() []Feedback {
-	rows, err := p.pool.Query(pgCtx(),
-		`SELECT request_id,product_id::text,user_id::text,rating FROM recommendation_feedback ORDER BY created_at,id`)
+	rows, err := p.pool.Query(
+		pgCtx(),
+		`SELECT request_id,product_id::text,user_id::text,rating FROM recommendation_feedback ORDER BY created_at,id`,
+	)
 	if err != nil {
 		return nil
 	}
@@ -1507,6 +1914,7 @@ func (p *Postgres) Feedbacks() []Feedback {
 		}
 		out = append(out, f)
 	}
+
 	return out
 }
 
@@ -1518,7 +1926,10 @@ type pgExec interface {
 
 // queryShops lists seed shops in fixed fulfillment order.
 func queryShops(ctx context.Context, db pgExec) ([]Shop, error) {
-	rows, err := db.Query(ctx, `SELECT id::text,name,address_line,city FROM shops ORDER BY position,id`)
+	rows, err := db.Query(
+		ctx,
+		`SELECT id::text,name,address_line,city FROM shops ORDER BY position,id`,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1531,6 +1942,7 @@ func queryShops(ctx context.Context, db pgExec) ([]Shop, error) {
 		}
 		out = append(out, s)
 	}
+
 	return out, rows.Err()
 }
 
@@ -1560,6 +1972,7 @@ func ensureShopsAndStock(ctx context.Context, db pgExec, productIDs []string) er
 			}
 		}
 	}
+
 	return nil
 }
 
@@ -1569,6 +1982,7 @@ func (p *Postgres) ListShops() []Shop {
 	if err != nil {
 		return nil
 	}
+
 	return shops
 }
 
@@ -1580,6 +1994,7 @@ func (p *Postgres) StockOf(productID, shopID string) int {
 		uuidOrNil(productID), uuidOrNil(shopID)).Scan(&qty); err != nil {
 		return 0
 	}
+
 	return qty
 }
 
@@ -1619,5 +2034,6 @@ func (p *Postgres) SeedShops() int {
 				uuidOrNil(pid), uuidOrNil(s.ID), stockQtyFor(pid, s.ID))
 		}
 	}
+
 	return added
 }

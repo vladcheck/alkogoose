@@ -2,7 +2,9 @@ package store_test
 
 import (
 	"testing"
+	"time"
 
+	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/store"
 )
 
@@ -16,12 +18,14 @@ func mustPickShop(t *testing.T, st store.Store, userID string) string {
 	if err := st.SetCartShop(userID, shops[0].ID); err != nil {
 		t.Fatal(err)
 	}
+
 	return shops[0].ID
 }
 
 func TestMemoryUserCRUD(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	u, err := s.CreateUser("a@b.c", "hash", "buyer")
+	u, err := s.CreateUser("a@b.c", "hash", auth.BuyerRole)
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
@@ -35,19 +39,24 @@ func TestMemoryUserCRUD(t *testing.T) {
 	if _, err := s.UserByEmail("a@b.c"); err != nil {
 		t.Fatalf("UserByEmail: %v", err)
 	}
-	if _, err := s.CreateUser("a@b.c", "h2", "buyer"); err == nil {
+	if _, err := s.CreateUser("a@b.c", "h2", auth.BuyerRole); err == nil {
 		t.Fatal("expected duplicate email error")
 	}
 }
 
 func TestMemoryCatalogAndCart(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
 	p := s.SeedProduct(store.Product{
-		SKU: "W-1", Name: "Red Wine", Kind: "wine", Brand: "B",
-		PriceMinor: 1000, Currency: "RUB", InStock: true,
-		Tags: []string{"dry", "red"},
+		ID: "", SKU: "W-1", Name: "Red Wine", Description: "", Kind: "wine", Brand: "B",
+		AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 1000,
+		Currency: "RUB", Tags: []string{"dry", "red"}, PhotoURLs: nil,
+		InStock: true, CreatedAt: time.Time{},
 	})
-	list, total := s.ListProducts(store.ProductFilter{}, 1, 20)
+	list, total := s.ListProducts(store.ProductFilter{
+		Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+		MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+	}, 1, 20)
 	if total != 1 || len(list) != 1 {
 		t.Fatalf("ListProducts = %d/%d", len(list), total)
 	}
@@ -68,8 +77,15 @@ func TestMemoryCatalogAndCart(t *testing.T) {
 }
 
 func TestMemoryOrdersPayments(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	p := s.SeedProduct(store.Product{SKU: "B-1", Name: "Beer", Kind: "beer", PriceMinor: 200, Currency: "RUB", InStock: true})
+	p := s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "B-1", Name: "Beer", Description: "", Kind: "beer",
+			Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 200,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 	mustPickShop(t, s, "u1")
 	_ = s.ReplaceCart("u1", []store.CartLine{{ProductID: p.ID, Qty: 3}})
 	o, err := s.CreateOrderFromCart("u1", "slot")

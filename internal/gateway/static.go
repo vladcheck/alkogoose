@@ -24,10 +24,13 @@ func MountStatic(mux *http.ServeMux, fsys fs.FS, api http.Handler) {
 	if fsys != nil {
 		if _, err := fs.Stat(fsys, "assets"); err == nil {
 			fileServer := http.FileServer(http.FS(fsys))
-			mux.Handle("GET /assets/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-				fileServer.ServeHTTP(w, r)
-			}))
+			mux.Handle(
+				"GET /assets/",
+				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+					fileServer.ServeHTTP(w, r)
+				}),
+			)
 		}
 	}
 
@@ -41,15 +44,22 @@ func MountStatic(mux *http.ServeMux, fsys fs.FS, api http.Handler) {
 	mux.HandleFunc("/{rest...}", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/v1/") || r.URL.Path == "/v1" {
 			api.ServeHTTP(w, r)
+
 			return
 		}
 		if !hasIndex {
 			writeErr(w, http.StatusNotFound, "not_found", "frontend not built")
+
 			return
 		}
 		if r.URL.Path != "/" {
-			if info, err := fs.Stat(fsys, strings.TrimPrefix(r.URL.Path, "/")); err == nil && !info.IsDir() {
+			if info, err := fs.Stat(
+				fsys,
+				strings.TrimPrefix(r.URL.Path, "/"),
+			); err == nil &&
+				!info.IsDir() {
 				http.ServeFileFS(w, r, fsys, strings.TrimPrefix(r.URL.Path, "/"))
+
 				return
 			}
 		}

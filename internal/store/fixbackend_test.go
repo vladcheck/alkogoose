@@ -3,16 +3,26 @@ package store_test
 import (
 	"errors"
 	"testing"
+	"time"
 
+	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/store"
 )
 
 func seedProd(t *testing.T, s *store.Memory) store.Product {
 	t.Helper()
-	return s.SeedProduct(store.Product{SKU: "T-" + t.Name(), Name: "T", Kind: "wine", PriceMinor: 100, Currency: "RUB", InStock: true})
+
+	return s.SeedProduct(
+		store.Product{
+			ID: "", SKU: "T-" + t.Name(), Name: "T", Description: "", Kind: "wine", Brand: "",
+			AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 100,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 }
 
 func TestSlotBusyAndSuggest(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
 	p := seedProd(t, s)
 	slot := "10:00–12:00"
@@ -49,6 +59,7 @@ func TestSlotBusyAndSuggest(t *testing.T) {
 }
 
 func TestNotePaymentSucceededClearsCart(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
 	p := seedProd(t, s)
 	mustPickShop(t, s, "u1")
@@ -72,10 +83,11 @@ func TestNotePaymentSucceededClearsCart(t *testing.T) {
 }
 
 func TestDeleteUser(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
-	u, _ := s.CreateUser("del@x.t", "h", "buyer")
+	u, _ := s.CreateUser("del@x.t", "h", auth.BuyerRole)
 	s.UpdateProfile(u.ID, func(pp *store.Profile) { pp.FullName = "Gone" })
-	s.AddAddress(store.Address{UserID: u.ID, Label: "home", Line: "A"})
+	s.AddAddress(store.Address{UserID: u.ID, Label: "home", Line: "A", ID: "", City: "", Postal: "", IsDefault: false})
 	p := seedProd(t, s)
 	mustPickShop(t, s, u.ID)
 	_ = s.ReplaceCart(u.ID, []store.CartLine{{ProductID: p.ID, Qty: 1}})

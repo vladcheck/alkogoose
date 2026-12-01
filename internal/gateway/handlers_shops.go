@@ -12,13 +12,17 @@ func (s *Server) handleShopList(w http.ResponseWriter, r *http.Request) {
 	s.Store.SeedShops()
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	limit := queryInt(r, "limit", 20)
+
 	if limit < 1 {
 		limit = 20
 	}
+
 	if limit > 100 {
 		limit = 100
 	}
+
 	shops := make([]any, 0)
+
 	for _, sh := range s.Store.ListShops() {
 		if q != "" && !strings.Contains(strings.ToLower(sh.Name), q) &&
 			!strings.Contains(strings.ToLower(sh.AddressLine), q) {
@@ -32,5 +36,6 @@ func (s *Server) handleShopList(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
+
 	writeJSON(w, http.StatusOK, map[string]any{"shops": shops})
 }

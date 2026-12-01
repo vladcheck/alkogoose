@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/vladcheck/alkogoose/db"
+	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/store"
 )
 
@@ -74,6 +75,7 @@ func newTestPostgres(t *testing.T) *store.Postgres {
 		defer admin2.Close()
 		_, _ = admin2.Exec(ctx, `DROP DATABASE IF EXISTS "`+dbName+`" WITH (FORCE)`)
 	})
+
 	return st
 }
 
@@ -85,28 +87,38 @@ func dsnWithDB(dsn, db string) string {
 		return dsn
 	}
 	u.Path = "/" + db
+
 	return u.String()
 }
 
 func mustUser(t *testing.T, st *store.Postgres, email string) store.User {
 	t.Helper()
-	u, err := st.CreateUser(email, "hash", "buyer")
+	u, err := st.CreateUser(email, "hash", auth.BuyerRole)
 	if err != nil {
 		t.Fatalf("CreateUser(%s): %v", email, err)
 	}
+
 	return u
 }
 
 func mustProduct(t *testing.T, st *store.Postgres, sku string) store.Product {
 	t.Helper()
-	pr, err := st.CreateProduct(store.Product{SKU: sku, Name: "Prod " + sku, Kind: "wine", PriceMinor: 1000, Currency: "RUB", InStock: true})
+	pr, err := st.CreateProduct(
+		store.Product{
+			ID: "", SKU: sku, Name: "Prod " + sku, Description: "", Kind: "wine",
+			Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 1000,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 	if err != nil {
 		t.Fatalf("CreateProduct(%s): %v", sku, err)
 	}
+
 	return pr
 }
 
 func TestPostgresUserCreateDupConflict(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
 	u := mustUser(t, st, "a@b.c")
 	if got, err := st.UserByID(u.ID); err != nil || got.Email != "a@b.c" {
@@ -115,10 +127,10 @@ func TestPostgresUserCreateDupConflict(t *testing.T) {
 	if _, err := st.UserByEmail("A@B.C"); err != nil {
 		t.Fatalf("case-insensitive UserByEmail: %v", err)
 	}
-	if _, err := st.CreateUser("a@b.c", "h2", "buyer"); err != store.ErrConflict {
+	if _, err := st.CreateUser("a@b.c", "h2", auth.BuyerRole); err != store.ErrConflict {
 		t.Fatalf("dup same case must be ErrConflict, got %v", err)
 	}
-	if _, err := st.CreateUser("A@B.C", "h2", "buyer"); err != store.ErrConflict {
+	if _, err := st.CreateUser("A@B.C", "h2", auth.BuyerRole); err != store.ErrConflict {
 		t.Fatalf("dup other case must be ErrConflict, got %v", err)
 	}
 	if _, err := st.UserByEmail("nope@x"); err != store.ErrNotFound {
@@ -127,14 +139,17 @@ func TestPostgresUserCreateDupConflict(t *testing.T) {
 	if _, err := st.UserByID("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
 		t.Fatalf("missing id must be ErrNotFound, got %v", err)
 	}
-	upd, err := st.SetUserRole(u.ID, "admin")
-	if err != nil || upd.Role != "admin" {
+	upd, err := st.SetUserRole(u.ID, auth.AdminRole)
+	if err != nil || upd.Role != auth.AdminRole {
 		t.Fatalf("SetUserRole: %+v %v", upd, err)
 	}
-	if _, err := st.SetUserRole("00000000-0000-0000-0000-000000000000", "admin"); err != store.ErrNotFound {
+	if _, err := st.SetUserRole(
+		"00000000-0000-0000-0000-000000000000",
+		auth.AdminRole,
+	); err != store.ErrNotFound {
 		t.Fatalf("SetUserRole missing must be ErrNotFound, got %v", err)
 	}
-	if _, err := st.CreateUser("b@b.c", "h", "buyer"); err != nil {
+	if _, err := st.CreateUser("b@b.c", "h", auth.BuyerRole); err != nil {
 		t.Fatal(err)
 	}
 	users, total := st.ListUsers(1, 20)
@@ -144,6 +159,7 @@ func TestPostgresUserCreateDupConflict(t *testing.T) {
 }
 
 func TestPostgresProfile(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
 	u := mustUser(t, st, "p@x.t")
 	got := st.UpdateProfile(u.ID, func(pp *store.Profile) {
@@ -167,7 +183,9 @@ func TestPostgresProfile(t *testing.T) {
 		t.Fatal("age must stay verified")
 	}
 	// Avatar round-trip through avatar_media_id + avatar_url.
-	up := st.CreateUpload(store.Upload{OwnerUserID: u.ID, ObjectKey: "a.png", ContentType: "image/png", SizeBytes: 3})
+	up := st.CreateUpload(
+		store.Upload{ID: "", OwnerUserID: u.ID, ObjectKey: "a.png", ContentType: "image/png", SizeBytes: 3, Status: "", CreatedAt: time.Time{}},
+	)
 	st.UpdateProfile(u.ID, func(pp *store.Profile) {
 		pp.AvatarMedia = up.ID
 		pp.AvatarURL = "/v1/uploads/" + up.ID + "/blob"
@@ -179,10 +197,19 @@ func TestPostgresProfile(t *testing.T) {
 }
 
 func TestPostgresAddresses(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
 	u := mustUser(t, st, "ad@x.t")
-	a1 := st.AddAddress(store.Address{UserID: u.ID, Label: "h", Line: "L1", City: "Moscow", IsDefault: true})
-	a2 := st.AddAddress(store.Address{UserID: u.ID, Label: "w", Line: "L2"})
+	a1 := st.AddAddress(
+		store.Address{
+			ID: "", UserID: u.ID, Label: "h", Line: "L1", City: "Moscow", Postal: "",
+			IsDefault: true,
+		},
+	)
+	a2 := st.AddAddress(store.Address{
+		ID: "", UserID: u.ID, Label: "w", Line: "L2", City: "", Postal: "",
+		IsDefault: false,
+	})
 	if a1.ID == "" || a2.ID == "" {
 		t.Fatal("addresses need ids")
 	}
@@ -206,14 +233,25 @@ func TestPostgresAddresses(t *testing.T) {
 }
 
 func TestPostgresUploadLifecycle(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
 	u := mustUser(t, st, "up@x.t")
-	up := st.CreateUpload(store.Upload{OwnerUserID: u.ID, ObjectKey: "k", ContentType: "image/png", SizeBytes: 5})
+	up := st.CreateUpload(
+		store.Upload{
+			ID: "", OwnerUserID: u.ID, ObjectKey: "k", ContentType: "image/png",
+			SizeBytes: 5, Status: "", CreatedAt: time.Time{},
+		},
+	)
 	if up.Status != "pending" || up.ID == "" {
 		t.Fatalf("CreateUpload: %+v", up)
 	}
 	// Filenames are not unique keys: a second upload of "k" must succeed.
-	dup := st.CreateUpload(store.Upload{OwnerUserID: u.ID, ObjectKey: "k", ContentType: "image/png", SizeBytes: 5})
+	dup := st.CreateUpload(
+		store.Upload{
+			ID: "", OwnerUserID: u.ID, ObjectKey: "k", ContentType: "image/png",
+			SizeBytes: 5, Status: "", CreatedAt: time.Time{},
+		},
+	)
 	if dup.ID == "" || dup.ID == up.ID {
 		t.Fatalf("duplicate filename rejected: %+v", dup)
 	}
@@ -226,7 +264,10 @@ func TestPostgresUploadLifecycle(t *testing.T) {
 	if _, err := st.UploadBlob(up.ID); err != store.ErrNotFound {
 		t.Fatalf("blob without bytes must be ErrNotFound, got %v", err)
 	}
-	if err := st.PutUploadBlob("00000000-0000-0000-0000-000000000000", []byte{1}); err != store.ErrNotFound {
+	if err := st.PutUploadBlob(
+		"00000000-0000-0000-0000-000000000000",
+		[]byte{1},
+	); err != store.ErrNotFound {
 		t.Fatalf("put to missing must be ErrNotFound, got %v", err)
 	}
 	if err := st.PutUploadBlob(up.ID, []byte{1, 2, 3, 4, 5}); err != nil {
@@ -240,7 +281,9 @@ func TestPostgresUploadLifecycle(t *testing.T) {
 	if err != nil || len(blob) != 5 || blob[0] != 1 || blob[4] != 5 {
 		t.Fatalf("blob round-trip: %v %v", blob, err)
 	}
-	if _, err := st.ConfirmUpload("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
+	if _, err := st.ConfirmUpload(
+		"00000000-0000-0000-0000-000000000000",
+	); err != store.ErrNotFound {
 		t.Fatalf("confirm missing must be ErrNotFound, got %v", err)
 	}
 	if !st.DeleteUpload(up.ID) || st.DeleteUpload(up.ID) {
@@ -252,10 +295,11 @@ func TestPostgresUploadLifecycle(t *testing.T) {
 }
 
 func TestPostgresSeedIdempotency(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
 	a1 := st.SeedAdmin("admin@x.t", "h")
-	if a1.Role != "admin" {
-		t.Fatalf("role=%q", a1.Role)
+	if a1.Role != auth.AdminRole {
+		t.Fatalf("role=%q", a1.RoleString())
 	}
 	if a2 := st.SeedAdmin("admin@x.t", "h2"); a2.ID != a1.ID {
 		t.Fatal("second SeedAdmin created a duplicate")
@@ -263,12 +307,29 @@ func TestPostgresSeedIdempotency(t *testing.T) {
 	if got, err := st.UserByEmail("admin@x.t"); err != nil || got.ID != a1.ID {
 		t.Fatalf("seeded admin not retrievable: %v", err)
 	}
-	s1 := st.SeedProduct(store.Product{SKU: "W-1", Name: "Red", Kind: "wine", PriceMinor: 100, Tags: []string{"dry"}, PhotoURLs: []string{"/img/wine.jpg"}})
-	s2 := st.SeedProduct(store.Product{SKU: "W-1", Name: "Red2", Kind: "wine", PriceMinor: 200})
+	s1 := st.SeedProduct(
+		store.Product{
+			ID: "", SKU: "W-1", Name: "Red", Description: "", Kind: "wine", Brand: "",
+			AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 100,
+			Currency: "", Tags: []string{"dry"}, PhotoURLs: []string{"/img/wine.jpg"},
+			InStock: false, CreatedAt: time.Time{},
+		},
+	)
+	s2 := st.SeedProduct(store.Product{
+		ID: "", SKU: "W-1", Name: "Red2", Description: "", Kind: "wine", Brand: "",
+		AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 200,
+		Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
+	})
 	if s1.ID != s2.ID {
 		t.Fatal("SeedProduct must skip duplicate SKU")
 	}
-	if _, err := st.CreateProduct(store.Product{SKU: "W-1", Name: "Dup", Kind: "wine"}); err != store.ErrConflict {
+	if _, err := st.CreateProduct(
+		store.Product{
+			ID: "", SKU: "W-1", Name: "Dup", Description: "", Kind: "wine", Brand: "",
+			AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 0,
+			Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
+		},
+	); err != store.ErrConflict {
 		t.Fatalf("dup SKU must be ErrConflict, got %v", err)
 	}
 	n1 := st.SeedCatalog()
@@ -278,7 +339,15 @@ func TestPostgresSeedIdempotency(t *testing.T) {
 	if n2 := st.SeedCatalog(); n2 != 0 {
 		t.Fatalf("SeedCatalog second pass = %d, want 0", n2)
 	}
-	if all, total := st.ListProducts(store.ProductFilter{}, 1, 500); total < 201 || len(all) != total {
+	if all, total := st.ListProducts(
+		store.ProductFilter{
+			Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+			MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+		},
+		1,
+		500,
+	); total < 201 ||
+		len(all) != total {
 		t.Fatalf("catalog total=%d len=%d", total, len(all))
 	}
 	u1 := st.SeedUsers("ah", "bh")
@@ -291,14 +360,30 @@ func TestPostgresSeedIdempotency(t *testing.T) {
 }
 
 func TestPostgresProductsFilters(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
-	p1 := st.SeedProduct(store.Product{SKU: "A", Name: "X", Kind: "wine", Brand: "B1", PriceMinor: 100, AbvBp: 1000})
+	p1 := st.SeedProduct(
+		store.Product{
+			ID: "", SKU: "A", Name: "X", Description: "", Kind: "wine", Brand: "B1",
+			AbvBp: 1000, VolumeMl: 0, VintageYear: 0, PriceMinor: 100,
+			Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
+		},
+	)
 	_ = p1
-	st.SeedProduct(store.Product{SKU: "B", Name: "Y", Kind: "beer", Brand: "B1", PriceMinor: 500, AbvBp: 500})
+	st.SeedProduct(
+		store.Product{
+			ID: "", SKU: "B", Name: "Y", Description: "", Kind: "beer", Brand: "B1",
+			AbvBp: 500, VolumeMl: 0, VintageYear: 0, PriceMinor: 500,
+			Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
+		},
+	)
 	if _, err := st.ProductByID("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
 		t.Fatalf("missing product must be ErrNotFound, got %v", err)
 	}
-	if _, err := st.UpdateProduct("00000000-0000-0000-0000-000000000000", func(*store.Product) {}); err != store.ErrNotFound {
+	if _, err := st.UpdateProduct(
+		"00000000-0000-0000-0000-000000000000",
+		func(*store.Product) {},
+	); err != store.ErrNotFound {
 		t.Fatalf("update missing must be ErrNotFound, got %v", err)
 	}
 	upd, err := st.UpdateProduct(p1.ID, func(p *store.Product) { p.Name = "X2" })
@@ -313,13 +398,34 @@ func TestPostgresProductsFilters(t *testing.T) {
 		f    store.ProductFilter
 		want int
 	}{
-		{"kind", store.ProductFilter{Kind: "WINE"}, 1},
-		{"brand", store.ProductFilter{Brand: "b1"}, 2},
-		{"minprice", store.ProductFilter{MinPrice: 400, HasMin: true}, 1},
-		{"maxprice", store.ProductFilter{MaxPrice: 200, HasMax: true}, 1},
-		{"minabv", store.ProductFilter{MinAbv: 900}, 1},
-		{"maxabv", store.ProductFilter{MaxAbv: 600}, 1},
-		{"query", store.ProductFilter{Query: "y"}, 1},
+		{"kind", store.ProductFilter{
+			Kind: "WINE", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+			MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+		}, 1},
+		{"brand", store.ProductFilter{
+			Kind: "", Brand: "b1", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+			MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+		}, 2},
+		{"minprice", store.ProductFilter{
+			Kind: "", Brand: "", MinPrice: 400, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+			MinVintage: 0, MaxVintage: 0, Query: "", HasMin: true, HasMax: false,
+		}, 1},
+		{"maxprice", store.ProductFilter{
+			Kind: "", Brand: "", MinPrice: 0, MaxPrice: 200, MinAbv: 0, MaxAbv: 0,
+			MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: true,
+		}, 1},
+		{"minabv", store.ProductFilter{
+			Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 900, MaxAbv: 0,
+			MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+		}, 1},
+		{"maxabv", store.ProductFilter{
+			Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 600,
+			MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+		}, 1},
+		{"query", store.ProductFilter{
+			Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+			MinVintage: 0, MaxVintage: 0, Query: "y", HasMin: false, HasMax: false,
+		}, 1},
 	}
 	for _, c := range cases {
 		items, total := st.ListProducts(c.f, 1, 20)
@@ -327,15 +433,22 @@ func TestPostgresProductsFilters(t *testing.T) {
 			t.Fatalf("%s: got %d/%d want %d", c.name, len(items), total, c.want)
 		}
 	}
-	if items, _ := st.ListProducts(store.ProductFilter{}, 9, 20); len(items) != 0 {
+	if items, _ := st.ListProducts(store.ProductFilter{
+		Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+		MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+	}, 9, 20); len(items) != 0 {
 		t.Fatal("page overflow must be empty")
 	}
-	if items, _ := st.ListProducts(store.ProductFilter{}, 0, 0); len(items) != 2 {
+	if items, _ := st.ListProducts(store.ProductFilter{
+		Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+		MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+	}, 0, 0); len(items) != 2 {
 		t.Fatalf("zero page defaults: %d", len(items))
 	}
 }
 
 func TestPostgresOrderPayment(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
 	u := mustUser(t, st, "ord@x.t")
 	shopID := mustPickShop(t, st, u.ID)
@@ -354,10 +467,16 @@ func TestPostgresOrderPayment(t *testing.T) {
 	if pr.ID == "" {
 		t.Fatal("no product with ample seed stock after 50 draws")
 	}
-	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: "00000000-0000-0000-0000-000000000000", Qty: 1}}); err != store.ErrNotFound {
+	if err := st.ReplaceCart(
+		u.ID,
+		[]store.CartLine{{ProductID: "00000000-0000-0000-0000-000000000000", Qty: 1}},
+	); err != store.ErrNotFound {
 		t.Fatalf("unknown product must be ErrNotFound, got %v", err)
 	}
-	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 0}}); err != store.ErrConflict {
+	if err := st.ReplaceCart(
+		u.ID,
+		[]store.CartLine{{ProductID: pr.ID, Qty: 0}},
+	); err != store.ErrConflict {
 		t.Fatalf("qty 0 must be ErrConflict, got %v", err)
 	}
 	if _, err := st.CreateOrderFromCart(u.ID, "s"); err != store.ErrEmptyCart {
@@ -395,7 +514,12 @@ func TestPostgresOrderPayment(t *testing.T) {
 	if _, err := st.CreateOrderFromCart(u.ID, slot); err != nil {
 		t.Fatalf("create after cancel must succeed: %v", err)
 	}
-	if _, err := st.CreatePayment("00000000-0000-0000-0000-000000000000", 1, "RUB", "x"); err != store.ErrNotFound {
+	if _, err := st.CreatePayment(
+		"00000000-0000-0000-0000-000000000000",
+		1,
+		"RUB",
+		"x",
+	); err != store.ErrNotFound {
 		t.Fatalf("payment for missing order must be ErrNotFound, got %v", err)
 	}
 	pay, err := st.CreatePayment(o.ID, 3000, "RUB", "stub")
@@ -405,7 +529,10 @@ func TestPostgresOrderPayment(t *testing.T) {
 	if pay2, _ := st.CreatePayment(o.ID, 3000, "RUB", "stub"); pay.ID != pay2.ID {
 		t.Fatal("duplicate payment must be idempotent")
 	}
-	if err := st.MarkPaymentSucceeded("00000000-0000-0000-0000-000000000000", "x"); err != store.ErrNotFound {
+	if err := st.MarkPaymentSucceeded(
+		"00000000-0000-0000-0000-000000000000",
+		"x",
+	); err != store.ErrNotFound {
 		t.Fatalf("mark missing must be ErrNotFound, got %v", err)
 	}
 	if err := st.MarkPaymentSucceeded(pay.ID, "ext-1"); err != nil {
@@ -422,7 +549,10 @@ func TestPostgresOrderPayment(t *testing.T) {
 	st.NotePaymentSucceeded("00000000-0000-0000-0000-000000000000")
 
 	// Refunds: full, double-refund conflict, partial.
-	if err := st.MarkPaymentRefunded("00000000-0000-0000-0000-000000000000", 0); err != store.ErrNotFound {
+	if err := st.MarkPaymentRefunded(
+		"00000000-0000-0000-0000-000000000000",
+		0,
+	); err != store.ErrNotFound {
 		t.Fatalf("refund missing must be ErrNotFound, got %v", err)
 	}
 	if err := st.MarkPaymentRefunded(pay.ID, 0); err != nil {
@@ -437,7 +567,9 @@ func TestPostgresOrderPayment(t *testing.T) {
 	if _, err := st.PaymentByID("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
 		t.Fatalf("payment missing must be ErrNotFound, got %v", err)
 	}
-	if _, err := st.PaymentByOrder("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
+	if _, err := st.PaymentByOrder(
+		"00000000-0000-0000-0000-000000000000",
+	); err != store.ErrNotFound {
 		t.Fatalf("payment by missing order must be ErrNotFound, got %v", err)
 	}
 	o3maker := func(qty int, slot string) store.Order {
@@ -448,6 +580,7 @@ func TestPostgresOrderPayment(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		return o
 	}
 	o3 := o3maker(1, "s3")
@@ -478,10 +611,11 @@ func TestPostgresOrderPayment(t *testing.T) {
 }
 
 func TestPostgresDeleteUserKeepsHistory(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
 	u := mustUser(t, st, "del@x.t")
 	st.UpdateProfile(u.ID, func(pp *store.Profile) { pp.FullName = "Gone" })
-	st.AddAddress(store.Address{UserID: u.ID, Label: "home", Line: "A"})
+	st.AddAddress(store.Address{UserID: u.ID, Label: "home", Line: "A", ID: "", City: "", Postal: "", IsDefault: false})
 	pr := mustProduct(t, st, "DEL-1")
 	mustPickShop(t, st, u.ID)
 	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
@@ -510,25 +644,35 @@ func TestPostgresDeleteUserKeepsHistory(t *testing.T) {
 		t.Fatalf("second delete must 404, got %v", err)
 	}
 	// E-mail is reusable after deletion (Memory frees the index).
-	if _, err := st.CreateUser("del@x.t", "h", "buyer"); err != nil {
+	if _, err := st.CreateUser("del@x.t", "h", auth.BuyerRole); err != nil {
 		t.Fatalf("re-register must succeed: %v", err)
 	}
 }
 
 func TestPostgresSeededServing(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
 	if n := st.SeedCatalog(); n != 200 {
 		t.Fatalf("SeedCatalog = %d, want 200", n)
 	}
 	// Curated gateway seeds.
-	st.SeedProduct(store.Product{SKU: "WINE-001", Name: "Dry Red Wine", Kind: "wine", PriceMinor: 129900, Currency: "RUB", InStock: true})
+	st.SeedProduct(
+		store.Product{
+			ID: "", SKU: "WINE-001", Name: "Dry Red Wine", Description: "", Kind: "wine",
+			Brand: "", AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 129900,
+			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
 	if n := st.SeedUsers("h-admin", "h-buyer"); n != 20 {
 		t.Fatalf("SeedUsers = %d, want 20", n)
 	}
 	// Seeding the admin again must return the existing roster row.
 	st.SeedAdmin("admin@alkogoose.local", "h-admin")
 	// Catalog serves seeded rows from DB.
-	all, total := st.ListProducts(store.ProductFilter{}, 1, 500)
+	all, total := st.ListProducts(store.ProductFilter{
+		Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
+		MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
+	}, 1, 500)
 	if total < 201 {
 		t.Fatalf("catalog total=%d", total)
 	}
@@ -543,7 +687,7 @@ func TestPostgresSeededServing(t *testing.T) {
 	}
 	// Login reads the buyer row from DB.
 	buyer, err := st.UserByEmail("ivan.petrov@example.com")
-	if err != nil || buyer.Role != "buyer" {
+	if err != nil || buyer.Role != auth.BuyerRole {
 		t.Fatalf("seeded buyer login: %+v %v", buyer, err)
 	}
 	if p := st.ProfileOf(buyer.ID); p.FullName == "" || !p.AgeVerified {
@@ -556,7 +700,9 @@ func TestPostgresSeededServing(t *testing.T) {
 	if len(st.ListOccasions()) != 3 {
 		t.Fatal("expected 3 occasions")
 	}
-	st.RecordFeedback(store.Feedback{RequestID: "r", ProductID: all[0].ID, Rating: 5, UserID: buyer.ID})
+	st.RecordFeedback(
+		store.Feedback{RequestID: "r", ProductID: all[0].ID, Rating: 5, UserID: buyer.ID},
+	)
 	if fbs := st.Feedbacks(); len(fbs) != 1 || fbs[0].RequestID != "r" || fbs[0].Rating != 5 {
 		t.Fatalf("feedback round-trip: %+v", fbs)
 	}
@@ -566,6 +712,7 @@ func TestPostgresSeededServing(t *testing.T) {
 // Finding 1 (Postgres twin): payment clears the cart lines but keeps the
 // picked shop, matching Memory. Skips without a DB like the rest.
 func TestPostgresNotePaymentSucceededKeepsShopPick(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
 	_, userID := pgSeedShopFixtures(t, st, "payshop-pg@x.t", "PAY-SHOP-PG", 1)
 	shops := st.ListShops()
@@ -592,6 +739,7 @@ func TestPostgresNotePaymentSucceededKeepsShopPick(t *testing.T) {
 // Finding 2 (Postgres twin): the same pickup window at another shop must
 // not conflict, while the same shop still blocks it.
 func TestPostgresSlotBusyScopedByShop(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
 	st.SeedShops()
 	shops := st.ListShops()
@@ -628,6 +776,7 @@ func TestPostgresSlotBusyScopedByShop(t *testing.T) {
 // Finding 3 (Postgres twin): recreating with the cart picked to another
 // shop than the unpayable order's is rejected with ErrShopConflict.
 func TestPostgresRecreateCrossShopConflict(t *testing.T) {
+	t.Parallel()
 	st := newTestPostgres(t)
 	st.SeedShops()
 	shops := st.ListShops()
@@ -638,14 +787,22 @@ func TestPostgresRecreateCrossShopConflict(t *testing.T) {
 	if err := st.SetCartShop(drainer.ID, shopA); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ReplaceCart(drainer.ID, []store.CartLine{{ProductID: pr.ID, Qty: have - 1}}); err != nil {
+	if err := st.ReplaceCart(
+		drainer.ID,
+		[]store.CartLine{{ProductID: pr.ID, Qty: have - 1}},
+	); err != nil {
 		t.Fatal(err)
 	}
 	drainOrder, err := st.CreateOrderFromCart(drainer.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	drainPay, err := st.CreatePayment(drainOrder.ID, drainOrder.TotalMinor, drainOrder.Currency, "stub")
+	drainPay, err := st.CreatePayment(
+		drainOrder.ID,
+		drainOrder.TotalMinor,
+		drainOrder.Currency,
+		"stub",
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -674,7 +831,12 @@ func TestPostgresRecreateCrossShopConflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	winnerPay, err := st.CreatePayment(winnerOrder.ID, winnerOrder.TotalMinor, winnerOrder.Currency, "stub")
+	winnerPay, err := st.CreatePayment(
+		winnerOrder.ID,
+		winnerOrder.TotalMinor,
+		winnerOrder.Currency,
+		"stub",
+	)
 	if err != nil {
 		t.Fatal(err)
 	}

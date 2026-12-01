@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/store"
@@ -14,13 +15,40 @@ import (
 
 func newTestServer() *Server {
 	st := store.NewMemory()
-	st.SeedProduct(store.Product{SKU: "W-1", Name: "Dry Red Wine", Kind: "wine", Brand: "B", PriceMinor: 1000, Currency: "RUB", InStock: true, Tags: []string{"dry", "red"}})
-	st.SeedProduct(store.Product{SKU: "B-1", Name: "Craft Lager", Kind: "beer", Brand: "B", PriceMinor: 200, Currency: "RUB", InStock: true, Tags: []string{"crisp", "party"}})
-	st.SeedProduct(store.Product{SKU: "S-1", Name: "Oak Whiskey", Kind: "spirits", Brand: "B", PriceMinor: 3000, Currency: "RUB", InStock: true, Tags: []string{"oak", "gift"}})
+	st.SeedProduct(
+		store.Product{
+			ID: "", SKU: "W-1", Name: "Dry Red Wine", Description: "",
+			Kind: "wine", Brand: "B", AbvBp: 0, VolumeMl: 0, VintageYear: 0,
+			PriceMinor: 1000, Currency: "RUB", Tags: []string{"dry", "red"},
+			PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
+	st.SeedProduct(
+		store.Product{
+			ID: "", SKU: "B-1", Name: "Craft Lager", Description: "",
+			Kind: "beer", Brand: "B", AbvBp: 0, VolumeMl: 0, VintageYear: 0,
+			PriceMinor: 200, Currency: "RUB", Tags: []string{"crisp", "party"},
+			PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
+	st.SeedProduct(
+		store.Product{
+			ID: "", SKU: "S-1", Name: "Oak Whiskey", Description: "",
+			Kind: "spirits", Brand: "B", AbvBp: 0, VolumeMl: 0, VintageYear: 0,
+			PriceMinor: 3000, Currency: "RUB", Tags: []string{"oak", "gift"},
+			PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+		},
+	)
+
 	return New(st, auth.NewManager("testsecret"), "whsecret")
 }
 
-func doReq(t *testing.T, s *Server, method, path, token string, body any) *httptest.ResponseRecorder {
+func doReq(
+	t *testing.T,
+	s *Server,
+	method, path, token string,
+	body any,
+) *httptest.ResponseRecorder {
 	t.Helper()
 	var buf bytes.Buffer
 	if body != nil {
@@ -34,6 +62,7 @@ func doReq(t *testing.T, s *Server, method, path, token string, body any) *httpt
 	}
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
+
 	return rec
 }
 
@@ -46,7 +75,7 @@ func registerBody(email string) map[string]string {
 
 func registerToken(t *testing.T, s *Server, email string) (string, string) {
 	t.Helper()
-	rec := doReq(t, s, "POST", "/v1/auth/register", "", registerBody(email))
+	rec := doReq(t, s, http.MethodPost, "/v1/auth/register", "", registerBody(email))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("register %s: code=%d body=%s", email, rec.Code, rec.Body.String())
 	}
@@ -57,49 +86,101 @@ func registerToken(t *testing.T, s *Server, email string) (string, string) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		t.Fatal(err)
 	}
+
 	return out.AccessToken, out.RefreshToken
 }
 
 func TestAuthRegisterLoginRefreshLogout(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	t.Run("register 201 + duplicate 400", func(t *testing.T) {
-		rec := doReq(t, s, "POST", "/v1/auth/register", "", registerBody("u@x.t"))
+		t.Parallel()
+		rec := doReq(t, s, http.MethodPost, "/v1/auth/register", "", registerBody("u@x.t"))
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
-		rec2 := doReq(t, s, "POST", "/v1/auth/register", "", registerBody("u@x.t"))
+		rec2 := doReq(t, s, http.MethodPost, "/v1/auth/register", "", registerBody("u@x.t"))
 		if rec2.Code != http.StatusBadRequest {
 			t.Fatalf("dup code=%d", rec2.Code)
 		}
 	})
 	t.Run("login 200 + wrong password 401", func(t *testing.T) {
-		rec := doReq(t, s, "POST", "/v1/auth/login", "", map[string]string{"email": "u@x.t", "password": "secret123"})
+		t.Parallel()
+		reg := doReq(t, s, http.MethodPost, "/v1/auth/register", "", registerBody("login@x.t"))
+		if reg.Code != http.StatusCreated {
+			t.Fatalf("setup register code=%d body=%s", reg.Code, reg.Body.String())
+		}
+		rec := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/auth/login",
+			"",
+			map[string]string{"email": "login@x.t", "password": "secret123"},
+		)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
-		rec2 := doReq(t, s, "POST", "/v1/auth/login", "", map[string]string{"email": "u@x.t", "password": "nope-nope-nope"})
+		rec2 := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/auth/login",
+			"",
+			map[string]string{"email": "login@x.t", "password": "nope-nope-nope"},
+		)
 		if rec2.Code != http.StatusUnauthorized {
 			t.Fatalf("code=%d", rec2.Code)
 		}
 	})
 	t.Run("refresh rotates + reuse 401", func(t *testing.T) {
+		t.Parallel()
 		_, refresh := registerToken(t, s, "r@x.t")
-		rec := doReq(t, s, "POST", "/v1/auth/refresh", "", map[string]string{"refresh_token": refresh})
+		rec := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/auth/refresh",
+			"",
+			map[string]string{"refresh_token": refresh},
+		)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
-		rec2 := doReq(t, s, "POST", "/v1/auth/refresh", "", map[string]string{"refresh_token": refresh})
+		rec2 := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/auth/refresh",
+			"",
+			map[string]string{"refresh_token": refresh},
+		)
 		if rec2.Code != http.StatusUnauthorized {
 			t.Fatalf("reuse code=%d", rec2.Code)
 		}
 	})
 	t.Run("logout 204 + refresh dead", func(t *testing.T) {
+		t.Parallel()
 		_, refresh := registerToken(t, s, "l@x.t")
-		rec := doReq(t, s, "POST", "/v1/auth/logout", "", map[string]string{"refresh_token": refresh})
+		rec := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/auth/logout",
+			"",
+			map[string]string{"refresh_token": refresh},
+		)
 		if rec.Code != http.StatusNoContent {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
-		rec2 := doReq(t, s, "POST", "/v1/auth/refresh", "", map[string]string{"refresh_token": refresh})
+		rec2 := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/auth/refresh",
+			"",
+			map[string]string{"refresh_token": refresh},
+		)
 		if rec2.Code != http.StatusUnauthorized {
 			t.Fatalf("code=%d", rec2.Code)
 		}
@@ -110,7 +191,7 @@ func TestMeUsers(t *testing.T) {
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "me@x.t")
 	t.Run("me aggregate", func(t *testing.T) {
-		rec := doReq(t, s, "GET", "/v1/me", tok, nil)
+		rec := doReq(t, s, http.MethodGet, "/v1/me", tok, nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
@@ -136,13 +217,28 @@ func TestMeUsers(t *testing.T) {
 		}
 	})
 	t.Run("patch profile", func(t *testing.T) {
-		rec := doReq(t, s, "PATCH", "/v1/me", tok, map[string]string{"full_name": "Bob"})
+		t.Parallel()
+		rec := doReq(t, s, http.MethodPatch, "/v1/me", tok, map[string]string{"full_name": "Bob"})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
 	})
 	t.Run("addresses add+delete", func(t *testing.T) {
-		rec := doReq(t, s, "POST", "/v1/me/addresses", tok, map[string]any{"label": "home", "line": "Main 1", "city": "Moscow", "postal_code": "101000", "is_default": true})
+		t.Parallel()
+		rec := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/me/addresses",
+			tok,
+			map[string]any{
+				"label":       "home",
+				"line":        "Main 1",
+				"city":        "Moscow",
+				"postal_code": "101000",
+				"is_default":  true,
+			},
+		)
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
@@ -155,7 +251,7 @@ func TestMeUsers(t *testing.T) {
 			IsDefault bool   `json:"is_default"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &a)
-		me := doReq(t, s, "GET", "/v1/me", tok, nil)
+		me := doReq(t, s, http.MethodGet, "/v1/me", tok, nil)
 		if me.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", me.Code, me.Body.String())
 		}
@@ -176,14 +272,16 @@ func TestMeUsers(t *testing.T) {
 			t.Fatalf("expected 1 address in GET /me, got %+v", agg.Addresses)
 		}
 		got := agg.Addresses[0]
-		if got.ID != a.ID || got.Label != "home" || got.Line != "Main 1" || got.City != "Moscow" || got.Postal != "101000" || !got.IsDefault {
+		if got.ID != a.ID || got.Label != "home" || got.Line != "Main 1" || got.City != "Moscow" ||
+			got.Postal != "101000" ||
+			!got.IsDefault {
 			t.Fatalf("address mismatch: %+v", got)
 		}
-		rec2 := doReq(t, s, "DELETE", "/v1/me/addresses/"+a.ID, tok, nil)
+		rec2 := doReq(t, s, http.MethodDelete, "/v1/me/addresses/"+a.ID, tok, nil)
 		if rec2.Code != http.StatusNoContent {
 			t.Fatalf("code=%d", rec2.Code)
 		}
-		me2 := doReq(t, s, "GET", "/v1/me", tok, nil)
+		me2 := doReq(t, s, http.MethodGet, "/v1/me", tok, nil)
 		var agg2 struct {
 			Addresses []map[string]any `json:"addresses"`
 		}
@@ -191,24 +289,25 @@ func TestMeUsers(t *testing.T) {
 		if agg2.Addresses == nil || len(agg2.Addresses) != 0 {
 			t.Fatalf("expected empty non-nil addresses after delete, got %+v", agg2.Addresses)
 		}
-		rec3 := doReq(t, s, "DELETE", "/v1/me/addresses/"+a.ID, tok, nil)
+		rec3 := doReq(t, s, http.MethodDelete, "/v1/me/addresses/"+a.ID, tok, nil)
 		if rec3.Code != http.StatusNotFound {
 			t.Fatalf("code=%d", rec3.Code)
 		}
 	})
 	t.Run("public user slice + 401 without token", func(t *testing.T) {
-		me := doReq(t, s, "GET", "/v1/me", tok, nil)
+		t.Parallel()
+		me := doReq(t, s, http.MethodGet, "/v1/me", tok, nil)
 		var agg struct {
 			User struct {
 				ID string `json:"id"`
 			} `json:"user"`
 		}
 		_ = json.Unmarshal(me.Body.Bytes(), &agg)
-		rec := doReq(t, s, "GET", "/v1/users/"+agg.User.ID, tok, nil)
+		rec := doReq(t, s, http.MethodGet, "/v1/users/"+agg.User.ID, tok, nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
-		rec2 := doReq(t, s, "GET", "/v1/users/"+agg.User.ID, "", nil)
+		rec2 := doReq(t, s, http.MethodGet, "/v1/users/"+agg.User.ID, "", nil)
 		if rec2.Code != http.StatusUnauthorized {
 			t.Fatalf("code=%d", rec2.Code)
 		}
@@ -218,11 +317,12 @@ func TestMeUsers(t *testing.T) {
 func TestCatalog(t *testing.T) {
 	s := newTestServer()
 	t.Run("list public + filters", func(t *testing.T) {
-		rec := doReq(t, s, "GET", "/v1/catalog", "", nil)
+		t.Parallel()
+		rec := doReq(t, s, http.MethodGet, "/v1/catalog", "", nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code=%d", rec.Code)
 		}
-		rec2 := doReq(t, s, "GET", "/v1/catalog?kind=wine", "", nil)
+		rec2 := doReq(t, s, http.MethodGet, "/v1/catalog?kind=wine", "", nil)
 		var out struct {
 			Items []any `json:"items"`
 		}
@@ -232,15 +332,30 @@ func TestCatalog(t *testing.T) {
 		}
 	})
 	t.Run("vintage filter", func(t *testing.T) {
+		t.Parallel()
 		sv := newTestServer()
-		sv.Store.SeedProduct(store.Product{SKU: "V-2015", Name: "Old Wine", Kind: "wine", Brand: "B", PriceMinor: 1000, Currency: "RUB", VintageYear: 2015, InStock: true})
-		sv.Store.SeedProduct(store.Product{SKU: "V-2020", Name: "New Wine", Kind: "wine", Brand: "B", PriceMinor: 1000, Currency: "RUB", VintageYear: 2020, InStock: true})
+		sv.Store.SeedProduct(
+			store.Product{
+				ID: "", SKU: "V-2015", Name: "Old Wine", Description: "",
+				Kind: "wine", Brand: "B", AbvBp: 0, VolumeMl: 0, VintageYear: 2015,
+				PriceMinor: 1000, Currency: "RUB", Tags: nil,
+				PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+			},
+		)
+		sv.Store.SeedProduct(
+			store.Product{
+				ID: "", SKU: "V-2020", Name: "New Wine", Description: "",
+				Kind: "wine", Brand: "B", AbvBp: 0, VolumeMl: 0, VintageYear: 2020,
+				PriceMinor: 1000, Currency: "RUB", Tags: nil,
+				PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+			},
+		)
 		var out struct {
 			Items []struct {
 				Name string `json:"name"`
 			} `json:"items"`
 		}
-		rec := doReq(t, sv, "GET", "/v1/catalog?min_vintage=2018", "", nil)
+		rec := doReq(t, sv, http.MethodGet, "/v1/catalog?min_vintage=2018", "", nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code=%d", rec.Code)
 		}
@@ -248,13 +363,13 @@ func TestCatalog(t *testing.T) {
 		if len(out.Items) != 1 || out.Items[0].Name != "New Wine" {
 			t.Fatalf("min_vintage items=%+v", out.Items)
 		}
-		rec2 := doReq(t, sv, "GET", "/v1/catalog?min_vintage=2014&max_vintage=2016", "", nil)
+		rec2 := doReq(t, sv, http.MethodGet, "/v1/catalog?min_vintage=2014&max_vintage=2016", "", nil)
 		out.Items = nil
 		_ = json.Unmarshal(rec2.Body.Bytes(), &out)
 		if len(out.Items) != 1 || out.Items[0].Name != "Old Wine" {
 			t.Fatalf("vintage range items=%+v", out.Items)
 		}
-		rec3 := doReq(t, sv, "GET", "/v1/catalog?min_vintage=2019&max_vintage=2021", "", nil)
+		rec3 := doReq(t, sv, http.MethodGet, "/v1/catalog?min_vintage=2019&max_vintage=2021", "", nil)
 		out.Items = nil
 		_ = json.Unmarshal(rec3.Body.Bytes(), &out)
 		if len(out.Items) != 1 || out.Items[0].Name != "New Wine" {
@@ -262,18 +377,19 @@ func TestCatalog(t *testing.T) {
 		}
 	})
 	t.Run("detail + 404", func(t *testing.T) {
-		list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+		t.Parallel()
+		list := doReq(t, s, http.MethodGet, "/v1/catalog", "", nil)
 		var out struct {
 			Items []struct {
 				ID string `json:"id"`
 			} `json:"items"`
 		}
 		_ = json.Unmarshal(list.Body.Bytes(), &out)
-		rec := doReq(t, s, "GET", "/v1/catalog/"+out.Items[0].ID, "", nil)
+		rec := doReq(t, s, http.MethodGet, "/v1/catalog/"+out.Items[0].ID, "", nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code=%d", rec.Code)
 		}
-		rec2 := doReq(t, s, "GET", "/v1/catalog/nope", "", nil)
+		rec2 := doReq(t, s, http.MethodGet, "/v1/catalog/nope", "", nil)
 		if rec2.Code != http.StatusNotFound {
 			t.Fatalf("code=%d", rec2.Code)
 		}
@@ -281,11 +397,12 @@ func TestCatalog(t *testing.T) {
 }
 
 func TestCart(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "cart@x.t")
 	prodID := s.Store.CartOf(tok) // unused; fetch from catalog
 	_ = prodID
-	list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+	list := doReq(t, s, http.MethodGet, "/v1/catalog", "", nil)
 	var cat struct {
 		Items []struct {
 			ID string `json:"id"`
@@ -294,23 +411,25 @@ func TestCart(t *testing.T) {
 	_ = json.Unmarshal(list.Body.Bytes(), &cat)
 	pid := cat.Items[0].ID
 	t.Run("put/get/clear", func(t *testing.T) {
-		rec := doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
+		t.Parallel()
+		rec := doReq(t, s, http.MethodPut, "/v1/cart", tok, map[string]any{
 			"items": []any{map[string]any{"product_id": pid, "qty": 2}},
 		})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
-		rec2 := doReq(t, s, "GET", "/v1/cart", tok, nil)
+		rec2 := doReq(t, s, http.MethodGet, "/v1/cart", tok, nil)
 		if rec2.Code != http.StatusOK {
 			t.Fatalf("code=%d", rec2.Code)
 		}
-		rec3 := doReq(t, s, "DELETE", "/v1/cart", tok, nil)
+		rec3 := doReq(t, s, http.MethodDelete, "/v1/cart", tok, nil)
 		if rec3.Code != http.StatusOK {
 			t.Fatalf("code=%d", rec3.Code)
 		}
 	})
 	t.Run("unknown product 400", func(t *testing.T) {
-		rec := doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
+		t.Parallel()
+		rec := doReq(t, s, http.MethodPut, "/v1/cart", tok, map[string]any{
 			"items": []any{map[string]any{"product_id": "nope", "qty": 1}},
 		})
 		if rec.Code != http.StatusBadRequest {
@@ -323,13 +442,14 @@ func TestOrders(t *testing.T) {
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "ord@x.t")
 	t.Run("empty cart 422", func(t *testing.T) {
-		rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": "S"})
+		rec := doReq(t, s, http.MethodPost, "/v1/orders", tok, map[string]string{"slot": "S"})
 		if rec.Code != 422 {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
 	})
 	t.Run("create/list/get/cancel/pay", func(t *testing.T) {
-		list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+		t.Parallel()
+		list := doReq(t, s, http.MethodGet, "/v1/catalog", "", nil)
 		var cat struct {
 			Items []struct {
 				ID string `json:"id"`
@@ -337,10 +457,10 @@ func TestOrders(t *testing.T) {
 		}
 		_ = json.Unmarshal(list.Body.Bytes(), &cat)
 		pickShop(t, s, tok)
-		_ = doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
+		_ = doReq(t, s, http.MethodPut, "/v1/cart", tok, map[string]any{
 			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 		})
-		rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": ""})
+		rec := doReq(t, s, http.MethodPost, "/v1/orders", tok, map[string]string{"slot": ""})
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("create code=%d body=%s", rec.Code, rec.Body.String())
 		}
@@ -348,10 +468,10 @@ func TestOrders(t *testing.T) {
 			ID string `json:"id"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &o)
-		if code := doReq(t, s, "GET", "/v1/orders", tok, nil).Code; code != http.StatusOK {
+		if code := doReq(t, s, http.MethodGet, "/v1/orders", tok, nil).Code; code != http.StatusOK {
 			t.Fatalf("list code=%d", code)
 		}
-		get := doReq(t, s, "GET", "/v1/orders/"+o.ID, tok, nil)
+		get := doReq(t, s, http.MethodGet, "/v1/orders/"+o.ID, tok, nil)
 		if get.Code != http.StatusOK {
 			t.Fatalf("get code=%d body=%s", get.Code, get.Body.String())
 		}
@@ -362,7 +482,14 @@ func TestOrders(t *testing.T) {
 		if withPay.Payment == nil {
 			t.Fatal("missing payment summary")
 		}
-		pay := doReq(t, s, "POST", "/v1/orders/"+o.ID+"/pay", tok, map[string]string{"provider": "stub"})
+		pay := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/orders/"+o.ID+"/pay",
+			tok,
+			map[string]string{"provider": "stub"},
+		)
 		if pay.Code != http.StatusOK {
 			t.Fatalf("pay code=%d body=%s", pay.Code, pay.Body.String())
 		}
@@ -373,14 +500,15 @@ func TestOrders(t *testing.T) {
 		if payOut.PaymentURL == "" {
 			t.Fatal("missing payment_url")
 		}
-		cancel := doReq(t, s, "POST", "/v1/orders/"+o.ID+"/cancel", tok, nil)
+		cancel := doReq(t, s, http.MethodPost, "/v1/orders/"+o.ID+"/cancel", tok, nil)
 		if cancel.Code != http.StatusConflict {
 			t.Fatalf("cancel-after-pay code=%d body=%s", cancel.Code, cancel.Body.String())
 		}
 	})
 	t.Run("cancel fresh order", func(t *testing.T) {
+		t.Parallel()
 		tok2, _ := registerToken(t, s, "ord2@x.t")
-		list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+		list := doReq(t, s, http.MethodGet, "/v1/catalog", "", nil)
 		var cat struct {
 			Items []struct {
 				ID string `json:"id"`
@@ -388,15 +516,15 @@ func TestOrders(t *testing.T) {
 		}
 		_ = json.Unmarshal(list.Body.Bytes(), &cat)
 		pickShop(t, s, tok2)
-		_ = doReq(t, s, "PUT", "/v1/cart", tok2, map[string]any{
+		_ = doReq(t, s, http.MethodPut, "/v1/cart", tok2, map[string]any{
 			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 		})
-		rec := doReq(t, s, "POST", "/v1/orders", tok2, map[string]string{"slot": ""})
+		rec := doReq(t, s, http.MethodPost, "/v1/orders", tok2, map[string]string{"slot": ""})
 		var o struct {
 			ID string `json:"id"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &o)
-		cancel := doReq(t, s, "POST", "/v1/orders/"+o.ID+"/cancel", tok2, nil)
+		cancel := doReq(t, s, http.MethodPost, "/v1/orders/"+o.ID+"/cancel", tok2, nil)
 		if cancel.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", cancel.Code, cancel.Body.String())
 		}
@@ -407,7 +535,15 @@ func TestVibeUploadsWebhook(t *testing.T) {
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "vibe@x.t")
 	t.Run("recommendations match + empty hint", func(t *testing.T) {
-		rec := doReq(t, s, "POST", "/v1/vibe/recommendations", "", map[string]string{"vibe_text": "dry red wine"})
+		t.Parallel()
+		rec := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/vibe/recommendations",
+			"",
+			map[string]string{"vibe_text": "dry red wine"},
+		)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
@@ -418,7 +554,17 @@ func TestVibeUploadsWebhook(t *testing.T) {
 		if len(out.Items) == 0 {
 			t.Fatal("expected matches")
 		}
-		rec2 := doReq(t, s, "POST", "/v1/vibe/recommendations", "", map[string]any{"vibe_text": "zzzzqqqqxxxx", "preferred_kinds": []string{"no-such-kind"}})
+		rec2 := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/vibe/recommendations",
+			"",
+			map[string]any{
+				"vibe_text":       "zzzzqqqqxxxx",
+				"preferred_kinds": []string{"no-such-kind"},
+			},
+		)
 		var out2 struct {
 			Items []any  `json:"items"`
 			Hint  string `json:"hint"`
@@ -429,29 +575,53 @@ func TestVibeUploadsWebhook(t *testing.T) {
 		}
 	})
 	t.Run("occasions public", func(t *testing.T) {
-		if code := doReq(t, s, "GET", "/v1/vibe/occasions", "", nil).Code; code != http.StatusOK {
+		t.Parallel()
+		if code := doReq(t, s, http.MethodGet, "/v1/vibe/occasions", "", nil).Code; code != http.StatusOK {
 			t.Fatalf("code=%d", code)
 		}
 	})
 	t.Run("feedback 202", func(t *testing.T) {
-		rec := doReq(t, s, "POST", "/v1/vibe/recommendations/req-1/feedback", tok, map[string]any{"product_id": "nope", "rating": 9})
+		t.Parallel()
+		rec := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/vibe/recommendations/req-1/feedback",
+			tok,
+			map[string]any{"product_id": "nope", "rating": 9},
+		)
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("code=%d", rec.Code)
 		}
-		list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+		list := doReq(t, s, http.MethodGet, "/v1/catalog", "", nil)
 		var cat struct {
 			Items []struct {
 				ID string `json:"id"`
 			} `json:"items"`
 		}
 		_ = json.Unmarshal(list.Body.Bytes(), &cat)
-		rec2 := doReq(t, s, "POST", "/v1/vibe/recommendations/req-1/feedback", tok, map[string]any{"product_id": cat.Items[0].ID, "rating": 5})
+		rec2 := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/vibe/recommendations/req-1/feedback",
+			tok,
+			map[string]any{"product_id": cat.Items[0].ID, "rating": 5},
+		)
 		if rec2.Code != http.StatusAccepted {
 			t.Fatalf("code=%d body=%s", rec2.Code, rec2.Body.String())
 		}
 	})
 	t.Run("uploads round trip", func(t *testing.T) {
-		rec := doReq(t, s, "POST", "/v1/uploads", tok, map[string]any{"filename": "a.png", "content_type": "image/png", "size_bytes": 10})
+		t.Parallel()
+		rec := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/uploads",
+			tok,
+			map[string]any{"filename": "a.png", "content_type": "image/png", "size_bytes": 10},
+		)
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
@@ -459,7 +629,11 @@ func TestVibeUploadsWebhook(t *testing.T) {
 			UploadID string `json:"upload_id"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &up)
-		putReq := httptest.NewRequest("PUT", "/v1/uploads/"+up.UploadID+"/blob", bytes.NewReader([]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}))
+		putReq := httptest.NewRequest(
+			http.MethodPut,
+			"/v1/uploads/"+up.UploadID+"/blob",
+			bytes.NewReader([]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}),
+		)
 		putReq.Header.Set("Content-Type", "image/png")
 		putReq.Header.Set("Authorization", "Bearer "+tok)
 		putRec := httptest.NewRecorder()
@@ -467,23 +641,24 @@ func TestVibeUploadsWebhook(t *testing.T) {
 		if putRec.Code != http.StatusOK {
 			t.Fatalf("put code=%d body=%s", putRec.Code, putRec.Body.String())
 		}
-		conf := doReq(t, s, "POST", "/v1/uploads/"+up.UploadID+"/confirm", tok, nil)
+		conf := doReq(t, s, http.MethodPost, "/v1/uploads/"+up.UploadID+"/confirm", tok, nil)
 		if conf.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", conf.Code, conf.Body.String())
 		}
-		del := doReq(t, s, "DELETE", "/v1/uploads/"+up.UploadID, tok, nil)
+		del := doReq(t, s, http.MethodDelete, "/v1/uploads/"+up.UploadID, tok, nil)
 		if del.Code != http.StatusNoContent {
 			t.Fatalf("code=%d", del.Code)
 		}
 	})
 	t.Run("upload blob lifecycle", func(t *testing.T) {
+		t.Parallel()
 		putBlob := func(tok, id, ct string, data []byte) *httptest.ResponseRecorder {
 			t.Helper()
 			var body io.Reader
 			if data != nil {
 				body = bytes.NewReader(data)
 			}
-			req := httptest.NewRequest("PUT", "/v1/uploads/"+id+"/blob", body)
+			req := httptest.NewRequest(http.MethodPut, "/v1/uploads/"+id+"/blob", body)
 			if ct != "" {
 				req.Header.Set("Content-Type", ct)
 			}
@@ -492,20 +667,29 @@ func TestVibeUploadsWebhook(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, req)
+
 			return rec
 		}
 		getBlob := func(tok, id string) *httptest.ResponseRecorder {
 			t.Helper()
-			req := httptest.NewRequest("GET", "/v1/uploads/"+id+"/blob", nil)
+			req := httptest.NewRequest(http.MethodGet, "/v1/uploads/"+id+"/blob", nil)
 			if tok != "" {
 				req.Header.Set("Authorization", "Bearer "+tok)
 			}
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, req)
+
 			return rec
 		}
 		tokB, _ := registerToken(t, s, "blobb@x.t")
-		rec := doReq(t, s, "POST", "/v1/uploads", tok, map[string]any{"filename": "a.png", "content_type": "image/png", "size_bytes": 4})
+		rec := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/uploads",
+			tok,
+			map[string]any{"filename": "a.png", "content_type": "image/png", "size_bytes": 4},
+		)
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("create code=%d body=%s", rec.Code, rec.Body.String())
 		}
@@ -513,9 +697,13 @@ func TestVibeUploadsWebhook(t *testing.T) {
 			UploadID string `json:"upload_id"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &up)
-		confEarly := doReq(t, s, "POST", "/v1/uploads/"+up.UploadID+"/confirm", tok, nil)
+		confEarly := doReq(t, s, http.MethodPost, "/v1/uploads/"+up.UploadID+"/confirm", tok, nil)
 		if confEarly.Code != http.StatusConflict {
-			t.Fatalf("confirm before PUT=%d, want 409 body=%s", confEarly.Code, confEarly.Body.String())
+			t.Fatalf(
+				"confirm before PUT=%d, want 409 body=%s",
+				confEarly.Code,
+				confEarly.Body.String(),
+			)
 		}
 		var earlyErr struct {
 			Code    string `json:"code"`
@@ -523,7 +711,12 @@ func TestVibeUploadsWebhook(t *testing.T) {
 		}
 		_ = json.Unmarshal(confEarly.Body.Bytes(), &earlyErr)
 		if earlyErr.Code != "conflict" {
-			t.Fatalf("confirm before PUT code=%q, want %q body=%s", earlyErr.Code, "conflict", confEarly.Body.String())
+			t.Fatalf(
+				"confirm before PUT code=%q, want %q body=%s",
+				earlyErr.Code,
+				"conflict",
+				confEarly.Body.String(),
+			)
 		}
 		if got := getBlob("", up.UploadID); got.Code != http.StatusNotFound {
 			t.Fatalf("GET before PUT=%d, want 404", got.Code)
@@ -531,22 +724,47 @@ func TestVibeUploadsWebhook(t *testing.T) {
 		if got := getBlob("", "nope"); got.Code != http.StatusNotFound {
 			t.Fatalf("GET unknown=%d, want 404", got.Code)
 		}
-		if got := putBlob("", up.UploadID, "image/png", []byte{1, 2, 3, 4}); got.Code != http.StatusUnauthorized {
+		if got := putBlob(
+			"",
+			up.UploadID,
+			"image/png",
+			[]byte{1, 2, 3, 4},
+		); got.Code != http.StatusUnauthorized {
 			t.Fatalf("PUT unauth=%d, want 401", got.Code)
 		}
 		if got := putBlob(tok, "nope", "image/png", []byte{1}); got.Code != http.StatusNotFound {
 			t.Fatalf("PUT unknown=%d, want 404", got.Code)
 		}
-		if got := putBlob(tokB, up.UploadID, "image/png", []byte{1}); got.Code != http.StatusNotFound {
+		if got := putBlob(
+			tokB,
+			up.UploadID,
+			"image/png",
+			[]byte{1},
+		); got.Code != http.StatusNotFound {
 			t.Fatalf("PUT other user=%d, want 404", got.Code)
 		}
-		if got := putBlob(tok, up.UploadID, "text/plain", []byte("hi")); got.Code != http.StatusBadRequest {
+		if got := putBlob(
+			tok,
+			up.UploadID,
+			"text/plain",
+			[]byte("hi"),
+		); got.Code != http.StatusBadRequest {
 			t.Fatalf("PUT wrong type=%d, want 400", got.Code)
 		}
-		if got := putBlob(tok, up.UploadID, "image/jpeg", []byte{1}); got.Code != http.StatusBadRequest {
+		if got := putBlob(
+			tok,
+			up.UploadID,
+			"image/jpeg",
+			[]byte{1},
+		); got.Code != http.StatusBadRequest {
 			t.Fatalf("PUT mismatched type=%d, want 400", got.Code)
 		}
-		if got := putBlob(tok, up.UploadID, "image/png", bytes.Repeat([]byte{7}, (5<<20)+1)); got.Code != http.StatusRequestEntityTooLarge {
+		if got := putBlob(
+			tok,
+			up.UploadID,
+			"image/png",
+			bytes.Repeat([]byte{7}, (5<<20)+1),
+		); got.Code != http.StatusRequestEntityTooLarge {
 			t.Fatalf("PUT oversize=%d, want 413", got.Code)
 		}
 		want := []byte{1, 2, 3, 4}
@@ -574,7 +792,7 @@ func TestVibeUploadsWebhook(t *testing.T) {
 		if !bytes.Equal(got.Body.Bytes(), want) {
 			t.Fatal("GET bytes differ")
 		}
-		conf := doReq(t, s, "POST", "/v1/uploads/"+up.UploadID+"/confirm", tok, nil)
+		conf := doReq(t, s, http.MethodPost, "/v1/uploads/"+up.UploadID+"/confirm", tok, nil)
 		if conf.Code != http.StatusOK {
 			t.Fatalf("confirm code=%d body=%s", conf.Code, conf.Body.String())
 		}
@@ -582,7 +800,7 @@ func TestVibeUploadsWebhook(t *testing.T) {
 		if got2.Code != http.StatusOK || !bytes.Equal(got2.Body.Bytes(), want) {
 			t.Fatalf("GET after confirm code=%d", got2.Code)
 		}
-		del := doReq(t, s, "DELETE", "/v1/uploads/"+up.UploadID, tok, nil)
+		del := doReq(t, s, http.MethodDelete, "/v1/uploads/"+up.UploadID, tok, nil)
 		if del.Code != http.StatusNoContent {
 			t.Fatalf("delete code=%d", del.Code)
 		}
@@ -591,7 +809,12 @@ func TestVibeUploadsWebhook(t *testing.T) {
 		}
 	})
 	t.Run("webhook bad sig 401 + good 200", func(t *testing.T) {
-		bad := httptest.NewRequest("POST", "/v1/webhooks/payment", bytes.NewBufferString(`{"provider":"stub","payload":{}}`))
+		t.Parallel()
+		bad := httptest.NewRequest(
+			http.MethodPost,
+			"/v1/webhooks/payment",
+			bytes.NewBufferString(`{"provider":"stub","payload":{}}`),
+		)
 		rec := httptest.NewRecorder()
 		s.Handler().ServeHTTP(rec, bad)
 		if rec.Code != http.StatusUnauthorized {
@@ -607,31 +830,61 @@ func TestAdmin(t *testing.T) {
 	s.Store.SeedAdmin("admin@alkogoose.local", hash)
 	_, _ = registerToken(t, s, "boss@x.t")
 	admin2, _ := s.Store.UserByEmail("boss@x.t")
-	admin2, _ = s.Store.SetUserRole(admin2.ID, "admin")
-	adminTok, err := s.Auth.SignAccess(admin2.ID, []string{"admin"})
+	admin2, _ = s.Store.SetUserRole(admin2.ID, auth.AdminRole)
+	adminTok, err := s.Auth.SignAccess(admin2.ID, []auth.UserRole{auth.AdminRole})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Run("non-admin 403", func(t *testing.T) {
-		if code := doReq(t, s, "GET", "/v1/admin/users", buyerTok, nil).Code; code != http.StatusForbidden {
+		if code := doReq(
+			t,
+			s,
+			http.MethodGet,
+			"/v1/admin/users",
+			buyerTok,
+			nil,
+		).Code; code != http.StatusForbidden {
 			t.Fatalf("code=%d", code)
 		}
 	})
 	t.Run("users list/get/roles", func(t *testing.T) {
-		if code := doReq(t, s, "GET", "/v1/admin/users", adminTok, nil).Code; code != http.StatusOK {
+		t.Parallel()
+		if code := doReq(
+			t,
+			s,
+			http.MethodGet,
+			"/v1/admin/users",
+			adminTok,
+			nil,
+		).Code; code != http.StatusOK {
 			t.Fatalf("list code=%d", code)
 		}
 		b, _ := s.Store.UserByEmail("buyer@x.t")
-		if code := doReq(t, s, "GET", "/v1/admin/users/"+b.ID, adminTok, nil).Code; code != http.StatusOK {
+		if code := doReq(
+			t,
+			s,
+			http.MethodGet,
+			"/v1/admin/users/"+b.ID,
+			adminTok,
+			nil,
+		).Code; code != http.StatusOK {
 			t.Fatalf("get code=%d", code)
 		}
-		rec := doReq(t, s, "POST", "/v1/admin/users/"+b.ID+"/roles", adminTok, map[string]string{"role": "admin"})
+		rec := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/admin/users/"+b.ID+"/roles",
+			adminTok,
+			map[string]auth.UserRole{"role": auth.AdminRole},
+		)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
 	})
 	t.Run("products crud", func(t *testing.T) {
-		rec := doReq(t, s, "POST", "/v1/admin/products", adminTok, map[string]any{
+		t.Parallel()
+		rec := doReq(t, s, http.MethodPost, "/v1/admin/products", adminTok, map[string]any{
 			"sku": "NEW-1", "name": "New", "kind": "wine",
 			"price": map[string]any{"amount_minor": 500, "currency": "RUB"},
 		})
@@ -642,20 +895,42 @@ func TestAdmin(t *testing.T) {
 			ID string `json:"id"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &p)
-		if code := doReq(t, s, "GET", "/v1/admin/products", adminTok, nil).Code; code != http.StatusOK {
+		if code := doReq(
+			t,
+			s,
+			http.MethodGet,
+			"/v1/admin/products",
+			adminTok,
+			nil,
+		).Code; code != http.StatusOK {
 			t.Fatalf("list code=%d", code)
 		}
-		if code := doReq(t, s, "GET", "/v1/admin/products/"+p.ID, adminTok, nil).Code; code != http.StatusOK {
+		if code := doReq(
+			t,
+			s,
+			http.MethodGet,
+			"/v1/admin/products/"+p.ID,
+			adminTok,
+			nil,
+		).Code; code != http.StatusOK {
 			t.Fatalf("get code=%d", code)
 		}
-		patch := doReq(t, s, "PATCH", "/v1/admin/products/"+p.ID, adminTok, map[string]string{"name": "New2"})
+		patch := doReq(
+			t,
+			s,
+			http.MethodPatch,
+			"/v1/admin/products/"+p.ID,
+			adminTok,
+			map[string]string{"name": "New2"},
+		)
 		if patch.Code != http.StatusOK {
 			t.Fatalf("patch code=%d body=%s", patch.Code, patch.Body.String())
 		}
 	})
 	t.Run("order status + refund", func(t *testing.T) {
+		t.Parallel()
 		btok, _ := registerToken(t, s, "refund@x.t")
-		list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+		list := doReq(t, s, http.MethodGet, "/v1/catalog", "", nil)
 		var cat struct {
 			Items []struct {
 				ID string `json:"id"`
@@ -663,20 +938,34 @@ func TestAdmin(t *testing.T) {
 		}
 		_ = json.Unmarshal(list.Body.Bytes(), &cat)
 		pickShop(t, s, btok)
-		_ = doReq(t, s, "PUT", "/v1/cart", btok, map[string]any{
+		_ = doReq(t, s, http.MethodPut, "/v1/cart", btok, map[string]any{
 			"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 		})
-		rec := doReq(t, s, "POST", "/v1/orders", btok, map[string]string{"slot": ""})
+		rec := doReq(t, s, http.MethodPost, "/v1/orders", btok, map[string]string{"slot": ""})
 		var o struct {
 			ID string `json:"id"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &o)
-		st := doReq(t, s, "PATCH", "/v1/admin/orders/"+o.ID+"/status", adminTok, map[string]string{"status": "delivering"})
+		st := doReq(
+			t,
+			s,
+			http.MethodPatch,
+			"/v1/admin/orders/"+o.ID+"/status",
+			adminTok,
+			map[string]string{"status": "delivering"},
+		)
 		if st.Code != http.StatusOK {
 			t.Fatalf("status code=%d body=%s", st.Code, st.Body.String())
 		}
-		_ = doReq(t, s, "POST", "/v1/orders/"+o.ID+"/pay", btok, map[string]string{"provider": "stub"})
-		ref := doReq(t, s, "POST", "/v1/admin/orders/"+o.ID+"/refund", adminTok, nil)
+		_ = doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/orders/"+o.ID+"/pay",
+			btok,
+			map[string]string{"provider": "stub"},
+		)
+		ref := doReq(t, s, http.MethodPost, "/v1/admin/orders/"+o.ID+"/refund", adminTok, nil)
 		if ref.Code != http.StatusOK {
 			t.Fatalf("refund code=%d body=%s", ref.Code, ref.Body.String())
 		}

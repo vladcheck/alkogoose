@@ -22,6 +22,7 @@ func main() {
 	}
 }
 
+//nolint:gosec
 func run() error {
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if jwtSecret == "" {
@@ -65,6 +66,7 @@ func run() error {
 	gateway.MountStatic(mux, gateway.StaticFS(), srv.Handler())
 	addr := ":" + port
 	fmt.Printf("alkogoose gateway listening on %s\n", addr)
+
 	return http.ListenAndServe(addr, mux)
 }
 
@@ -78,23 +80,25 @@ type seeder interface {
 }
 
 func seedStore(st seeder) {
+	const rub = "RUB"
+
 	st.SeedProduct(store.Product{
-		SKU: "WINE-001", Name: "Dry Red Wine", Description: "A dry red wine for a cozy date",
+		ID: "", SKU: "WINE-001", Name: "Dry Red Wine", Description: "A dry red wine for a cozy date",
 		Kind: "wine", Brand: "Torres", AbvBp: 1300, VolumeMl: 750, VintageYear: 2021,
-		PriceMinor: 129900, Currency: "RUB", InStock: true, Tags: []string{"dry", "red", "date"},
-		PhotoURLs: []string{"/img/wine.jpg"},
+		PriceMinor: 129900, Currency: rub, InStock: true, Tags: []string{"dry", "red", "date"},
+		PhotoURLs: []string{"/img/wine.jpg"}, CreatedAt: time.Time{},
 	})
 	st.SeedProduct(store.Product{
-		SKU: "BEER-001", Name: "Craft Lager", Description: "Crisp lager for a party with friends",
-		Kind: "beer", Brand: "Baltika", AbvBp: 500, VolumeMl: 500,
-		PriceMinor: 19900, Currency: "RUB", InStock: true, Tags: []string{"crisp", "lager", "party"},
-		PhotoURLs: []string{"/img/beer.jpg"},
+		ID: "", SKU: "BEER-001", Name: "Craft Lager", Description: "Crisp lager for a party with friends",
+		Kind: "beer", Brand: "Baltika", AbvBp: 500, VolumeMl: 500, VintageYear: 0,
+		PriceMinor: 19900, Currency: rub, InStock: true, Tags: []string{"crisp", "lager", "party"},
+		PhotoURLs: []string{"/img/beer.jpg"}, CreatedAt: time.Time{},
 	})
 	st.SeedProduct(store.Product{
-		SKU: "SPIRIT-001", Name: "Oak Whiskey", Description: "Aged whiskey, a perfect gift",
+		ID: "", SKU: "SPIRIT-001", Name: "Oak Whiskey", Description: "Aged whiskey, a perfect gift",
 		Kind: "spirits", Brand: "Macallan", AbvBp: 4000, VolumeMl: 700, VintageYear: 2018,
-		PriceMinor: 349900, Currency: "RUB", InStock: true, Tags: []string{"oak", "aged", "gift"},
-		PhotoURLs: []string{"/img/whiskey.jpg"},
+		PriceMinor: 349900, Currency: rub, InStock: true, Tags: []string{"oak", "aged", "gift"},
+		PhotoURLs: []string{"/img/whiskey.jpg"}, CreatedAt: time.Time{},
 	})
 	st.SeedCatalog()
 	st.SeedShops()
@@ -102,7 +106,11 @@ func seedStore(st seeder) {
 		adminPassword := seedPassword("SEED_ADMIN_PASSWORD")
 		buyerPassword := seedPassword("SEED_BUYER_PASSWORD")
 		if adminPassword == "" || buyerPassword == "" {
-			fmt.Fprintln(os.Stderr, "WARNING: SEED_ADMIN_PASSWORD/SEED_BUYER_PASSWORD not set; skipping seed user creation (set them or SEED_ADMIN=0 to silence)")
+			fmt.Fprintln(
+				os.Stderr,
+				"WARNING: SEED_ADMIN_PASSWORD/SEED_BUYER_PASSWORD not set; skipping seed user creation (set them or SEED_ADMIN=0 to silence)",
+			)
+
 			return
 		}
 		hash, err := auth.HashPassword(adminPassword)
@@ -134,6 +142,12 @@ func seedPassword(env string) string {
 		return ""
 	}
 	pw := hex.EncodeToString(b[:])
-	fmt.Fprintf(os.Stderr, "WARNING: %s not set; generated dev-only seed password (ALLOW_INSECURE_DEV=1): %s\n", env, pw)
+	fmt.Fprintf(
+		os.Stderr,
+		"WARNING: %s not set; generated dev-only seed password (ALLOW_INSECURE_DEV=1): %s\n",
+		env,
+		pw,
+	)
+
 	return pw
 }

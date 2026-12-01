@@ -1,8 +1,13 @@
 package store
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/vladcheck/alkogoose/internal/auth"
+)
 
 func TestSeedUsers(t *testing.T) {
+	t.Parallel()
 	s := NewMemory()
 	if got := s.SeedUsers("h1", "h2"); got != 20 {
 		t.Fatalf("first SeedUsers=%d, want 20", got)
@@ -16,17 +21,17 @@ func TestSeedUsers(t *testing.T) {
 	users, _ := s.ListUsers(1, total)
 	for _, u := range users {
 		switch u.Role {
-		case "admin":
+		case auth.AdminRole:
 			admins++
-		case "buyer":
+		case auth.BuyerRole:
 			buyers++
 		default:
-			t.Fatalf("user %s has unexpected role %q", u.Email, u.Role)
+			t.Fatalf("user %s has unexpected role %q", u.Email, u.RoleString())
 		}
 		if s.ProfileOf(u.ID).FullName == "" {
 			t.Fatalf("user %s has empty FullName", u.Email)
 		}
-		if u.Role == "buyer" && len(s.AddressesOf(u.ID)) < 1 {
+		if u.Role == auth.BuyerRole && len(s.AddressesOf(u.ID)) < 1 {
 			t.Fatalf("buyer %s has no address", u.Email)
 		}
 	}
@@ -41,8 +46,8 @@ func TestSeedUsers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("admin@alkogoose.local missing: %v", err)
 	}
-	if admin.Role != "admin" {
-		t.Fatalf("admin@alkogoose.local role=%q, want admin", admin.Role)
+	if admin.Role != auth.AdminRole {
+		t.Fatalf("admin@alkogoose.local role=%q, want admin", admin.RoleString())
 	}
 
 	if got := s.SeedUsers("h1", "h2"); got != 0 {

@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -12,6 +13,7 @@ type contextKey struct{}
 // FromContext returns the authenticated Claims, if present.
 func FromContext(ctx context.Context) (Claims, bool) {
 	c, ok := ctx.Value(contextKey{}).(Claims)
+
 	return c, ok
 }
 
@@ -23,11 +25,13 @@ func (m *Manager) RequireAuth(next http.Handler) http.Handler {
 		tok, ok := strings.CutPrefix(h, "Bearer ")
 		if !ok || tok == "" {
 			writeUnauthorized(w)
+
 			return
 		}
 		c, err := m.ParseAccess(tok)
 		if err != nil {
 			writeUnauthorized(w)
+
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), contextKey{}, c)))
@@ -35,14 +39,13 @@ func (m *Manager) RequireAuth(next http.Handler) http.Handler {
 }
 
 // RequireRole enforces that the authenticated caller holds a role.
-func (m *Manager) RequireRole(role string, next http.Handler) http.Handler {
+func (m *Manager) RequireRole(role UserRole, next http.Handler) http.Handler {
 	return m.RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, _ := FromContext(r.Context())
-		for _, rr := range c.Roles {
-			if rr == role {
-				next.ServeHTTP(w, r)
-				return
-			}
+		if slices.Contains(c.Roles, role) {
+			next.ServeHTTP(w, r)
+
+			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusForbidden)

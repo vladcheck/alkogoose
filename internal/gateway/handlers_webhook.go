@@ -16,6 +16,7 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 	raw, err := io.ReadAll(r.Body)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "cannot read body")
+
 		return
 	}
 	mac := hmac.New(sha256.New, []byte(s.WebhookSecret))
@@ -24,6 +25,7 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 	got := r.Header.Get("X-Signature")
 	if s.WebhookSecret == "" || got == "" || !hmac.Equal([]byte(want), []byte(got)) {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "bad webhook signature")
+
 		return
 	}
 	var body struct {
@@ -37,6 +39,7 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.Unmarshal(raw, &body); err != nil || body.Provider == "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", "provider and payload required")
+
 		return
 	}
 	paymentID := body.Payload.PaymentID
@@ -47,10 +50,12 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if paymentID == "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", "payment_id or order_id required")
+
 		return
 	}
 	if _, err := s.Store.PaymentByID(paymentID); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "unknown payment")
+
 		return
 	}
 	// Only success transitions the order; anything else is acked without change.
@@ -64,6 +69,7 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 				ack["payment_id"] = paymentID
 				ack["processed"] = false
 				writeJSON(w, http.StatusOK, ack)
+
 				return
 			}
 		} else if p, err := s.Store.PaymentByID(paymentID); err == nil {
@@ -76,7 +82,10 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 // webhookDeadLines falls back to the order's own lines with live counts when
 // the race recompute comes back empty (stock recovered after the conflict),
 // so the ack still names what cannot be retried.
-func (s *Server) webhookDeadLines(paymentID string, items []store.StockShortage) []store.StockShortage {
+func (s *Server) webhookDeadLines(
+	paymentID string,
+	items []store.StockShortage,
+) []store.StockShortage {
 	if len(items) > 0 {
 		return items
 	}
@@ -88,5 +97,6 @@ func (s *Server) webhookDeadLines(paymentID string, items []store.StockShortage)
 	if err != nil {
 		return items
 	}
+
 	return s.unpayableDeadLines(o)
 }

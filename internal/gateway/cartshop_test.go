@@ -15,7 +15,7 @@ func decodeBody(t *testing.T, recBody []byte, v any) {
 
 func firstTwoCatalogIDs(t *testing.T, s *Server) (string, string) {
 	t.Helper()
-	list := doReq(t, s, "GET", "/v1/catalog", "", nil)
+	list := doReq(t, s, http.MethodGet, "/v1/catalog", "", nil)
 	var cat struct {
 		Items []struct {
 			ID string `json:"id"`
@@ -25,6 +25,7 @@ func firstTwoCatalogIDs(t *testing.T, s *Server) (string, string) {
 	if len(cat.Items) < 2 {
 		t.Fatal("need at least two catalog products")
 	}
+
 	return cat.Items[0].ID, cat.Items[1].ID
 }
 
@@ -36,7 +37,7 @@ func TestCartShopEndpoints(t *testing.T) {
 	pid := firstCatalogID(t, s)
 	shops := s.Store.ListShops()
 
-	get := doReq(t, s, "GET", "/v1/cart", tok, nil)
+	get := doReq(t, s, http.MethodGet, "/v1/cart", tok, nil)
 	var cv struct {
 		ShopID string `json:"shop_id"`
 		Items  []any  `json:"items"`
@@ -45,10 +46,17 @@ func TestCartShopEndpoints(t *testing.T) {
 	if cv.ShopID != "" {
 		t.Fatalf("fresh cart shop_id = %q, want empty", cv.ShopID)
 	}
-	if rec := doReq(t, s, "PUT", "/v1/cart/shop", tok, map[string]string{"shop_id": "nope"}); rec.Code != http.StatusBadRequest {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodPut,
+		"/v1/cart/shop",
+		tok,
+		map[string]string{"shop_id": "nope"},
+	); rec.Code != http.StatusBadRequest {
 		t.Fatalf("unknown shop code=%d, want 400", rec.Code)
 	}
-	rec := doReq(t, s, "PUT", "/v1/cart/shop", tok, map[string]string{"shop_id": shops[0].ID})
+	rec := doReq(t, s, http.MethodPut, "/v1/cart/shop", tok, map[string]string{"shop_id": shops[0].ID})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("pick shop code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -61,11 +69,12 @@ func TestCartShopEndpoints(t *testing.T) {
 		} `json:"shop"`
 	}
 	decodeBody(t, rec.Body.Bytes(), &picked)
-	if picked.ShopID != shops[0].ID || picked.Shop.ID != shops[0].ID || picked.Shop.Name == "" || picked.Shop.AddressLine == "" {
+	if picked.ShopID != shops[0].ID || picked.Shop.ID != shops[0].ID || picked.Shop.Name == "" ||
+		picked.Shop.AddressLine == "" {
 		t.Fatalf("picked view = %+v, want shop readable", picked)
 	}
 	// Switching shops via PUT /v1/cart writes the new lines at the new shop.
-	rec = doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
+	rec = doReq(t, s, http.MethodPut, "/v1/cart", tok, map[string]any{
 		"shop_id": shops[1].ID,
 		"items":   []any{map[string]any{"product_id": pid, "qty": 1}},
 	})
@@ -81,7 +90,7 @@ func TestCartShopEndpoints(t *testing.T) {
 		t.Fatalf("switch view = %+v", sw)
 	}
 	// Switching back with no items wipes (no carry-over).
-	rec = doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{"shop_id": shops[0].ID})
+	rec = doReq(t, s, http.MethodPut, "/v1/cart", tok, map[string]any{"shop_id": shops[0].ID})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("switch-back code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -90,7 +99,7 @@ func TestCartShopEndpoints(t *testing.T) {
 		t.Fatalf("switch must wipe lines, view = %+v", sw)
 	}
 	// Over-qty at the picked shop is rejected with the live count.
-	rec = doReq(t, s, "PUT", "/v1/cart", tok, map[string]any{
+	rec = doReq(t, s, http.MethodPut, "/v1/cart", tok, map[string]any{
 		"items": []any{map[string]any{"product_id": pid, "qty": 100}},
 	})
 	if rec.Code != http.StatusConflict {
@@ -109,7 +118,8 @@ func TestCartShopEndpoints(t *testing.T) {
 	if conflict.Code != "stock_conflict" || len(conflict.DeadLines) != 1 {
 		t.Fatalf("conflict = %+v", conflict)
 	}
-	if conflict.DeadLines[0].Have != s.Store.StockOf(pid, shops[0].ID) || conflict.DeadLines[0].Want != 100 {
+	if conflict.DeadLines[0].Have != s.Store.StockOf(pid, shops[0].ID) ||
+		conflict.DeadLines[0].Want != 100 {
 		t.Fatalf("dead line = %+v", conflict.DeadLines[0])
 	}
 }

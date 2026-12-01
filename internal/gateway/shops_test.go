@@ -7,10 +7,11 @@ import (
 
 // Ticket #9: GET /v1/shops serves the picker roster with q search + limit.
 func TestShopList(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	get := func(query string) []map[string]any {
 		t.Helper()
-		rec := doReq(t, s, "GET", "/v1/shops"+query, "", nil)
+		rec := doReq(t, s, http.MethodGet, "/v1/shops"+query, "", nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("GET /v1/shops%s code=%d body=%s", query, rec.Code, rec.Body.String())
 		}
@@ -21,6 +22,7 @@ func TestShopList(t *testing.T) {
 		if out.Shops == nil {
 			t.Fatalf("shops is null, want an array")
 		}
+
 		return out.Shops
 	}
 	all := get("")
@@ -40,7 +42,11 @@ func TestShopList(t *testing.T) {
 	if got := get("?q=ALKOgoose"); len(got) != 3 {
 		t.Fatalf("case-insensitive q matched %d shops, want 3", len(got))
 	}
-	if got := get("?q=" + "%D0%B4%D0%BC%D0%B8%D1%82%D1%80%D0%BE%D0%B2%D1%81%D0%BA%D0%BE%D0%B5"); len(got) != 1 {
+	if got := get(
+		"?q=" + "%D0%B4%D0%BC%D0%B8%D1%82%D1%80%D0%BE%D0%B2%D1%81%D0%BA%D0%BE%D0%B5",
+	); len(
+		got,
+	) != 1 {
 		t.Fatalf("address-line q matched %d shops, want 1", len(got))
 	}
 	if got := get("?q=no-such-shop"); len(got) != 0 {

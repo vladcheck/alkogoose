@@ -3,14 +3,16 @@ package store_test
 import (
 	"testing"
 
+	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/store"
 )
 
 func TestSeedAdminIdempotent(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
 	a1 := s.SeedAdmin("admin@x.t", "h")
-	if a1.Role != "admin" {
-		t.Fatalf("role=%q", a1.Role)
+	if a1.Role != auth.AdminRole {
+		t.Fatalf("role=%q", a1.RoleString())
 	}
 	a2 := s.SeedAdmin("admin@x.t", "h2")
 	if a2.ID != a1.ID {
@@ -26,6 +28,7 @@ func TestSeedAdminIdempotent(t *testing.T) {
 }
 
 func TestFeedbacksRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
 	if n := len(s.Feedbacks()); n != 0 {
 		t.Fatalf("initial feedbacks=%d", n)

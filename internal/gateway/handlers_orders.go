@@ -13,9 +13,18 @@ func (s *Server) liveDeadLines(o store.Order) []store.StockShortage {
 	var out []store.StockShortage
 	for _, it := range o.Items {
 		if have := s.Store.StockOf(it.ProductID, o.ShopID); have < it.Qty {
-			out = append(out, store.StockShortage{ProductID: it.ProductID, Name: it.Name, Want: it.Qty, Have: have})
+			out = append(
+				out,
+				store.StockShortage{
+					ProductID: it.ProductID,
+					Name:      it.Name,
+					Want:      it.Qty,
+					Have:      have,
+				},
+			)
 		}
 	}
+
 	return out
 }
 
@@ -34,6 +43,7 @@ func (s *Server) unpayableDeadLines(o store.Order) []store.StockShortage {
 			Have: s.Store.StockOf(it.ProductID, o.ShopID),
 		})
 	}
+
 	return out
 }
 
@@ -48,6 +58,7 @@ func stockConflictBody(dead []store.StockShortage) map[string]any {
 			"want": d.Want, "have": d.Have,
 		})
 	}
+
 	return map[string]any{
 		"code": "stock_conflict", "message": "insufficient stock: first successful payment wins",
 		"dead_lines": items,
@@ -64,6 +75,7 @@ func (s *Server) handleOrderCreate(w http.ResponseWriter, r *http.Request) {
 	u, ok := currentUser(s, r)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+
 		return
 	}
 	// Pickup checkout: no address input on the order path, the snapshot
@@ -73,28 +85,45 @@ func (s *Server) handleOrderCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+
 		return
 	}
 	o, err := s.Store.CreateOrderFromCart(u.ID, body.Slot)
 	if err != nil {
 		if errors.Is(err, store.ErrEmptyCart) {
 			writeErr(w, 422, "unprocessable", "cart is empty")
+
 			return
 		}
 		if errors.Is(err, store.ErrNoShop) {
-			writeJSON(w, 422, map[string]any{"code": "no_shop", "message": "pick a shop before checkout"})
+			writeJSON(
+				w,
+				422,
+				map[string]any{"code": "no_shop", "message": "pick a shop before checkout"},
+			)
+
 			return
 		}
 		if errors.Is(err, store.ErrSlotBusy) {
-			writeJSON(w, http.StatusConflict, map[string]any{"code": "slot_busy", "message": "slot is busy", "suggested_slot": s.Store.SuggestSlot(body.Slot)})
+			writeJSON(
+				w,
+				http.StatusConflict,
+				map[string]any{
+					"code":           "slot_busy",
+					"message":        "slot is busy",
+					"suggested_slot": s.Store.SuggestSlot(body.Slot),
+				},
+			)
+
 			return
 		}
-		var shortage *store.InsufficientStockError
-		if errors.As(err, &shortage) {
+		if shortage, ok := errors.AsType[*store.InsufficientStockError](err); ok {
 			writeStockConflict(w, shortage.Items)
+
 			return
 		}
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+
 		return
 	}
 	writeJSON(w, http.StatusCreated, toOrderView(o))
@@ -104,23 +133,21 @@ func (s *Server) handleOrderList(w http.ResponseWriter, r *http.Request) {
 	u, ok := currentUser(s, r)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+
 		return
 	}
 	pageN, size, errMsg := parsePage(r)
 	if errMsg != "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", errMsg)
+
 		return
 	}
 	orders := s.Store.OrdersOf(u.ID)
 	total := len(orders)
 	start := (pageN - 1) * size
-	if start > total {
-		start = total
-	}
+	start = min(start, total)
 	end := start + size
-	if end > total {
-		end = total
-	}
+	end = min(end, total)
 	orders = orders[start:end]
 	out := make([]any, 0, len(orders))
 	for _, o := range orders {
@@ -136,11 +163,13 @@ func (s *Server) handleOrderGet(w http.ResponseWriter, r *http.Request) {
 	u, ok := currentUser(s, r)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+
 		return
 	}
 	o, err := s.Store.OrderByID(r.PathValue("id"))
 	if err != nil || o.UserID != u.ID {
 		writeErr(w, http.StatusNotFound, "not_found", "order not found")
+
 		return
 	}
 	writeJSON(w, http.StatusOK, s.orderWithPayment(o))
@@ -150,15 +179,23 @@ func (s *Server) handleOrderCancel(w http.ResponseWriter, r *http.Request) {
 	u, ok := currentUser(s, r)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+
 		return
 	}
 	o, err := s.Store.CancelOrder(u.ID, r.PathValue("id"))
 	if err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			writeErr(w, http.StatusConflict, "conflict", "order cannot be cancelled in its current state")
+			writeErr(
+				w,
+				http.StatusConflict,
+				"conflict",
+				"order cannot be cancelled in its current state",
+			)
+
 			return
 		}
 		writeErr(w, http.StatusNotFound, "not_found", "order not found")
+
 		return
 	}
 	writeJSON(w, http.StatusOK, toOrderView(o))
@@ -168,16 +205,19 @@ func (s *Server) handleOrderPay(w http.ResponseWriter, r *http.Request) {
 	u, ok := currentUser(s, r)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+
 		return
 	}
 	o, err := s.Store.OrderByID(r.PathValue("id"))
 	if err != nil || o.UserID != u.ID {
 		writeErr(w, http.StatusNotFound, "not_found", "order not found")
+
 		return
 	}
 	// A conflicted order stays unpayable: retry is refused, recreate instead.
 	if o.Status == "unpayable" {
 		writeStockConflict(w, s.unpayableDeadLines(o))
+
 		return
 	}
 	var body struct {
@@ -185,15 +225,18 @@ func (s *Server) handleOrderPay(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := decodeJSON(r, &body); err != nil || body.Provider == "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", "provider is required")
+
 		return
 	}
 	pay, err := s.Store.CreatePayment(o.ID, o.TotalMinor, o.Currency, body.Provider)
 	if err != nil {
 		if errors.Is(err, store.ErrUnpayable) {
 			writeStockConflict(w, s.unpayableDeadLines(o))
+
 			return
 		}
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+
 		return
 	}
 	// Stub provider: immediate success. Stock is decremented atomically
@@ -201,16 +244,17 @@ func (s *Server) handleOrderPay(w http.ResponseWriter, r *http.Request) {
 	// unpayable and names the dead lines, the payment stays pending so no
 	// money moves (cart untouched).
 	if err := s.Store.MarkPaymentSucceeded(pay.ID, "stub-"+pay.ID); err != nil {
-		var shortage *store.InsufficientStockError
-		if errors.As(err, &shortage) {
+		if shortage, ok := errors.AsType[*store.InsufficientStockError](err); ok {
 			dead := shortage.Items
 			if len(dead) == 0 {
 				dead = s.unpayableDeadLines(o)
 			}
 			writeStockConflict(w, dead)
+
 			return
 		}
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+
 		return
 	}
 	s.Store.NotePaymentSucceeded(o.ID)
@@ -233,6 +277,7 @@ func (s *Server) handleOrderRecreate(w http.ResponseWriter, r *http.Request) {
 	u, ok := currentUser(s, r)
 	if !ok {
 		writeErr(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+
 		return
 	}
 	var body struct {
@@ -241,6 +286,7 @@ func (s *Server) handleOrderRecreate(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength != 0 {
 		if err := decodeJSON(r, &body); err != nil {
 			writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+
 			return
 		}
 	}
@@ -248,34 +294,65 @@ func (s *Server) handleOrderRecreate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeErr(w, http.StatusNotFound, "not_found", "order not found")
+
 			return
 		}
 		if errors.Is(err, store.ErrConflict) {
-			writeJSON(w, http.StatusConflict, map[string]any{"code": "not_unpayable", "message": "only an unpayable order can be recreated"})
+			writeJSON(
+				w,
+				http.StatusConflict,
+				map[string]any{
+					"code":    "not_unpayable",
+					"message": "only an unpayable order can be recreated",
+				},
+			)
+
 			return
 		}
 		if errors.Is(err, store.ErrEmptyCart) {
 			writeErr(w, 422, "unprocessable", "cart is empty after dropping dead lines")
+
 			return
 		}
 		if errors.Is(err, store.ErrNoShop) {
-			writeJSON(w, 422, map[string]any{"code": "no_shop", "message": "pick a shop before checkout"})
+			writeJSON(
+				w,
+				422,
+				map[string]any{"code": "no_shop", "message": "pick a shop before checkout"},
+			)
+
 			return
 		}
 		if errors.Is(err, store.ErrSlotBusy) {
-			writeJSON(w, http.StatusConflict, map[string]any{"code": "slot_busy", "message": "slot is busy", "suggested_slot": s.Store.SuggestSlot(body.Slot)})
+			writeJSON(
+				w,
+				http.StatusConflict,
+				map[string]any{
+					"code":           "slot_busy",
+					"message":        "slot is busy",
+					"suggested_slot": s.Store.SuggestSlot(body.Slot),
+				},
+			)
+
 			return
 		}
 		if errors.Is(err, store.ErrShopConflict) {
-			writeJSON(w, http.StatusConflict, map[string]any{"code": "shop_conflict", "message": err.Error()})
+			writeJSON(
+				w,
+				http.StatusConflict,
+				map[string]any{"code": "shop_conflict", "message": err.Error()},
+			)
+
 			return
 		}
 		var shortage *store.InsufficientStockError
 		if errors.As(err, &shortage) {
 			writeStockConflict(w, shortage.Items)
+
 			return
 		}
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+
 		return
 	}
 	writeJSON(w, http.StatusCreated, toOrderView(o))

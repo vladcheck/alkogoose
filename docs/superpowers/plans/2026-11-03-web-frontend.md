@@ -33,6 +33,7 @@
 ### Task F0: Scaffold — web shell, api client, auth, ui kit
 
 **Files:**
+
 - Create: `web/package.json`, `web/.nvmrc`, `web/index.html`, `web/vite.config.ts`, `web/vitest.config.ts`, `web/tsconfig.json`, `web/eslint.config.js`, `web/README.md`
 - Create: `web/src/main.tsx`, `web/src/App.tsx`, `web/src/router.tsx`
 - Create: `web/src/api/types.ts`, `web/src/api/client.ts`, `web/src/api/endpoints.ts`
@@ -42,6 +43,7 @@
 - Test: `web/src/api/*.test.ts(x)`, `web/src/auth/*.test.tsx`, `web/src/ui/*.test.tsx`
 
 **Interfaces:**
+
 - Consumes: api/swagger.yaml (contract), web/DESIGN.md (tokens).
 - Produces: `ApiClient` (request with auto-refresh), `useSession()`, `<RequireAuth>`, `<RequireAdmin>`, UI kit (Button/Input/Card/Table/Badge/Skeleton/Banner/Modal/PriceTag), MSW handlers + factories for zones.
 
@@ -55,9 +57,11 @@
 ### Task F1: Zone public — catalog, product, vibe, auth pages
 
 **Files:**
+
 - Create: `web/src/routes/public/*.tsx` + `*.test.tsx` (Catalog, Product, Vibe, Login, Register, NotFound).
 
 **Interfaces:**
+
 - Consumes: F0 (client, session, UI kit, MSW).
 - Produces: 6 public routes wired in router.tsx.
 
@@ -69,9 +73,11 @@
 ### Task F2: Zone private — cart, checkout, orders, profile
 
 **Files:**
+
 - Create: `web/src/routes/private/*.tsx` + `*.test.tsx` (Cart, Checkout, Orders, Order, Profile).
 
 **Interfaces:**
+
 - Consumes: F0. Produces: 5 guarded routes.
 
 - [ ] **Step 1 (TDD): MSW-backed tests per page incl. guard redirects.**
@@ -82,9 +88,11 @@
 ### Task F3: Zone admin — users, products, orders
 
 **Files:**
+
 - Create: `web/src/routes/admin/*.tsx` + `*.test.tsx` (AdminUsers, AdminProducts, AdminOrders).
 
 **Interfaces:**
+
 - Consumes: F0. Produces: 3 admin routes.
 
 - [ ] **Step 1 (TDD): MSW-backed tests incl. RequireAdmin redirect for buyer.**
@@ -95,10 +103,12 @@
 ### Task F4: Integrate — static serving, Dockerfile, CI, e2e
 
 **Files:**
+
 - Create: `internal/gateway/static.go`, `web/e2e/*.spec.ts`, `web/playwright.config.ts`
 - Modify: `Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`, `Makefile`, `README.md`, `cmd/gateway/main.go` (if needed for static route).
 
 **Interfaces:**
+
 - Consumes: F0-F3 (web/dist buildable).
 - Produces: prod serving + CI web/web-e2e jobs + green e2e.
 

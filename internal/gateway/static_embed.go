@@ -23,4 +23,6 @@ func staticFS() fs.FS {
 }
 
 // StaticFS is the exported accessor for cmd/gateway wiring.
-func StaticFS() fs.FS { return staticFS() }
+func StaticFS() fs.FS {
+	return staticFS()
+}

@@ -41,7 +41,9 @@ func dsnFromEnv() (string, error) {
 			return "", nil
 		}
 	}
-	return "", fmt.Errorf("DATABASE_URL is empty (or set PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE)")
+	return "", fmt.Errorf(
+		"DATABASE_URL is empty (or set PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE)",
+	)
 }
 
 func run() error {
@@ -57,11 +59,13 @@ func run() error {
 		if len(os.Args) != 2 {
 			return fmt.Errorf("usage: migrate up")
 		}
+
 		return db.MigrateUp(dsn)
 	case "down":
 		if len(os.Args) != 2 {
 			return fmt.Errorf("usage: migrate down")
 		}
+
 		return db.MigrateDown(dsn)
 	case "stamp":
 		var upTo int64
@@ -72,6 +76,7 @@ func run() error {
 			}
 			upTo = v
 		}
+
 		return db.Stamp(dsn, upTo)
 	default:
 		return fmt.Errorf("unknown command %q: want up|down|stamp", os.Args[1])
