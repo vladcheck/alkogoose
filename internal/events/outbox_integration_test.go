@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
@@ -29,7 +31,10 @@ import (
 const (
 	itTopic         = "alkogoose.orders.it"
 	itGroup         = "gateway-audit.it"
+	itBacklogTopic  = "alkogoose.orders.it.backlog"
+	itBacklogGroup  = "gateway-audit.it.backlog"
 	itKafkaHostPort = "19092"
+	itBacklogPort   = "19094"
 	itImageKafka    = "apache/kafka:3.9.0"
 	itImagePG       = "postgres:16-alpine"
 )
@@ -198,11 +203,11 @@ func itWaitAuditCount(t *testing.T, ctx context.Context, pool *pgxpool.Pool, wan
 // itConsumer runs the audit consumer with a supervisor: after a broker
 // outage RunConsumer returns an error, so the loop rejoins the group until
 // ctx ends.
-func itConsumer(t *testing.T, ctx context.Context, brokers []string, pool *pgxpool.Pool) {
+func itConsumer(t *testing.T, ctx context.Context, brokers []string, topic, group string, pool *pgxpool.Pool) {
 	t.Helper()
 	go func() {
 		for ctx.Err() == nil {
-			r := events.NewKafkaReader(brokers, itTopic, itGroup)
+			r := events.NewKafkaReader(brokers, topic, group)
 			err := events.RunConsumer(ctx, r, events.NewPostgresAuditRepo(pool), nil)
 			_ = r.Close()
 			if err == nil || ctx.Err() != nil {
@@ -217,10 +222,9 @@ func itConsumer(t *testing.T, ctx context.Context, brokers []string, pool *pgxpo
 	}()
 }
 
-// itJoinGrace waits out the group join before the first publish. This reader
-// uses LastOffset, so messages published before the first join are skipped;
-// production steady state (consumer runs continuously) is reproduced by
-// joining first, then publishing.
+// itJoinGrace waits out the group join before the first publish. Since the
+// reader starts from FirstOffset, backlog is read even without it; the grace
+// remains as harmless redundancy that shortens the join on a live broker.
 func itJoinGrace(t *testing.T, ctx context.Context) {
 	t.Helper()
 	select {
@@ -231,9 +235,9 @@ func itJoinGrace(t *testing.T, ctx context.Context) {
 }
 
 // itRelay runs the outbox relay until ctx ends.
-func itRelay(t *testing.T, ctx context.Context, st *store.Postgres, brokers []string) {
+func itRelay(t *testing.T, ctx context.Context, st *store.Postgres, brokers []string, topic string) {
 	t.Helper()
-	pub := events.NewKafkaPublisher(brokers, itTopic)
+	pub := events.NewKafkaPublisher(brokers, topic)
 	t.Cleanup(func() { _ = pub.Close() })
 	go func() {
 		_ = events.RunRelay(ctx, st, pub, nil)
@@ -254,9 +258,9 @@ func TestOutboxE2E_OrderToAudit(t *testing.T) {
 		t.Fatalf("audit pool: %v", err)
 	}
 	defer pool.Close()
-	itConsumer(t, ctx, brokers, pool)
+	itConsumer(t, ctx, brokers, itTopic, itGroup, pool)
 	itJoinGrace(t, ctx)
-	itRelay(t, ctx, st, brokers)
+	itRelay(t, ctx, st, brokers, itTopic)
 
 	_, orderA := itSeedOrder(t, st, "it-a@x.t")
 	o, err := st.OrderByID(orderA)
@@ -312,9 +316,9 @@ func TestBrokerDownThenUp_NoLoss(t *testing.T) {
 		t.Fatalf("audit pool: %v", err)
 	}
 	defer pool.Close()
-	itConsumer(t, ctx, brokers, pool)
+	itConsumer(t, ctx, brokers, itTopic, itGroup, pool)
 	itJoinGrace(t, ctx)
-	itRelay(t, ctx, st, brokers)
+	itRelay(t, ctx, st, brokers, itTopic)
 
 	_, order1 := itSeedOrder(t, st, "it-down-1@x.t")
 	rows := itWaitAuditCount(t, ctx, pool, 1, 90*time.Second)
@@ -365,5 +369,49 @@ func TestBrokerDownThenUp_NoLoss(t *testing.T) {
 	}
 	if left, err := st.ClaimOutboxBatch(ctx, 100); err != nil || len(left) != 0 {
 		t.Fatalf("outbox not drained after unpause: %d rows err=%v", len(left), err)
+	}
+}
+
+// TestFirstJoinReadsBacklog proves a fresh consumer group reads messages
+// published before its first join. With StartOffset=LastOffset the pre-join
+// message is skipped and this test fails with zero audit rows.
+func TestFirstJoinReadsBacklog(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 240*time.Second)
+	defer cancel()
+	_, dsn := itPostgres(t, ctx)
+	itKafka(t, ctx, itBacklogPort)
+	brokers := itBrokers(itBacklogPort)
+	if err := events.EnsureTopic(ctx, brokers, itBacklogTopic, 1, 1); err != nil {
+		t.Fatalf("ensure topic: %v", err)
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatalf("audit pool: %v", err)
+	}
+	defer pool.Close()
+
+	// Publish BEFORE the consumer ever joins the group.
+	orderID := uuid.NewString()
+	pub := events.NewKafkaPublisher(brokers, itBacklogTopic)
+	ev := events.OrderEvent{
+		Event:      events.EventOrderCreated,
+		OrderID:    orderID,
+		OccurredAt: time.Now().UTC(),
+		Data:       map[string]string{"v": "1"},
+	}
+	if err := pub.Publish(ctx, ev); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	_ = pub.Close()
+	itConsumer(t, ctx, brokers, itBacklogTopic, itBacklogGroup, pool)
+	rows := itWaitAuditCount(t, ctx, pool, 1, 60*time.Second)
+	found := false
+	for _, r := range rows {
+		if r.orderID == orderID && r.event == events.EventOrderCreated {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("pre-join message lost: audit=%+v, want order.created for %s", rows, orderID)
 	}
 }

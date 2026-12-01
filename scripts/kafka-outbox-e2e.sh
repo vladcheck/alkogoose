@@ -62,8 +62,8 @@ for _ in $(seq 1 45); do
   sleep 2
 done
 [ "$($CURL -o /dev/null -w '%{http_code}' "$BASE/v1/catalog")" = "200" ] && pass "gateway healthy" || { fail "gateway healthy"; exit 1; }
-# The gateway consumer joins with LastOffset: give it room to join before the
-# first publish or the earliest events are skipped (same join grace as itJoinGrace).
+# The reader starts from FirstOffset, so backlog is read regardless; the
+# short wait stays as harmless redundancy while the consumer group joins.
 sleep 8
 
 jget() { python3 -c "import sys,json; print(json.load(sys.stdin)$1)"; }
