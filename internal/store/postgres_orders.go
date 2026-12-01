@@ -139,6 +139,45 @@ func (p *Postgres) createOrderTx(
 	userID, slot string,
 	dead map[string]bool,
 ) (Order, error) {
+	raw, err := loadCartOrderLinesTx(ctx, tx, userID)
+	if err != nil {
+		return Order{}, err
+	}
+	shopID, shopAddr, err := loadOrderShopTx(ctx, tx, userID, raw)
+	if err != nil {
+		return Order{}, err
+	}
+	stock, err := loadShopStockTx(ctx, tx, shopID)
+	if err != nil {
+		return Order{}, err
+	}
+	lines := dropDeadOrderLines(raw, stock, dead)
+	if len(lines) == 0 {
+		return Order{}, ErrEmptyCart
+	}
+	err = checkSlotBusyTx(ctx, tx, slot, shopID)
+	if err != nil {
+		return Order{}, err
+	}
+	short := collectOrderShortages(lines, stock)
+	if len(short) > 0 {
+		return Order{}, &InsufficientStockError{Items: short}
+	}
+	o := assembleCartOrder(userID, shopID, shopAddr, slot, lines)
+	err = insertCartOrderTx(ctx, tx, userID, shopAddr, slot, o)
+	if err != nil {
+		return Order{}, err
+	}
+
+	return o, nil
+}
+
+// loadCartOrderLinesTx reads the cart's product lines in product_id order.
+func loadCartOrderLinesTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	userID string,
+) ([]cartOrderLine, error) {
 	rows, err := tx.Query(ctx,
 		// No product-delete endpoint exists: ghost cart lines (if any) are
 		// silently dropped by this JOIN, while Memory returns ErrNotFound
@@ -147,7 +186,7 @@ func (p *Postgres) createOrderTx(
 		 FROM cart_items ci JOIN products pr ON pr.id=ci.product_id
 		 WHERE ci.cart_user_id=$1::uuid ORDER BY ci.product_id`, uuidOrNil(userID))
 	if err != nil {
-		return Order{}, err
+		return nil, err
 	}
 	var raw []cartOrderLine
 	for rows.Next() {
@@ -156,19 +195,30 @@ func (p *Postgres) createOrderTx(
 		if err != nil {
 			rows.Close()
 
-			return Order{}, err
+			return nil, err
 		}
 		raw = append(raw, l)
 	}
 	rows.Close()
-	var shopID string
-	err = tx.QueryRow(ctx, `SELECT COALESCE(shop_id::text,'') FROM carts WHERE user_id=$1::uuid`, uuidOrNil(userID)).
+
+	return raw, nil
+}
+
+// loadOrderShopTx resolves the cart's picked shop and its address snapshot.
+func loadOrderShopTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	userID string,
+	raw []cartOrderLine,
+) (string, string, error) {
+	var shopID, shopAddr string
+	err := tx.QueryRow(ctx, `SELECT COALESCE(shop_id::text,'') FROM carts WHERE user_id=$1::uuid`, uuidOrNil(userID)).
 		Scan(&shopID)
 	if err != nil {
-		return Order{}, err
+		return "", "", err
 	}
 	if shopID == "" {
-		return Order{}, ErrNoShop
+		return "", "", ErrNoShop
 	}
 	var pids []string
 	for _, l := range raw {
@@ -176,14 +226,23 @@ func (p *Postgres) createOrderTx(
 	}
 	err = ensureShopsAndStock(ctx, tx, pids)
 	if err != nil {
-		return Order{}, err
+		return "", "", err
 	}
-	var shopAddr string
 	err = tx.QueryRow(ctx, `SELECT address_line FROM shops WHERE id=$1::uuid`, uuidOrNil(shopID)).
 		Scan(&shopAddr)
 	if err != nil {
-		return Order{}, ErrNoShop
+		return "", "", ErrNoShop
 	}
+
+	return shopID, shopAddr, nil
+}
+
+// loadShopStockTx maps every product id to its live qty at the shop.
+func loadShopStockTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	shopID string,
+) (map[string]int, error) {
 	stock := map[string]int{}
 	srows, err := tx.Query(
 		ctx,
@@ -191,7 +250,7 @@ func (p *Postgres) createOrderTx(
 		uuidOrNil(shopID),
 	)
 	if err != nil {
-		return Order{}, err
+		return nil, err
 	}
 	for srows.Next() {
 		var pid string
@@ -200,11 +259,21 @@ func (p *Postgres) createOrderTx(
 		if err != nil {
 			srows.Close()
 
-			return Order{}, err
+			return nil, err
 		}
 		stock[pid] = qty
 	}
 	srows.Close()
+
+	return stock, nil
+}
+
+// dropDeadOrderLines removes lost-race and out-of-stock lines.
+func dropDeadOrderLines(
+	raw []cartOrderLine,
+	stock map[string]int,
+	dead map[string]bool,
+) []cartOrderLine {
 	var lines []cartOrderLine
 	for _, l := range raw {
 		if dead[l.productID] {
@@ -215,26 +284,36 @@ func (p *Postgres) createOrderTx(
 		}
 		lines = append(lines, l)
 	}
-	if len(lines) == 0 {
-		return Order{}, ErrEmptyCart
+
+	return lines
+}
+
+// checkSlotBusyTx refuses an already-booked pickup window at the same shop.
+func checkSlotBusyTx(ctx context.Context, tx pgx.Tx, slot, shopID string) error {
+	if slot == "" {
+		return nil
 	}
-	if slot != "" {
-		var busy bool
-		// Pickup windows are per-shop capacity (each shop fulfills its own
-		// orders), so only the same shop blocks the slot.
-		err := tx.QueryRow(
-			ctx,
-			`SELECT exists(SELECT 1 FROM orders WHERE slot=$1 AND shop_id=$2::uuid AND status NOT IN ('cancelled','delivered','unpayable'))`,
-			slot,
-			uuidOrNil(shopID),
-		).Scan(&busy)
-		if err != nil {
-			return Order{}, err
-		}
-		if busy {
-			return Order{}, ErrSlotBusy
-		}
+	var busy bool
+	// Pickup windows are per-shop capacity (each shop fulfills its own
+	// orders), so only the same shop blocks the slot.
+	err := tx.QueryRow(
+		ctx,
+		`SELECT exists(SELECT 1 FROM orders WHERE slot=$1 AND shop_id=$2::uuid AND status NOT IN ('cancelled','delivered','unpayable'))`,
+		slot,
+		uuidOrNil(shopID),
+	).Scan(&busy)
+	if err != nil {
+		return err
 	}
+	if busy {
+		return ErrSlotBusy
+	}
+
+	return nil
+}
+
+// collectOrderShortages names the lines exceeding live shop stock.
+func collectOrderShortages(lines []cartOrderLine, stock map[string]int) []StockShortage {
 	var short []StockShortage
 	for _, l := range lines {
 		if have := stock[l.productID]; l.qty > have {
@@ -244,9 +323,15 @@ func (p *Postgres) createOrderTx(
 			)
 		}
 	}
-	if len(short) > 0 {
-		return Order{}, &InsufficientStockError{Items: short}
-	}
+
+	return short
+}
+
+// assembleCartOrder totals the kept lines into a created order.
+func assembleCartOrder(
+	userID, shopID, shopAddr, slot string,
+	lines []cartOrderLine,
+) Order {
 	o := Order{
 		ID: uuid.NewString(), UserID: userID, Status: orderStatusCreated, ShopID: shopID,
 		Items: nil, TotalMinor: 0,
@@ -259,7 +344,18 @@ func (p *Postgres) createOrderTx(
 		)
 		o.TotalMinor += int64(l.qty) * l.price
 	}
-	_, err = tx.Exec(
+
+	return o
+}
+
+// insertCartOrderTx persists the order header and its lines.
+func insertCartOrderTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	userID, shopAddr, slot string,
+	o Order,
+) error {
+	_, err := tx.Exec(
 		ctx,
 		`INSERT INTO orders(id,user_id,status,shop_id,address_line,slot,total_minor,currency,created_at)
 		 VALUES($1::uuid,$2,'created',$3::uuid,$4,$5,$6,'RUB',$7)`,
@@ -273,10 +369,10 @@ func (p *Postgres) createOrderTx(
 	)
 	if err != nil {
 		if pgFK(err) {
-			return Order{}, ErrNotFound
+			return ErrNotFound
 		}
 
-		return Order{}, err
+		return err
 	}
 	for _, it := range o.Items {
 		_, err := tx.Exec(ctx,
@@ -284,11 +380,11 @@ func (p *Postgres) createOrderTx(
 			 VALUES($1::uuid,$2::uuid,$3,$4,$5)`,
 			o.ID, uuidOrNil(it.ProductID), it.Name, it.Qty, it.PriceMinor)
 		if err != nil {
-			return Order{}, err
+			return err
 		}
 	}
 
-	return o, nil
+	return nil
 }
 
 func (p *Postgres) scanOrder(ctx context.Context, orderID string) (Order, error) {

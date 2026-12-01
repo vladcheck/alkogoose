@@ -232,12 +232,7 @@ func (s *Server) handleOrderPay(w http.ResponseWriter, r *http.Request) {
 	}
 	pay, err := s.Store.CreatePayment(o.ID, o.TotalMinor, o.Currency, body.Provider)
 	if err != nil {
-		if errors.Is(err, store.ErrUnpayable) {
-			writeStockConflict(w, s.unpayableDeadLines(o))
-
-			return
-		}
-		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+		writePayCreateErr(w, s, o, err)
 
 		return
 	}
@@ -247,21 +242,41 @@ func (s *Server) handleOrderPay(w http.ResponseWriter, r *http.Request) {
 	// money moves (cart untouched).
 	err = s.Store.MarkPaymentSucceeded(pay.ID, "stub-"+pay.ID)
 	if err != nil {
-		if shortage, ok := errors.AsType[*store.InsufficientStockError](err); ok {
-			dead := shortage.Items
-			if len(dead) == 0 {
-				dead = s.unpayableDeadLines(o)
-			}
-			writeStockConflict(w, dead)
-
-			return
-		}
-		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+		writePaySettleErr(w, s, o, err)
 
 		return
 	}
 	s.Store.NotePaymentSucceeded(o.ID)
 	pay, _ = s.Store.PaymentByID(pay.ID)
+	writePaymentView(w, pay)
+}
+
+// writePayCreateErr maps the CreatePayment failure to its HTTP response.
+func writePayCreateErr(w http.ResponseWriter, s *Server, o store.Order, err error) {
+	if errors.Is(err, store.ErrUnpayable) {
+		writeStockConflict(w, s.unpayableDeadLines(o))
+
+		return
+	}
+	writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+}
+
+// writePaySettleErr maps the MarkPaymentSucceeded failure to its HTTP response.
+func writePaySettleErr(w http.ResponseWriter, s *Server, o store.Order, err error) {
+	if shortage, ok := errors.AsType[*store.InsufficientStockError](err); ok {
+		dead := shortage.Items
+		if len(dead) == 0 {
+			dead = s.unpayableDeadLines(o)
+		}
+		writeStockConflict(w, dead)
+
+		return
+	}
+	writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+}
+
+// writePaymentView renders the settled payment with its checkout URL.
+func writePaymentView(w http.ResponseWriter, pay store.Payment) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"payment": map[string]any{
 			"id": pay.ID, "order_id": pay.OrderID, "provider": pay.Provider,
@@ -305,6 +320,11 @@ func (s *Server) handleOrderRecreate(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
+	s.writeRecreateErr(w, body.Slot, err)
+}
+
+// writeRecreateErr maps the remaining RecreateOrder failures to HTTP responses.
+func (s *Server) writeRecreateErr(w http.ResponseWriter, slot string, err error) {
 	if errors.Is(err, store.ErrConflict) {
 		writeJSON(
 			w,
@@ -338,7 +358,7 @@ func (s *Server) handleOrderRecreate(w http.ResponseWriter, r *http.Request) {
 			map[string]any{
 				"code":           "slot_busy",
 				"message":        "slot is busy",
-				"suggested_slot": s.Store.SuggestSlot(body.Slot),
+				"suggested_slot": s.Store.SuggestSlot(slot),
 			},
 		)
 

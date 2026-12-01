@@ -34,7 +34,9 @@ func main() {
 }
 
 var (
-	errEmptyDSN       = errors.New("DATABASE_URL is empty (or set PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE)")
+	errEmptyDSN = errors.New(
+		"DATABASE_URL is empty (or set PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE)",
+	)
 	errUsage          = errors.New("usage: migrate up|down|stamp [version]")
 	errUsageUp        = errors.New("usage: migrate up")
 	errUsageDown      = errors.New("usage: migrate down")
@@ -52,6 +54,7 @@ func dsnFromEnv() (string, error) {
 			return "", nil
 		}
 	}
+
 	return "", errEmptyDSN
 }
 

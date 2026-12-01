@@ -80,10 +80,13 @@ func TestWebhookStockConflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := json.Marshal(map[string]any{
+	raw, err := json.Marshal(map[string]any{
 		"provider": "stub",
 		"payload":  map[string]any{"payment_id": payB.ID, "order_id": oidB, "status": "succeeded"},
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	mac := hmac.New(sha256.New, []byte("whsecret"))
 	mac.Write(raw)
 	req := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(raw))

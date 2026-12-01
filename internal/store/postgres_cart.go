@@ -1,8 +1,11 @@
 package store
 
 import (
+	"context"
 	"log"
 	"slices"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // ReplaceCart validates every line (unknown product → ErrNotFound, qty < 1 →
@@ -10,13 +13,9 @@ import (
 // the picked shop's live stock, then swaps the cart.
 func (p *Postgres) ReplaceCart(userID string, lines []CartLine) error {
 	ctx := pgCtx()
-	for _, l := range lines {
-		if !p.productExists(ctx, l.ProductID) {
-			return ErrNotFound
-		}
-		if l.Qty < 1 {
-			return ErrConflict
-		}
+	err := p.validateCartLines(ctx, lines)
+	if err != nil {
+		return err
 	}
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
@@ -41,39 +40,9 @@ func (p *Postgres) ReplaceCart(userID string, lines []CartLine) error {
 	if err != nil {
 		return err
 	}
-	if shopID != "" {
-		var pids []string
-		for _, l := range lines {
-			pids = append(pids, l.ProductID)
-		}
-		err := ensureShopsAndStock(ctx, tx, pids)
-		if err != nil {
-			return err
-		}
-		var short []StockShortage
-		for _, l := range lines {
-			var name string
-			var have int
-			err := tx.QueryRow(
-				ctx,
-				`SELECT pr.name, COALESCE((SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid),0)
-				 FROM products pr WHERE pr.id=$1::uuid`,
-				uuidOrNil(l.ProductID),
-				uuidOrNil(shopID),
-			).Scan(&name, &have)
-			if err != nil {
-				return err
-			}
-			if l.Qty > have {
-				short = append(
-					short,
-					StockShortage{ProductID: l.ProductID, Name: name, Want: l.Qty, Have: have},
-				)
-			}
-		}
-		if len(short) > 0 {
-			return &InsufficientStockError{Items: short}
-		}
+	err = checkCartStockTx(ctx, tx, shopID, lines)
+	if err != nil {
+		return err
 	}
 	_, err = tx.Exec(
 		ctx,
@@ -84,26 +53,88 @@ func (p *Postgres) ReplaceCart(userID string, lines []CartLine) error {
 		return err
 	}
 	for _, l := range lines {
-		var price int64
-		err := tx.QueryRow(ctx, `SELECT price_minor FROM products WHERE id=$1::uuid`, uuidOrNil(l.ProductID)).
-			Scan(&price)
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(
-			ctx,
-			`INSERT INTO cart_items(cart_user_id,product_id,qty,unit_price_minor) VALUES($1::uuid,$2::uuid,$3,$4)`,
-			uuidOrNil(userID),
-			uuidOrNil(l.ProductID),
-			l.Qty,
-			price,
-		)
+		err = insertCartLineTx(ctx, tx, userID, l)
 		if err != nil {
 			return err
 		}
 	}
 
 	return tx.Commit(ctx)
+}
+
+// validateCartLines rejects unknown products and non-positive quantities.
+func (p *Postgres) validateCartLines(ctx context.Context, lines []CartLine) error {
+	for _, l := range lines {
+		if !p.productExists(ctx, l.ProductID) {
+			return ErrNotFound
+		}
+		if l.Qty < 1 {
+			return ErrConflict
+		}
+	}
+
+	return nil
+}
+
+// checkCartStockTx rejects quantities above the picked shop's live stock.
+func checkCartStockTx(ctx context.Context, tx pgx.Tx, shopID string, lines []CartLine) error {
+	if shopID == "" {
+		return nil
+	}
+	var pids []string
+	for _, l := range lines {
+		pids = append(pids, l.ProductID)
+	}
+	err := ensureShopsAndStock(ctx, tx, pids)
+	if err != nil {
+		return err
+	}
+	var short []StockShortage
+	for _, l := range lines {
+		var name string
+		var have int
+		err := tx.QueryRow(
+			ctx,
+			`SELECT pr.name, COALESCE((SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid),0)
+				 FROM products pr WHERE pr.id=$1::uuid`,
+			uuidOrNil(l.ProductID),
+			uuidOrNil(shopID),
+		).Scan(&name, &have)
+		if err != nil {
+			return err
+		}
+		if l.Qty > have {
+			short = append(
+				short,
+				StockShortage{ProductID: l.ProductID, Name: name, Want: l.Qty, Have: have},
+			)
+		}
+	}
+	if len(short) > 0 {
+		return &InsufficientStockError{Items: short}
+	}
+
+	return nil
+}
+
+// insertCartLineTx persists one validated cart line with its live price.
+func insertCartLineTx(ctx context.Context, tx pgx.Tx, userID string, l CartLine) error {
+	var price int64
+	err := tx.QueryRow(ctx, `SELECT price_minor FROM products WHERE id=$1::uuid`, uuidOrNil(l.ProductID)).
+		Scan(&price)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(
+		ctx,
+		`INSERT INTO cart_items(cart_user_id,product_id,qty,unit_price_minor) VALUES($1::uuid,$2::uuid,$3,$4)`,
+		uuidOrNil(userID),
+		uuidOrNil(l.ProductID),
+		l.Qty,
+		price,
+	)
+
+	return err
 }
 
 // CartShopOf returns the cart's picked shop id ("" when none picked).
@@ -181,9 +212,11 @@ func (p *Postgres) SetCartShop(userID, shopID string) error {
 // lines, persisting the result and reporting the before→after diff. The
 // signature reports in-sync on DB errors, so failures are logged
 // server-side to stay diagnosable.
-func (p *Postgres) SyncCart(userID string) (before, after []CartLine, changes []CartSyncChange) {
+func (p *Postgres) SyncCart(userID string) ([]CartLine, []CartLine, []CartSyncChange) {
 	ctx := pgCtx()
-	before = p.CartOf(userID)
+	before := p.CartOf(userID)
+	var after []CartLine
+	var changes []CartSyncChange
 	shopID := p.CartShopOf(userID)
 	if shopID == "" {
 		return before, slices.Clone(before), nil
@@ -195,60 +228,20 @@ func (p *Postgres) SyncCart(userID string) (before, after []CartLine, changes []
 		return before, slices.Clone(before), nil
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	for _, l := range before {
-		var have int
-		err := tx.QueryRow(
-			ctx,
-			`SELECT COALESCE((SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid),0)`,
-			uuidOrNil(l.ProductID),
-			uuidOrNil(shopID),
-		).Scan(&have)
-		if err != nil {
-			log.Printf("store: SyncCart stock read for user %s: %v", userID, err)
+	after, changes, err = syncDiffTx(ctx, tx, shopID, before)
+	if err != nil {
+		log.Printf("store: SyncCart stock read for user %s: %v", userID, err)
 
-			return before, slices.Clone(before), nil
-		}
-		switch {
-		case have <= 0:
-			changes = append(
-				changes,
-				CartSyncChange{ProductID: l.ProductID, Before: l.Qty, After: 0},
-			)
-		case l.Qty > have:
-			changes = append(
-				changes,
-				CartSyncChange{ProductID: l.ProductID, Before: l.Qty, After: have},
-			)
-			after = append(after, CartLine{ProductID: l.ProductID, Qty: have})
-		default:
-			after = append(after, l)
-		}
+		return before, slices.Clone(before), nil
 	}
 	if len(changes) == 0 {
 		return before, after, changes
 	}
+	err = persistSyncChangesTx(ctx, tx, userID, changes)
+	if err != nil {
+		log.Printf("store: SyncCart persist line for user %s: %v", userID, err)
 
-	for _, c := range changes {
-		if c.After == 0 {
-			_, err := tx.Exec(
-				ctx,
-				`DELETE FROM cart_items WHERE cart_user_id=$1::uuid AND product_id=$2::uuid`,
-				uuidOrNil(userID),
-				uuidOrNil(c.ProductID),
-			)
-			if err != nil {
-				log.Printf("store: SyncCart drop line for user %s: %v", userID, err)
-
-				return before, slices.Clone(before), nil
-			}
-		}
-		_, err := tx.Exec(ctx, `UPDATE cart_items SET qty=$3 WHERE cart_user_id=$1::uuid AND product_id=$2::uuid`,
-			uuidOrNil(userID), uuidOrNil(c.ProductID), c.After)
-		if err != nil {
-			log.Printf("store: SyncCart clamp line for user %s: %v", userID, err)
-
-			return before, slices.Clone(before), nil
-		}
+		return before, slices.Clone(before), nil
 	}
 	err = tx.Commit(ctx)
 	if err != nil {
@@ -258,6 +251,87 @@ func (p *Postgres) SyncCart(userID string) (before, after []CartLine, changes []
 	}
 
 	return before, after, changes
+}
+
+// syncDiffTx clamps over-qty lines to live shop stock and drops out-of-stock
+// lines, reporting the before→after diff without writing.
+func syncDiffTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	shopID string,
+	before []CartLine,
+) ([]CartLine, []CartSyncChange, error) {
+	var after []CartLine
+	var changes []CartSyncChange
+	for _, l := range before {
+		var have int
+		err := tx.QueryRow(
+			ctx,
+			`SELECT COALESCE((SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid),0)`,
+			uuidOrNil(l.ProductID),
+			uuidOrNil(shopID),
+		).Scan(&have)
+		if err != nil {
+			return nil, nil, err
+		}
+		kept, change := classifySyncLine(l, have)
+		if change != nil {
+			changes = append(changes, *change)
+		}
+		after = append(after, kept...)
+		if change == nil && len(kept) == 0 {
+			after = append(after, l)
+		}
+	}
+
+	return after, changes, nil
+}
+
+// classifySyncLine maps one line against live stock: dropped, clamped, or kept.
+func classifySyncLine(l CartLine, have int) ([]CartLine, *CartSyncChange) {
+	switch {
+	case have <= 0:
+		return nil, &CartSyncChange{ProductID: l.ProductID, Before: l.Qty, After: 0}
+	case l.Qty > have:
+		return []CartLine{{ProductID: l.ProductID, Qty: have}},
+			&CartSyncChange{ProductID: l.ProductID, Before: l.Qty, After: have}
+	default:
+		return nil, nil
+	}
+}
+
+// persistSyncChangesTx writes the clamped quantities and drops emptied lines.
+func persistSyncChangesTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	userID string,
+	changes []CartSyncChange,
+) error {
+	for _, c := range changes {
+		if c.After == 0 {
+			_, err := tx.Exec(
+				ctx,
+				`DELETE FROM cart_items WHERE cart_user_id=$1::uuid AND product_id=$2::uuid`,
+				uuidOrNil(userID),
+				uuidOrNil(c.ProductID),
+			)
+			if err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(
+			ctx,
+			`UPDATE cart_items SET qty=$3 WHERE cart_user_id=$1::uuid AND product_id=$2::uuid`,
+			uuidOrNil(userID),
+			uuidOrNil(c.ProductID),
+			c.After,
+		)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // CartOf returns lines ordered by product_id (insertion order is not stored).

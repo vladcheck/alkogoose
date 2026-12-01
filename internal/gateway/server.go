@@ -78,7 +78,12 @@ func (r *statusRecorder) Write(b []byte) (int, error) {
 
 func (s *Server) routes() {
 	m := s.mux
-	// Public.
+	s.publicRoutes(m)
+	s.authenticatedRoutes(m)
+	s.adminRoutes(m)
+}
+
+func (s *Server) publicRoutes(m *http.ServeMux) {
 	m.HandleFunc("POST /v1/auth/register", s.handleRegister)
 	m.HandleFunc("POST /v1/auth/login", s.handleLogin)
 	m.HandleFunc("POST /v1/auth/refresh", s.handleRefresh)
@@ -89,8 +94,9 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /v1/vibe/recommendations", s.handleRecommend)
 	m.HandleFunc("GET /v1/vibe/occasions", s.handleOccasions)
 	m.HandleFunc("POST /v1/webhooks/payment", s.handleWebhook)
+}
 
-	// Authenticated.
+func (s *Server) authenticatedRoutes(m *http.ServeMux) {
 	authn := s.Auth.RequireAuth
 	m.Handle("GET /v1/me", authn(http.HandlerFunc(s.handleMe)))
 	m.Handle("PATCH /v1/me", authn(http.HandlerFunc(s.handleMePatch)))
@@ -118,8 +124,9 @@ func (s *Server) routes() {
 	m.Handle("POST /v1/uploads/{id}/confirm", authn(http.HandlerFunc(s.handleUploadConfirm)))
 	m.Handle("PUT /v1/uploads/{id}/blob", authn(http.HandlerFunc(s.handleUploadBlobPut)))
 	m.HandleFunc("GET /v1/uploads/{id}/blob", s.handleUploadBlobGet)
+}
 
-	// Admin.
+func (s *Server) adminRoutes(m *http.ServeMux) {
 	admin := func(h http.HandlerFunc) http.Handler { return s.Auth.RequireRole(auth.AdminRole, h) }
 	m.Handle("GET /v1/admin/users", admin(s.handleAdminUsers))
 	m.Handle("GET /v1/admin/users/{id}", admin(s.handleAdminUserGet))
@@ -142,6 +149,8 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.WriteHeader(code)
 	err := json.NewEncoder(w).Encode(v)
 	if err != nil {
+		// Headers are already written; nothing useful can be done mid-body.
+		_ = err
 	}
 }
 

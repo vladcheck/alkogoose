@@ -88,6 +88,12 @@ type seeder interface {
 func seedStore(st seeder) {
 	const rub = "RUB"
 
+	seedDemoProducts(st, rub)
+	seedDemoUsers(st)
+}
+
+// seedDemoProducts loads the three demo products plus catalog and shops.
+func seedDemoProducts(st seeder, rub string) {
 	st.SeedProduct(store.Product{
 		ID:          "",
 		SKU:         "WINE-001",
@@ -130,28 +136,33 @@ func seedStore(st seeder) {
 	})
 	st.SeedCatalog()
 	st.SeedShops()
-	if os.Getenv("SEED_ADMIN") != "0" {
-		adminPassword := seedPassword("SEED_ADMIN_PASSWORD")
-		buyerPassword := seedPassword("SEED_BUYER_PASSWORD")
-		if adminPassword == "" || buyerPassword == "" {
-			fmt.Fprintln(
-				os.Stderr,
-				"WARNING: SEED_ADMIN_PASSWORD/SEED_BUYER_PASSWORD not set; skipping seed user creation (set them or SEED_ADMIN=0 to silence)",
-			)
+}
 
-			return
-		}
-		hash, err := auth.HashPassword(adminPassword)
-		if err != nil {
-			return
-		}
-		st.SeedAdmin("admin@alkogoose.local", hash)
-		buyerHash, err := auth.HashPassword(buyerPassword)
-		if err != nil {
-			return
-		}
-		st.SeedUsers(hash, buyerHash)
+// seedDemoUsers creates the admin and buyer seed accounts unless disabled.
+func seedDemoUsers(st seeder) {
+	if os.Getenv("SEED_ADMIN") == "0" {
+		return
 	}
+	adminPassword := seedPassword("SEED_ADMIN_PASSWORD")
+	buyerPassword := seedPassword("SEED_BUYER_PASSWORD")
+	if adminPassword == "" || buyerPassword == "" {
+		fmt.Fprintln(
+			os.Stderr,
+			"WARNING: SEED_ADMIN_PASSWORD/SEED_BUYER_PASSWORD not set; skipping seed user creation (set them or SEED_ADMIN=0 to silence)",
+		)
+
+		return
+	}
+	hash, err := auth.HashPassword(adminPassword)
+	if err != nil {
+		return
+	}
+	st.SeedAdmin("admin@alkogoose.local", hash)
+	buyerHash, err := auth.HashPassword(buyerPassword)
+	if err != nil {
+		return
+	}
+	st.SeedUsers(hash, buyerHash)
 }
 
 // seedPassword sources a dev seed credential from the environment. When unset,

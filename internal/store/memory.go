@@ -815,15 +815,53 @@ func (m *Memory) createOrderLocked(
 	orderID, slot string,
 	dead map[string]bool,
 ) (Order, error) {
+	shopID, shop, err := m.resolveOrderShopLocked(userID)
+	if err != nil {
+		return Order{}, err
+	}
+	kept := m.dropDeadLinesLocked(lines, shopID, dead)
+	if len(kept) == 0 {
+		return Order{}, ErrEmptyCart
+	}
+	if m.slotBusyLocked(slot, shopID) {
+		return Order{}, ErrSlotBusy
+	}
+	short, err := m.collectLockedShortages(kept, shopID)
+	if err != nil {
+		return Order{}, err
+	}
+	if len(short) > 0 {
+		return Order{}, &InsufficientStockError{Items: short}
+	}
+	o := m.assembleLockedOrder(userID, orderID, slot, shopID, shop, kept)
+	cp := o
+	m.orders[cp.ID] = &cp
+	m.order = append(m.order, cp.ID)
+
+	return cp, nil
+}
+
+// resolveOrderShopLocked maps the cart's picked shop to its row index.
+func (m *Memory) resolveOrderShopLocked(userID string) (string, int, error) {
 	shopID := m.cartShops[userID]
 	if shopID == "" {
-		return Order{}, ErrNoShop
+		return "", 0, ErrNoShop
 	}
 	m.ensureShopsLocked()
 	shop, ok := m.shopIdx[shopID]
 	if !ok {
-		return Order{}, ErrNoShop
+		return "", 0, ErrNoShop
 	}
+
+	return shopID, shop, nil
+}
+
+// dropDeadLinesLocked removes lost-race and out-of-stock lines.
+func (m *Memory) dropDeadLinesLocked(
+	lines []CartLine,
+	shopID string,
+	dead map[string]bool,
+) []CartLine {
 	var kept []CartLine
 	for _, l := range lines {
 		if dead[l.ProductID] {
@@ -835,21 +873,31 @@ func (m *Memory) createOrderLocked(
 		}
 		kept = append(kept, l)
 	}
-	if len(kept) == 0 {
-		return Order{}, ErrEmptyCart
+
+	return kept
+}
+
+// slotBusyLocked reports whether the pickup window is taken at the same shop.
+// Unpayable orders are dead: they hold no stock and no slot.
+func (m *Memory) slotBusyLocked(slot, shopID string) bool {
+	if slot == "" {
+		return false
 	}
-	if slot != "" {
-		for _, o := range m.orders {
-			// Unpayable orders are dead: they hold no stock and no slot.
-			// Pickup windows are per-shop capacity (each shop fulfills
-			// its own orders), so only the same shop blocks the slot.
-			if o.Slot == slot && o.ShopID == shopID && o.Status != orderStatusCancelled &&
-				o.Status != orderStatusDelivered &&
-				o.Status != orderStatusUnpayable {
-				return Order{}, ErrSlotBusy
-			}
+	for _, o := range m.orders {
+		// Pickup windows are per-shop capacity (each shop fulfills
+		// its own orders), so only the same shop blocks the slot.
+		if o.Slot == slot && o.ShopID == shopID && o.Status != orderStatusCancelled &&
+			o.Status != orderStatusDelivered &&
+			o.Status != orderStatusUnpayable {
+			return true
 		}
 	}
+
+	return false
+}
+
+// collectLockedShortages names the kept lines exceeding live shop stock.
+func (m *Memory) collectLockedShortages(kept []CartLine, shopID string) ([]StockShortage, error) {
 	var short []StockShortage
 	for _, l := range kept {
 		p, ok := m.products[l.ProductID]
@@ -857,7 +905,7 @@ func (m *Memory) createOrderLocked(
 			// No product-delete endpoint exists, so this fires only for
 			// ghost rows; Postgres diverges here (its JOIN silently drops
 			// such lines, see createOrderTx), kept in sync by convention.
-			return Order{}, ErrNotFound
+			return nil, ErrNotFound
 		}
 		if have := m.stock[stockKey{productID: l.ProductID, shopID: shopID}]; l.Qty > have {
 			short = append(
@@ -866,14 +914,28 @@ func (m *Memory) createOrderLocked(
 			)
 		}
 	}
-	if len(short) > 0 {
-		return Order{}, &InsufficientStockError{Items: short}
-	}
+
+	return short, nil
+}
+
+// assembleLockedOrder totals the kept lines into a created order.
+func (m *Memory) assembleLockedOrder(
+	userID, orderID, slot, shopID string,
+	shop int,
+	kept []CartLine,
+) Order {
 	shopRow := m.shops[shop]
 	o := Order{
-		ID: orderID, UserID: userID, Status: orderStatusCreated, ShopID: shopID,
-		Items: nil, TotalMinor: 0,
-		AddressLine: shopRow.AddressLine, Slot: slot, Currency: defaultCurrency, CreatedAt: time.Now().UTC(),
+		ID:          orderID,
+		UserID:      userID,
+		Status:      orderStatusCreated,
+		ShopID:      shopID,
+		Items:       nil,
+		TotalMinor:  0,
+		AddressLine: shopRow.AddressLine,
+		Slot:        slot,
+		Currency:    defaultCurrency,
+		CreatedAt:   time.Now().UTC(),
 	}
 	if o.ID == "" {
 		o.ID = uuid.NewString()
@@ -889,11 +951,8 @@ func (m *Memory) createOrderLocked(
 			o.Currency = p.Currency
 		}
 	}
-	cp := o
-	m.orders[cp.ID] = &cp
-	m.order = append(m.order, cp.ID)
 
-	return cp, nil
+	return o
 }
 
 // deadLinesLocked names the order's lines the shop cannot fulfill right

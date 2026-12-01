@@ -19,13 +19,7 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-	mac := hmac.New(sha256.New, []byte(s.WebhookSecret))
-	mac.Write(raw)
-	want := hex.EncodeToString(mac.Sum(nil))
-	got := r.Header.Get("X-Signature")
-	if s.WebhookSecret == "" || got == "" || !hmac.Equal([]byte(want), []byte(got)) {
-		writeErr(w, http.StatusUnauthorized, "unauthorized", "bad webhook signature")
-
+	if !s.checkWebhookSignature(w, r, raw) {
 		return
 	}
 	var body struct {
@@ -43,9 +37,41 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-	paymentID := body.Payload.PaymentID
-	if paymentID == "" && body.Payload.OrderID != "" {
-		p, err := s.Store.PaymentByOrder(body.Payload.OrderID)
+	paymentID, ok := s.resolveWebhookPayment(w, body.Payload.PaymentID, body.Payload.OrderID)
+	if !ok {
+		return
+	}
+	// Only success transitions the order; anything else is acked without change.
+	if body.Payload.Status == "" || body.Payload.Status == "succeeded" {
+		s.applyWebhookSuccess(w, body.Provider, paymentID)
+
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"payment_id": paymentID, "processed": true})
+}
+
+// checkWebhookSignature verifies the HMAC signature of the raw payload.
+func (s *Server) checkWebhookSignature(w http.ResponseWriter, r *http.Request, raw []byte) bool {
+	mac := hmac.New(sha256.New, []byte(s.WebhookSecret))
+	mac.Write(raw)
+	want := hex.EncodeToString(mac.Sum(nil))
+	got := r.Header.Get("X-Signature")
+	if s.WebhookSecret == "" || got == "" || !hmac.Equal([]byte(want), []byte(got)) {
+		writeErr(w, http.StatusUnauthorized, "unauthorized", "bad webhook signature")
+
+		return false
+	}
+
+	return true
+}
+
+// resolveWebhookPayment maps the payload to a known payment id.
+func (s *Server) resolveWebhookPayment(
+	w http.ResponseWriter,
+	paymentID, orderID string,
+) (string, bool) {
+	if paymentID == "" && orderID != "" {
+		p, err := s.Store.PaymentByOrder(orderID)
 		if err == nil {
 			paymentID = p.ID
 		}
@@ -53,33 +79,36 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 	if paymentID == "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", "payment_id or order_id required")
 
-		return
+		return "", false
 	}
-	_, err = s.Store.PaymentByID(paymentID)
+	_, err := s.Store.PaymentByID(paymentID)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "unknown payment")
 
-		return
+		return "", false
 	}
-	// Only success transitions the order; anything else is acked without change.
-	if body.Payload.Status == "" || body.Payload.Status == "succeeded" {
-		err := s.Store.MarkPaymentSucceeded(paymentID, body.Provider+":"+paymentID)
-		if err != nil {
-			if shortage, ok := errors.AsType[*store.InsufficientStockError](err); ok {
-				// Providers retry on 4xx/5xx, so ack 200 carrying the
-				// stock_conflict body instead of a 409.
-				ack := stockConflictBody(s.webhookDeadLines(paymentID, shortage.Items))
-				ack["payment_id"] = paymentID
-				ack["processed"] = false
-				writeJSON(w, http.StatusOK, ack)
 
-				return
-			}
+	return paymentID, true
+}
+
+// applyWebhookSuccess transitions the order on success and acks the provider.
+func (s *Server) applyWebhookSuccess(w http.ResponseWriter, provider, paymentID string) {
+	err := s.Store.MarkPaymentSucceeded(paymentID, provider+":"+paymentID)
+	if err != nil {
+		if shortage, ok := errors.AsType[*store.InsufficientStockError](err); ok {
+			// Providers retry on 4xx/5xx, so ack 200 carrying the
+			// stock_conflict body instead of a 409.
+			ack := stockConflictBody(s.webhookDeadLines(paymentID, shortage.Items))
+			ack["payment_id"] = paymentID
+			ack["processed"] = false
+			writeJSON(w, http.StatusOK, ack)
+
+			return
 		}
-		p, err := s.Store.PaymentByID(paymentID)
-		if err == nil {
-			s.Store.NotePaymentSucceeded(p.OrderID)
-		}
+	}
+	p, err := s.Store.PaymentByID(paymentID)
+	if err == nil {
+		s.Store.NotePaymentSucceeded(p.OrderID)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"payment_id": paymentID, "processed": true})
 }

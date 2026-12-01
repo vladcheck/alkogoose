@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -48,7 +49,47 @@ func (p *Postgres) MarkPaymentSucceeded(paymentID, providerPayment string) error
 	// A conflicted order stays unpayable: retries are refused even if stock
 	// recovered, only RecreateOrder spins a fresh order off the cart.
 	if orderStatus == orderStatusUnpayable {
-		_, short, err := shortLinesTx(ctx, tx, orderID, shopID)
+		return refuseUnpayableTx(ctx, tx, orderID, shopID)
+	}
+	err = decrementOrderStockTx(ctx, tx, orderID, shopID)
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
+}
+
+// refuseUnpayableTx re-reports the dead lines of a conflicted order.
+func refuseUnpayableTx(ctx context.Context, tx pgx.Tx, orderID, shopID string) error {
+	_, short, err := shortLinesTx(ctx, tx, orderID, shopID)
+	if err != nil {
+		return err
+	}
+	err = tx.Commit(ctx)
+	if err != nil {
+		return err
+	}
+
+	return &InsufficientStockError{Items: short}
+}
+
+// decrementOrderStockTx verifies the order's shop stock and decrements every
+// line. A shortfall marks the order unpayable and names the dead lines; the
+// payment stays pending so no money moves.
+func decrementOrderStockTx(ctx context.Context, tx pgx.Tx, orderID, shopID string) error {
+	if shopID == "" {
+		return nil
+	}
+	needs, short, err := shortLinesTx(ctx, tx, orderID, shopID)
+	if err != nil {
+		return err
+	}
+	if len(short) > 0 {
+		_, err := tx.Exec(
+			ctx,
+			`UPDATE orders SET status='unpayable' WHERE id=$1::uuid`,
+			uuidOrNil(orderID),
+		)
 		if err != nil {
 			return err
 		}
@@ -59,44 +100,20 @@ func (p *Postgres) MarkPaymentSucceeded(paymentID, providerPayment string) error
 
 		return &InsufficientStockError{Items: short}
 	}
-	if shopID != "" {
-		needs, short, err := shortLinesTx(ctx, tx, orderID, shopID)
+	for _, n := range needs {
+		_, err := tx.Exec(
+			ctx,
+			`UPDATE product_stock SET qty = qty - $3 WHERE product_id=$1::uuid AND shop_id=$2::uuid`,
+			uuidOrNil(n.productID),
+			uuidOrNil(shopID),
+			n.qty,
+		)
 		if err != nil {
 			return err
 		}
-		// A shortfall marks the order unpayable and names the dead lines;
-		// the payment stays pending so no money moves.
-		if len(short) > 0 {
-			_, err := tx.Exec(
-				ctx,
-				`UPDATE orders SET status='unpayable' WHERE id=$1::uuid`,
-				uuidOrNil(orderID),
-			)
-			if err != nil {
-				return err
-			}
-			err = tx.Commit(ctx)
-			if err != nil {
-				return err
-			}
-
-			return &InsufficientStockError{Items: short}
-		}
-		for _, n := range needs {
-			_, err := tx.Exec(
-				ctx,
-				`UPDATE product_stock SET qty = qty - $3 WHERE product_id=$1::uuid AND shop_id=$2::uuid`,
-				uuidOrNil(n.productID),
-				uuidOrNil(shopID),
-				n.qty,
-			)
-			if err != nil {
-				return err
-			}
-		}
 	}
 
-	return tx.Commit(ctx)
+	return nil
 }
 
 // MarkPaymentRefunded applies Memory's refund rules verbatim.

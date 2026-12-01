@@ -118,7 +118,7 @@ func TestWebhookFailedKeepsCart(t *testing.T) {
 	_ = doReq(t, s, http.MethodPut, "/v1/cart", tok, map[string]any{
 		"items": []any{map[string]any{"product_id": pid, "qty": 1}},
 	})
-	raw, _ := json.Marshal(
+	raw, err := json.Marshal(
 		map[string]any{
 			"provider": "stub",
 			"payload": map[string]any{
@@ -128,6 +128,9 @@ func TestWebhookFailedKeepsCart(t *testing.T) {
 			},
 		},
 	)
+	if err != nil {
+		t.Fatal(err)
+	}
 	mac := hmac.New(sha256.New, []byte("whsecret"))
 	mac.Write(raw)
 	req := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(raw))
