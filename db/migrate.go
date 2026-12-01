@@ -28,12 +28,19 @@ package db
 import (
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+)
+
+var (
+	errDuplicateMigration = errors.New("db: duplicate migration version")
+	errNoMigrations       = errors.New("db: no migrations embedded in")
+	errBadMigrationName   = errors.New("not a 000N_name.sql migration file")
 )
 
 //go:embed migrations/*.sql
@@ -114,12 +121,7 @@ func LatestVersion() (int64, error) {
 			return 0, fmt.Errorf("db: %s: %w", e.Name(), err)
 		}
 		if prev, dup := seen[v]; dup {
-			return 0, fmt.Errorf(
-				"db: duplicate migration version %d in %s and %s",
-				v,
-				prev,
-				e.Name(),
-			)
+			return 0, fmt.Errorf("%w %d in %s and %s", errDuplicateMigration, v, prev, e.Name())
 		}
 		seen[v] = e.Name()
 		if v > maxV {
@@ -127,7 +129,7 @@ func LatestVersion() (int64, error) {
 		}
 	}
 	if maxV == 0 {
-		return 0, fmt.Errorf("db: no migrations embedded in %s", migrationsDir)
+		return 0, fmt.Errorf("%w %s", errNoMigrations, migrationsDir)
 	}
 
 	return maxV, nil
@@ -137,11 +139,11 @@ func LatestVersion() (int64, error) {
 func parseVersion(name string) (int64, error) {
 	num, _, ok := strings.Cut(strings.TrimSuffix(name, ".sql"), "_")
 	if !ok {
-		return 0, fmt.Errorf("not a 000N_name.sql migration file")
+		return 0, errBadMigrationName
 	}
 	v, err := strconv.ParseInt(num, 10, 64)
 	if err != nil || v <= 0 {
-		return 0, fmt.Errorf("not a 000N_name.sql migration file")
+		return 0, errBadMigrationName
 	}
 
 	return v, nil

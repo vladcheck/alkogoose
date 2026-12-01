@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -23,12 +24,15 @@ func main() {
 	}
 }
 
+// errEmptyJWTSecret is returned when no JWT secret is configured.
+var errEmptyJWTSecret = errors.New("JWT_SECRET is empty; set it or ALLOW_INSECURE_DEV=1 for dev")
+
 //nolint:gosec
 func run() error {
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if jwtSecret == "" {
 		if os.Getenv("ALLOW_INSECURE_DEV") != "1" {
-			return fmt.Errorf("JWT_SECRET is empty; set it or ALLOW_INSECURE_DEV=1 for dev")
+			return errEmptyJWTSecret
 		}
 		jwtSecret = "dev-insecure-secret"
 		fmt.Fprintln(os.Stderr, "WARNING: using insecure dev JWT secret (ALLOW_INSECURE_DEV=1)")

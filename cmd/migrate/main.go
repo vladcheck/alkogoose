@@ -17,6 +17,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -32,6 +33,15 @@ func main() {
 	}
 }
 
+var (
+	errEmptyDSN       = errors.New("DATABASE_URL is empty (or set PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE)")
+	errUsage          = errors.New("usage: migrate up|down|stamp [version]")
+	errUsageUp        = errors.New("usage: migrate up")
+	errUsageDown      = errors.New("usage: migrate down")
+	errInvalidVersion = errors.New("want a positive integer")
+	errUnknownCommand = errors.New("want up|down|stamp")
+)
+
 func dsnFromEnv() (string, error) {
 	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
 		return dsn, nil
@@ -42,14 +52,12 @@ func dsnFromEnv() (string, error) {
 			return "", nil
 		}
 	}
-	return "", fmt.Errorf(
-		"DATABASE_URL is empty (or set PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE)",
-	)
+	return "", errEmptyDSN
 }
 
 func run() error {
 	if len(os.Args) < 2 || len(os.Args) > 3 {
-		return fmt.Errorf("usage: migrate up|down|stamp [version]")
+		return errUsage
 	}
 	dsn, err := dsnFromEnv()
 	if err != nil {
@@ -58,13 +66,13 @@ func run() error {
 	switch os.Args[1] {
 	case "up":
 		if len(os.Args) != 2 {
-			return fmt.Errorf("usage: migrate up")
+			return errUsageUp
 		}
 
 		return db.MigrateUp(dsn)
 	case "down":
 		if len(os.Args) != 2 {
-			return fmt.Errorf("usage: migrate down")
+			return errUsageDown
 		}
 
 		return db.MigrateDown(dsn)
@@ -73,13 +81,13 @@ func run() error {
 		if len(os.Args) == 3 {
 			v, err := strconv.ParseInt(os.Args[2], 10, 64)
 			if err != nil || v <= 0 {
-				return fmt.Errorf("invalid version %q: want a positive integer", os.Args[2])
+				return fmt.Errorf("invalid version %q: %w", os.Args[2], errInvalidVersion)
 			}
 			upTo = v
 		}
 
 		return db.Stamp(dsn, upTo)
 	default:
-		return fmt.Errorf("unknown command %q: want up|down|stamp", os.Args[1])
+		return fmt.Errorf("unknown command %q: %w", os.Args[1], errUnknownCommand)
 	}
 }

@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -294,7 +295,7 @@ func TestMemoryUploadsOccasions(t *testing.T) {
 		t.Fatal("expected not-found")
 	}
 	_, err = s.ConfirmUpload(up.ID)
-	if err != store.ErrConflict {
+	if !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("confirm without bytes: %+v %v, want ErrConflict", up, err)
 	}
 	err = s.PutUploadBlob(up.ID, []byte{1, 2, 3, 4, 5})
