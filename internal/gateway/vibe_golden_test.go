@@ -19,6 +19,10 @@ type vibeGoldenCase struct {
 	PreferredKinds []string `json:"preferred_kinds"`
 	ExpectKinds    []string `json:"expect_kinds"`
 	ExpectTags     []string `json:"expect_tags"`
+	ExpectAll      bool     `json:"expect_all"`
+	ExcludeTags    []string `json:"exclude_tags"`
+	MaxPriceMinor  int64    `json:"max_price_minor"`
+	ExpectVintage  int      `json:"expect_vintage"`
 }
 
 // vibeGoldenHit reports whether the top product satisfies the case.
@@ -30,16 +34,38 @@ func vibeGoldenHit(top store.Product, c vibeGoldenCase) bool {
 		hay := strings.ToLower(
 			strings.Join(top.Tags, " ") + " " + top.Name + " " + top.Description,
 		)
-		ok := false
-		for _, want := range c.ExpectTags {
-			if strings.Contains(hay, strings.ToLower(want)) {
-				ok = true
-				break
+		if c.ExpectAll {
+			for _, want := range c.ExpectTags {
+				if !strings.Contains(hay, strings.ToLower(want)) {
+					return false
+				}
+			}
+		} else {
+			ok := false
+			for _, want := range c.ExpectTags {
+				if strings.Contains(hay, strings.ToLower(want)) {
+					ok = true
+					break
+				}
+			}
+			if !ok {
+				return false
 			}
 		}
-		if !ok {
+	}
+	for _, ban := range c.ExcludeTags {
+		hay := strings.ToLower(
+			strings.Join(top.Tags, " ") + " " + top.Name + " " + top.Description,
+		)
+		if strings.Contains(hay, strings.ToLower(ban)) {
 			return false
 		}
+	}
+	if c.MaxPriceMinor > 0 && top.PriceMinor > c.MaxPriceMinor {
+		return false
+	}
+	if c.ExpectVintage > 0 && top.VintageYear != c.ExpectVintage {
+		return false
 	}
 
 	return true
@@ -76,6 +102,8 @@ func TestVibeGoldenHitRate(t *testing.T) {
 	}
 
 	hits := 0
+	wildHits := 0
+	wildTotal := 0
 	for i, c := range payload.Cases {
 		if strings.TrimSpace(c.Query) == "" {
 			t.Fatalf("case %d has empty query", i)
@@ -83,14 +111,20 @@ func TestVibeGoldenHitRate(t *testing.T) {
 		if len(c.ExpectKinds) == 0 && len(c.ExpectTags) == 0 {
 			t.Fatalf("case %d (%q) has no expectations", i, c.Query)
 		}
-		words := vibeTokenize(c.Query)
-		ranked := rankRecommendations(products, words, c.OccasionTags, c.PreferredKinds, 0, 3)
+		words, vc := vibeParseQuery(c.Query)
+		ranked := rankRecommendations(products, words, c.OccasionTags, c.PreferredKinds, 0, 3, vc)
 		if len(ranked) == 0 {
 			t.Errorf("case %d (%q): no recommendations", i, c.Query)
 			continue
 		}
+		if vibeGoldenWild(c) {
+			wildTotal++
+		}
 		if vibeGoldenHit(ranked[0].p, c) {
 			hits++
+			if vibeGoldenWild(c) {
+				wildHits++
+			}
 		} else {
 			topTags := strings.Join(ranked[0].p.Tags, ",")
 			t.Errorf(
@@ -101,6 +135,9 @@ func TestVibeGoldenHitRate(t *testing.T) {
 	}
 	rate := float64(hits) / float64(len(payload.Cases))
 	t.Logf("vibe golden hit-rate: %d/%d = %.3f (bar %.2f)", hits, len(payload.Cases), rate, minVibeGoldenHitRate)
+	if wildTotal > 0 {
+		t.Logf("vibe wild hit-rate: %d/%d = %.3f", wildHits, wildTotal, float64(wildHits)/float64(wildTotal))
+	}
 	if rate < minVibeGoldenHitRate {
 		t.Fatalf("golden hit-rate %.3f below bar %.2f", rate, minVibeGoldenHitRate)
 	}
