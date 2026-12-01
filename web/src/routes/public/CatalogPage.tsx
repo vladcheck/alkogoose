@@ -234,6 +234,7 @@ export function CatalogPage(): ReactNode {
       window.removeEventListener("focus", refetchWhenVisible);
     };
   }, [load]);
+  // Quantities are shop-scoped server-side: reload them when the pick changes.
   useEffect(() => {
     if (status !== "user" && status !== "admin") return undefined;
     let alive = true;
@@ -252,7 +253,6 @@ export function CatalogPage(): ReactNode {
     return (): void => {
       alive = false;
     };
-    // Quantities are shop-scoped server-side: reload them when the pick changes.
   }, [client, status, picked?.id]);
   async function writeCart(
     productId: string,

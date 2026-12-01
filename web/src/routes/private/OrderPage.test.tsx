@@ -270,5 +270,9 @@ describe("OrderPage lost race (#12)", () => {
     expect(screen.queryByTestId("order-pay")).not.toBeInTheDocument();
     await user.click(screen.getByTestId("order-recreate"));
     expect(await screen.findByText("Заказ #o-new")).toBeInTheDocument();
+    // The fresh order reuses the component: per-order conflict state is reset
+    // on load, so the pay button (not the stale block) renders.
+    expect(await screen.findByTestId("order-pay")).toBeInTheDocument();
+    expect(screen.queryByTestId("stock-conflict")).not.toBeInTheDocument();
   });
 });

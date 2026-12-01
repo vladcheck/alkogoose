@@ -141,11 +141,15 @@ export function ProductPage(): ReactNode {
             ) : null}
             <div data-testid="product-price-block">
               <PriceTag money={product.price} data-testid="product-price" />
-              {product.in_stock ? (
-                <Badge tone="success">В наличии</Badge>
-              ) : (
-                <Badge tone="warning">Нет в наличии</Badge>
-              )}
+              {/* No availability signals pre-pick (teaser rule); the badge
+                  appears only once a shop scopes the detail. */}
+              {picked ? (
+                product.in_stock ? (
+                  <Badge tone="success">В наличии</Badge>
+                ) : (
+                  <Badge tone="warning">Нет в наличии</Badge>
+                )
+              ) : null}
             </div>
             <div data-testid="product-purchase">
               <div data-testid="qty-stepper">
