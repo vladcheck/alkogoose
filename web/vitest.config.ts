@@ -8,6 +8,7 @@ export default defineConfig({
   resolve: { alias: { "@": path.join(dirname, "src") } },
   test: {
     environment: "jsdom",
+    isolate: false,
     setupFiles: ["./src/test/setup.ts"],
     exclude: ["e2e/**", "node_modules/**"],
     coverage: { include: ["src/api/**/*.ts", "src/auth/**/*.{ts,tsx}", "src/ui/**/*.ts*"] },

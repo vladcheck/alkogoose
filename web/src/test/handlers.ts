@@ -310,6 +310,10 @@ export const serverState = defaultState();
 
 export const server = setupServer(...buildHandlers(serverState));
 
+export function resetServerState(): void {
+  Object.assign(serverState, defaultState());
+}
+
 export function serverWith(
   overrides: Array<ReturnType<typeof http.get>>,
 ): ReturnType<typeof setupServer> {
