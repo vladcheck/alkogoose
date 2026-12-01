@@ -26,7 +26,7 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := recommendLimit(body.Limit)
 	priceCap := recommendPriceCap(body.MaxPrice, body.Budget)
-	words := strings.Fields(strings.ToLower(body.VibeText))
+	words := vibeTokenize(body.VibeText)
 	products, _ := s.Store.ListProducts(store.ProductFilter{
 		Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
 		MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
@@ -48,10 +48,24 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 }
 
 type recommendScored struct {
-	p     store.Product
-	score float64
-	hits  []string
+	p       store.Product
+	score   float64
+	hits    []string
+	phrases []string
 }
+
+// Score weights: a tag hit beats a name/description hit, which beats a
+// kind-only hit. Occasion tags boost on top instead of filtering.
+const (
+	vibeBaseScore      = 0.1
+	vibeTagWeight      = 0.2
+	vibeDescWeight     = 0.1
+	vibeKindWeight     = 0.05
+	vibeExtraTagWeight = 0.05
+	vibeMaxTextBonus   = 0.6
+	vibeOccasionWeight = 0.3
+	vibeImpliedWeight  = 0.1
+)
 
 // recommendLimit clamps the requested result count to the [1, 50] window.
 func recommendLimit(limit int) int {
@@ -75,13 +89,14 @@ func recommendPriceCap(maxPrice, budget int64) int64 {
 }
 
 // rankRecommendations filters by kind and price, scores the rest, and keeps
-// the top limit entries.
+// the top limit entries. Ties break by SKU so ranking is deterministic.
 func rankRecommendations(
 	products []store.Product,
 	words, occasionTags, preferredKind []string,
 	priceCap int64,
 	limit int,
 ) []recommendScored {
+	an := vibeAnalyzeWords(words)
 	ranked := []recommendScored{}
 	for _, p := range products {
 		if len(preferredKind) > 0 && !slices.Contains(preferredKind, p.Kind) {
@@ -90,8 +105,8 @@ func rankRecommendations(
 		if priceCap > 0 && p.PriceMinor > priceCap {
 			continue
 		}
-		score, hits := scoreRecommendProduct(p, words, occasionTags)
-		ranked = append(ranked, recommendScored{p: p, score: score, hits: hits})
+		score, hits := scoreRecommendProduct(p, an, occasionTags)
+		ranked = append(ranked, recommendScored{p: p, score: score, hits: hits, phrases: an.phrases})
 	}
 	slices.SortFunc(ranked, func(a, b recommendScored) int {
 		if a.score != b.score {
@@ -100,6 +115,9 @@ func rankRecommendations(
 			}
 
 			return 1
+		}
+		if a.p.SKU != b.p.SKU {
+			return strings.Compare(a.p.SKU, b.p.SKU)
 		}
 
 		return strings.Compare(a.p.ID, b.p.ID)
@@ -111,53 +129,131 @@ func rankRecommendations(
 	return ranked
 }
 
-// scoreRecommendProduct rates one product against the vibe words and occasion.
-func scoreRecommendProduct(p store.Product, words, occasionTags []string) (float64, []string) {
-	hay := strings.ToLower(
-		p.Name + " " + p.Description + " " + strings.Join(p.Tags, " ") + " " + p.Kind,
-	)
+// scoreRecommendProduct rates one product against the analyzed vibe query.
+// Every query word takes its best unused match (tag beats name/description)
+// plus a small bonus per extra unused tag, and every catalog tag counts at
+// most once per product. That way one broadly-expanded word cannot outscore
+// two precise ones, while a product covering more of the query still wins.
+// Words the dictionary misses fall back to a raw substring match. Hits name
+// the matched catalog tags.
+func scoreRecommendProduct(
+	p store.Product,
+	an vibeAnalyzed,
+	occasionTags []string,
+) (float64, []string) {
+	lowerName := strings.ToLower(p.Name)
+	lowerDesc := strings.ToLower(p.Description)
+	lowerKind := strings.ToLower(p.Kind)
+	tagSet := make(map[string]bool, len(p.Tags))
+	for _, tg := range p.Tags {
+		tagSet[strings.ToLower(tg)] = true
+	}
 	var hits []string
-	for _, wd := range words {
-		if len(wd) < 3 {
-			continue
-		}
-		if strings.Contains(hay, wd) {
-			hits = append(hits, wd)
+	usedTag := map[string]bool{}
+	usedDesc := map[string]bool{}
+	seen := map[string]bool{}
+	addHit := func(tag string) {
+		if !seen[tag] {
+			seen[tag] = true
+			hits = append(hits, tag)
 		}
 	}
-	score := 0.1 + recommendOccasionBonus(p, occasionTags) + recommendTextBonus(hits)
+	text := 0.0
+	for _, w := range an.words {
+		primary := false
+		for _, t := range w.tags {
+			lt := strings.ToLower(t)
+			switch {
+			case tagSet[lt] && !usedTag[lt]:
+				usedTag[lt] = true
+				if !primary {
+					primary = true
+					text += vibeTagWeight
+				} else {
+					text += vibeExtraTagWeight
+				}
+				addHit(lt)
+			case !primary && !usedTag[lt] && !usedDesc[lt] &&
+				(strings.Contains(lowerName, lt) || strings.Contains(lowerDesc, lt)):
+				usedDesc[lt] = true
+				primary = true
+				text += vibeDescWeight
+				addHit(lt)
+			}
+		}
+		// Raw-word fallback for words the dictionary misses (e.g. a style
+		// name straight from the catalog). Words with an expansion never
+		// reach it, so nothing is ever counted twice.
+		if !primary && len(w.tags) == 0 && len([]rune(w.word)) >= 3 {
+			switch {
+			case tagSet[w.word] && !usedTag[w.word]:
+				usedTag[w.word] = true
+				text += vibeTagWeight
+				addHit(w.word)
+			case !usedTag[w.word] && !usedDesc[w.word] &&
+				(strings.Contains(lowerName, w.word) || strings.Contains(lowerDesc, w.word)):
+				usedDesc[w.word] = true
+				text += vibeDescWeight
+				addHit(w.word)
+			}
+		}
+	}
+	if slices.Contains(an.kinds, lowerKind) {
+		text += vibeKindWeight
+	}
+	if text > vibeMaxTextBonus {
+		text = vibeMaxTextBonus
+	}
+	score := vibeBaseScore + text + recommendOccasionBonus(p, occasionTags, an.occasions)
 
 	return score, hits
 }
 
-// recommendOccasionBonus adds 0.3 when the product matches any occasion tag.
-func recommendOccasionBonus(p store.Product, occasionTags []string) float64 {
+// recommendOccasionBonus adds vibeOccasionWeight when the product matches an
+// explicit occasion tag, or vibeImpliedWeight when it matches an occasion
+// implied by the vibe text. Occasions boost instead of filtering.
+func recommendOccasionBonus(p store.Product, occasionTags, implied []string) float64 {
 	loweredTags := make([]string, len(p.Tags))
 	for i, tg := range p.Tags {
 		loweredTags[i] = strings.ToLower(tg)
 	}
 	loweredDesc := strings.ToLower(p.Description)
+	matches := func(want string) bool {
+		return slices.Contains(loweredTags, want) || strings.Contains(loweredDesc, want)
+	}
+	explicit := map[string]bool{}
 	for _, ot := range occasionTags {
 		lot := strings.ToLower(strings.TrimSpace(ot))
 		if lot == "" {
 			continue
 		}
-		if slices.Contains(loweredTags, lot) || strings.Contains(loweredDesc, lot) {
-			return 0.3
+		explicit[lot] = true
+		// Explicit tags go through the dictionary too, so a Russian
+		// "день рождения" implies celebration/gift/party.
+		sub := vibeExpand(ot)
+		for _, t := range sub.tags {
+			explicit[strings.ToLower(t)] = true
+		}
+		for _, o := range sub.occasions {
+			explicit[strings.ToLower(o)] = true
+		}
+	}
+	for want := range explicit {
+		if matches(want) {
+			return vibeOccasionWeight
+		}
+	}
+	for _, o := range implied {
+		lo := strings.ToLower(o)
+		if explicit[lo] {
+			continue
+		}
+		if slices.Contains(loweredTags, lo) {
+			return vibeImpliedWeight
 		}
 	}
 
 	return 0
-}
-
-// recommendTextBonus rewards vibe-word hits, capped at 0.5.
-func recommendTextBonus(hits []string) float64 {
-	bonus := 0.1 * float64(len(hits))
-	if bonus > 0.5 {
-		return 0.5
-	}
-
-	return bonus
 }
 
 // recommendItems renders the ranked products with human-readable reasons.
@@ -179,11 +275,29 @@ func recommendItems(ranked []recommendScored, occasionTags, preferredKind []stri
 	return items
 }
 
-// recommendReason names why the product matched the request.
+// recommendReason names why the product matched the request. Tags are
+// sorted and phrases are deduplicated against them, so equal scores
+// always render the same string.
 func recommendReason(sc recommendScored, occasionTags, preferredKind []string) string {
 	reason := ""
 	if len(sc.hits) > 0 {
-		reason = "matches " + strings.Join(sc.hits, ", ")
+		hits := slices.Sorted(slices.Values(sc.hits))
+		reason = "matches " + strings.Join(hits, ", ")
+		hitSet := map[string]bool{}
+		for _, h := range hits {
+			hitSet[h] = true
+		}
+		var novel []string
+		for _, ph := range sc.phrases {
+			if ph == "" || hitSet[strings.ToLower(ph)] || slices.Contains(novel, ph) {
+				continue
+			}
+			novel = append(novel, ph)
+		}
+		slices.Sort(novel)
+		if len(novel) > 0 {
+			reason += " (" + strings.Join(novel, ", ") + ")"
+		}
 	}
 	if len(occasionTags) > 0 {
 		if reason != "" {
