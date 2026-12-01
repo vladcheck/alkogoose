@@ -133,7 +133,7 @@ func TestWebhookFailedKeepsCart(t *testing.T) {
 	}
 	mac := hmac.New(sha256.New, []byte("whsecret"))
 	mac.Write(raw)
-	req := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(raw))
+	req := newReq(t, http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(raw))
 	req.Header.Set("X-Signature", hex.EncodeToString(mac.Sum(nil)))
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, req)
@@ -162,9 +162,9 @@ func TestDeleteMe(t *testing.T) {
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &o)
 	u, _ := s.Store.UserByEmail("gone@x.t")
-	_, _ = registerToken(t, s, "admkeep@x.t")
+	registerToken(t, s, "admkeep@x.t")
 	admin, _ := s.Store.UserByEmail("admkeep@x.t")
-	_, _ = s.Store.SetUserRole(admin.ID, auth.AdminRole)
+	s.Store.SetUserRole(admin.ID, auth.AdminRole)
 	del := doReq(t, s, http.MethodDelete, "/v1/me", tok, nil)
 	if del.Code != http.StatusNoContent {
 		t.Fatalf("delete code=%d body=%s", del.Code, del.Body.String())

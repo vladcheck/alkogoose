@@ -378,7 +378,7 @@ func TestUploadMeVibeBranches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	putReq := httptest.NewRequest(
+	putReq := newReq(t,
 		http.MethodPut,
 		"/v1/uploads/"+uv.UploadID+"/blob",
 		bytes.NewReader([]byte{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}),
@@ -490,9 +490,9 @@ func TestUploadMeVibeBranches(t *testing.T) {
 		t.Fatalf("vibe big limit=%d", rec.Code)
 	}
 	// user with empty role → roleOf defaults to buyer
-	_, _ = registerToken(t, s, "norole@x.t")
+	registerToken(t, s, "norole@x.t")
 	nr, _ := s.Store.UserByEmail("norole@x.t")
-	_, _ = s.Store.SetUserRole(nr.ID, auth.BuyerRole)
+	s.Store.SetUserRole(nr.ID, auth.BuyerRole)
 	nrTok, err := s.Auth.SignAccess(nr.ID, []auth.UserRole{auth.BuyerRole})
 	if err != nil {
 		t.Fatal(err)
@@ -565,7 +565,7 @@ func TestWebhookErrorBranches(t *testing.T) {
 	t.Parallel()
 	s := newTestServer()
 	send := func(raw []byte, withSig bool) (int, string) {
-		req := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(raw))
+		req := newReq(t, http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(raw))
 		if withSig {
 			req.Header.Set("X-Signature", signWebhook("whsecret", raw))
 		}

@@ -200,6 +200,7 @@ func (p *Postgres) CreatePayment(
 		}
 		pay = existing
 	}
+	// Status nudge is best-effort.
 	_, _ = p.pool.Exec(
 		ctx,
 		`UPDATE orders SET status='payment_pending' WHERE id=$1::uuid AND status='created'`,

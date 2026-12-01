@@ -68,6 +68,7 @@ func (p *Postgres) RecordFeedback(f Feedback) {
 	if err == nil {
 		userID = f.UserID
 	}
+	// Feedback logging is best-effort.
 	_, _ = p.pool.Exec(ctx,
 		`INSERT INTO recommendation_feedback(id,request_id,product_id,user_id,rating,created_at)
 		 VALUES($1::uuid,$2,$3::uuid,$4::uuid,$5,now())`,

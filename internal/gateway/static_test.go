@@ -22,11 +22,21 @@ func testFS() fstest.MapFS {
 	}
 }
 
+func newReq(t *testing.T, method, target string, body io.Reader) *http.Request {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, target, body)
+	if err != nil {
+		t.Fatalf("new request: %v", err)
+	}
+
+	return req
+}
+
 func apiStub() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/catalog", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
+		w.Write([]byte(`{"ok":true}`))
 	})
 	mux.HandleFunc("GET /{rest...}", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not_found", "route not found")
@@ -44,7 +54,7 @@ func TestMountStaticNoembed(t *testing.T) {
 
 	for _, path := range []string{"/", "/product/123", "/vibe"} {
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		mux.ServeHTTP(rec, newReq(t, http.MethodGet, path, nil))
 		res := rec.Result()
 		if res.StatusCode != http.StatusNotFound {
 			t.Fatalf("GET %s: got %d, want 404", path, res.StatusCode)
@@ -56,14 +66,14 @@ func TestMountStaticNoembed(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/nope", nil))
+	mux.ServeHTTP(rec, newReq(t, http.MethodGet, "/v1/nope", nil))
 	body, _ := io.ReadAll(rec.Result().Body)
 	if !strings.Contains(string(body), "route not found") {
 		t.Fatalf("GET /v1/nope: body %q missing api 404", body)
 	}
 
 	rec = httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/catalog", nil))
+	mux.ServeHTTP(rec, newReq(t, http.MethodGet, "/v1/catalog", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /v1/catalog: got %d", rec.Code)
 	}
@@ -76,7 +86,7 @@ func TestMountStaticSPA(t *testing.T) {
 
 	// / serves index.html.
 	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	mux.ServeHTTP(rec, newReq(t, http.MethodGet, "/", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /: got %d", rec.Code)
 	}
@@ -90,7 +100,7 @@ func TestMountStaticSPA(t *testing.T) {
 
 	// Unknown non-/v1 path falls back to index.html (SPA routing).
 	rec = httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/product/whatever", nil))
+	mux.ServeHTTP(rec, newReq(t, http.MethodGet, "/product/whatever", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /product/whatever: got %d", rec.Code)
 	}
@@ -101,7 +111,7 @@ func TestMountStaticSPA(t *testing.T) {
 
 	// /assets/* serves with immutable cache header.
 	rec = httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assets/app.js", nil))
+	mux.ServeHTTP(rec, newReq(t, http.MethodGet, "/assets/app.js", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /assets/app.js: got %d", rec.Code)
 	}
@@ -111,7 +121,7 @@ func TestMountStaticSPA(t *testing.T) {
 
 	// /v1 unknown paths still JSON 404 via the API handler.
 	rec = httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/nope", nil))
+	mux.ServeHTTP(rec, newReq(t, http.MethodGet, "/v1/nope", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("GET /v1/nope: got %d", rec.Code)
 	}

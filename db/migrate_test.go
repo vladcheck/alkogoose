@@ -5,6 +5,7 @@ package db
 // and down must roll everything back (then up again).
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/url"
@@ -30,12 +31,12 @@ func scratchDSN(t *testing.T) string {
 		t.Skipf("bad TEST_DATABASE_URL: %v", err)
 	}
 	defer adb.Close()
-	err = adb.Ping()
+	err = adb.PingContext(t.Context())
 	if err != nil {
 		t.Skipf("postgres unreachable: %v", err)
 	}
 	name := fmt.Sprintf("goose_%d_%d", os.Getpid(), time.Now().UnixNano())
-	_, err = adb.Exec(fmt.Sprintf(`CREATE DATABASE "%s"`, name))
+	_, err = adb.ExecContext(t.Context(), fmt.Sprintf(`CREATE DATABASE "%s"`, name))
 	if err != nil {
 		t.Skipf("cannot create scratch db: %v", err)
 	}
@@ -45,7 +46,10 @@ func scratchDSN(t *testing.T) string {
 			return
 		}
 		defer clean.Close()
-		_, _ = clean.Exec(fmt.Sprintf(`DROP DATABASE IF EXISTS "%s" WITH (FORCE)`, name))
+		clean.ExecContext(
+			context.Background(),
+			fmt.Sprintf(`DROP DATABASE IF EXISTS "%s" WITH (FORCE)`, name),
+		)
 	})
 	u, err := url.Parse(dsn)
 	if err != nil {
@@ -64,8 +68,9 @@ func appliedVersion(t *testing.T, dsn string) int64 {
 	}
 	defer conn.Close()
 	var v int64
-	if err := conn.QueryRow(`SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version WHERE is_applied`).
-		Scan(&v); err != nil {
+	err = conn.QueryRowContext(t.Context(), `SELECT COALESCE(MAX(version_id), 0) FROM goose_db_version WHERE is_applied`).
+		Scan(&v)
+	if err != nil {
 		t.Fatalf("goose_db_version unreadable: %v", err)
 	}
 
@@ -91,21 +96,21 @@ func TestMigrateUpReachesLatestAndIsIdempotent(t *testing.T) {
 	}
 	defer conn.Close()
 	var shopCol int
-	err = conn.QueryRow(`SELECT COUNT(*) FROM information_schema.columns WHERE table_name='carts' AND column_name='shop_id'`).
+	err = conn.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM information_schema.columns WHERE table_name='carts' AND column_name='shop_id'`).
 		Scan(&shopCol)
 	if err != nil ||
 		shopCol != 1 {
 		t.Fatalf("carts.shop_id missing (err=%v count=%d)", err, shopCol)
 	}
 	var checkDef string
-	err = conn.QueryRow(`SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='orders_status_check'`).
+	err = conn.QueryRowContext(t.Context(), `SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='orders_status_check'`).
 		Scan(&checkDef)
 	if err != nil ||
 		!strings.Contains(checkDef, "unpayable") {
 		t.Fatalf("orders_status_check lacks unpayable: %q err=%v", checkDef, err)
 	}
 	var shops int
-	err = conn.QueryRow(`SELECT COUNT(*) FROM shops`).Scan(&shops)
+	err = conn.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM shops`).Scan(&shops)
 	if err != nil || shops != 3 {
 		t.Fatalf("shops rows = %d, want 3 (err=%v)", shops, err)
 	}
@@ -139,7 +144,7 @@ func TestMigrateDownToZeroThenUp(t *testing.T) {
 	defer conn.Close()
 	var reg any
 	// to_regclass returns NULL when the schema is fully rolled back.
-	err = conn.QueryRow(`SELECT to_regclass('public.products')`).Scan(&reg)
+	err = conn.QueryRowContext(t.Context(), `SELECT to_regclass('public.products')`).Scan(&reg)
 	if err != nil {
 		t.Fatalf("to_regclass: %v", err)
 	}

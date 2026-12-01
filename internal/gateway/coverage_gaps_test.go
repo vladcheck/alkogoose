@@ -144,7 +144,7 @@ func TestLoginFailuresIdenticalEnvelope(t *testing.T) {
 	t.Parallel()
 
 	s := newTestServer()
-	_, _ = registerToken(t, s, "same@x.t")
+	registerToken(t, s, "same@x.t")
 	mk := func(email, pw string) *httptest.ResponseRecorder {
 		return doReq(
 			t,
@@ -197,7 +197,7 @@ func TestWebhookPaidOrderRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(body))
+	req := newReq(t, http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(body))
 	req.Header.Set("X-Signature", signWebhook("whsecret", body))
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)

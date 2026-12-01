@@ -89,7 +89,7 @@ func TestWebhookStockConflict(t *testing.T) {
 	}
 	mac := hmac.New(sha256.New, []byte("whsecret"))
 	mac.Write(raw)
-	req := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(raw))
+	req := newReq(t, http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(raw))
 	req.Header.Set("X-Signature", hex.EncodeToString(mac.Sum(nil)))
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, req)
