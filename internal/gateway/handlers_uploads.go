@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"net/http"
@@ -133,50 +134,11 @@ func (s *Server) handleUploadBlobPut(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-	ct, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
-	ct = strings.TrimSpace(ct)
-	switch ct {
-	case "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif":
-	default:
-		writeErr(
-			w,
-			http.StatusBadRequest,
-			"bad_request",
-			"content-type must be an image (jpeg/png/webp/gif/avif)",
-		)
-
+	if !checkBlobContentType(w, r, up.ContentType) {
 		return
 	}
-	if ct != up.ContentType {
-		writeErr(
-			w,
-			http.StatusBadRequest,
-			"bad_request",
-			"content-type does not match the created upload",
-		)
-
-		return
-	}
-	const maxUploadBytes = 5 << 20 // 5 MiB
-	data, err := io.ReadAll(io.LimitReader(r.Body, maxUploadBytes+1))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "bad_request", "cannot read request body")
-
-		return
-	}
-	if len(data) == 0 {
-		writeErr(w, http.StatusBadRequest, "bad_request", "empty body")
-
-		return
-	}
-	if len(data) > maxUploadBytes {
-		writeErr(
-			w,
-			http.StatusRequestEntityTooLarge,
-			"payload_too_large",
-			"body exceeds 5 MiB limit",
-		)
-
+	data, ok := readUploadBody(w, r)
+	if !ok {
 		return
 	}
 	err = s.Store.PutUploadBlob(id, data)
@@ -189,6 +151,76 @@ func (s *Server) handleUploadBlobPut(w http.ResponseWriter, r *http.Request) {
 		"media_id": up.ID,
 		"url":      "/v1/uploads/" + up.ID + "/blob",
 	})
+}
+
+// checkBlobContentType rejects non-image payloads and type mismatches.
+func checkBlobContentType(w http.ResponseWriter, r *http.Request, want string) bool {
+	ct, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
+	ct = strings.TrimSpace(ct)
+	switch ct {
+	case "image/jpeg", "image/png", "image/webp", "image/gif", "image/avif":
+	default:
+		writeErr(
+			w,
+			http.StatusBadRequest,
+			"bad_request",
+			"content-type must be an image (jpeg/png/webp/gif/avif)",
+		)
+
+		return false
+	}
+	if ct != want {
+		writeErr(
+			w,
+			http.StatusBadRequest,
+			"bad_request",
+			"content-type does not match the created upload",
+		)
+
+		return false
+	}
+
+	return true
+}
+
+// readUploadBody reads the image payload within the 5 MiB limit.
+func readUploadBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	const maxUploadBytes = 5 << 20 // 5 MiB
+	data, err := io.ReadAll(io.LimitReader(r.Body, maxUploadBytes+1))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "cannot read request body")
+
+		return nil, false
+	}
+	if len(data) == 0 {
+		writeErr(w, http.StatusBadRequest, "bad_request", "empty body")
+
+		return nil, false
+	}
+	if len(data) > maxUploadBytes {
+		writeErr(
+			w,
+			http.StatusRequestEntityTooLarge,
+			"payload_too_large",
+			"body exceeds 5 MiB limit",
+		)
+
+		return nil, false
+	}
+
+	return data, true
+}
+
+// imageContentTypes is the allowlist enforced at upload creation; reused
+// when serving blobs so a stored value can never become a header injection.
+//
+//nolint:gochecknoglobals // mime types
+var imageContentTypes = map[string]bool{
+	"image/jpeg": true,
+	"image/png":  true,
+	"image/webp": true,
+	"image/gif":  true,
+	"image/avif": true,
 }
 
 func (s *Server) handleUploadBlobGet(w http.ResponseWriter, r *http.Request) {
@@ -205,7 +237,9 @@ func (s *Server) handleUploadBlobGet(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-	w.Header().Set("Content-Type", up.ContentType)
+	if imageContentTypes[up.ContentType] {
+		w.Header().Set("Content-Type", up.ContentType)
+	}
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
+	_, _ = io.Copy(w, bytes.NewReader(data))
 }

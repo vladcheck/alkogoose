@@ -43,34 +43,14 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-	if !strings.Contains(body.Email, "@") || len(body.Password) < 8 {
-		writeErr(
-			w,
-			http.StatusBadRequest,
-			"bad_request",
-			"email must contain @ and password >= 8 chars",
-		)
-
-		return
-	}
-	if strings.TrimSpace(body.FullName) == "" {
-		writeErr(w, http.StatusBadRequest, "bad_request", "full_name is required")
-
-		return
-	}
-	adult, valid := isAdult(body.Birthdate, time.Now().UTC())
-	if !valid {
-		writeErr(w, http.StatusBadRequest, "bad_request", "birthdate must be a YYYY-MM-DD date")
-
-		return
-	}
-	if !adult {
-		writeErr(
-			w,
-			http.StatusUnprocessableEntity,
-			"underage",
-			"registration requires age 18 or older",
-		)
+	if status, code, msg, bad := registerValidationError(
+		body.Email,
+		body.Password,
+		body.FullName,
+		body.Birthdate,
+		time.Now().UTC(),
+	); bad {
+		writeErr(w, status, code, msg)
 
 		return
 	}
@@ -86,9 +66,40 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
+	s.finishRegister(w, u, body.FullName, body.Birthdate)
+}
+
+// registerBadRequestCode is the error code for invalid registration input.
+const registerBadRequestCode = "bad_request"
+
+// registerValidationError checks the human-supplied fields before any hashing
+// or storage; it returns the error response triple when invalid.
+func registerValidationError(
+	email, password, fullName, birthdate string,
+	now time.Time,
+) (int, string, string, bool) {
+	if !strings.Contains(email, "@") || len(password) < 8 {
+		return http.StatusBadRequest, registerBadRequestCode, "email must contain @ and password >= 8 chars", true
+	}
+	if strings.TrimSpace(fullName) == "" {
+		return http.StatusBadRequest, registerBadRequestCode, "full_name is required", true
+	}
+	adult, valid := isAdult(birthdate, now)
+	if !valid {
+		return http.StatusBadRequest, registerBadRequestCode, "birthdate must be a YYYY-MM-DD date", true
+	}
+	if !adult {
+		return http.StatusUnprocessableEntity, "underage", "registration requires age 18 or older", true
+	}
+
+	return 0, "", "", false
+}
+
+// finishRegister stores the verified profile fields and issues session tokens.
+func (s *Server) finishRegister(w http.ResponseWriter, u store.User, fullName, birthdate string) {
 	s.Store.UpdateProfile(u.ID, func(p *store.Profile) {
-		p.FullName = strings.TrimSpace(body.FullName)
-		p.Birthdate = body.Birthdate
+		p.FullName = strings.TrimSpace(fullName)
+		p.Birthdate = birthdate
 		p.AgeVerified = true
 	})
 	s.issueTokens(w, http.StatusCreated, u)

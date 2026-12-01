@@ -190,10 +190,13 @@ func TestWebhookPaidOrderRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, _ := json.Marshal(map[string]any{
+	body, err := json.Marshal(map[string]any{
 		"provider": "testpay",
 		"payload":  map[string]any{"payment_id": pay.ID, "order_id": oid, "status": "succeeded"},
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	req := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(body))
 	req.Header.Set("X-Signature", signWebhook("whsecret", body))
 	rec := httptest.NewRecorder()

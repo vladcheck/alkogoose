@@ -37,21 +37,50 @@ func (s *Server) handleCartPut(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-	if body.ShopID != nil && *body.ShopID != s.Store.CartShopOf(u.ID) {
-		err := s.Store.SetCartShop(u.ID, *body.ShopID)
-		if err != nil {
-			if errors.Is(err, store.ErrNotFound) {
-				writeErr(w, http.StatusBadRequest, "bad_request", "unknown shop_id")
-
-				return
-			}
-			writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
-
-			return
-		}
+	if !s.switchCartShop(w, u.ID, body.ShopID) {
+		return
 	}
-	lines := make([]store.CartLine, 0, len(body.Items))
-	for _, it := range body.Items {
+	lines, ok := cartPutLines(w, body.Items)
+	if !ok {
+		return
+	}
+	err = s.Store.ReplaceCart(u.ID, lines)
+	if err != nil {
+		writeReplaceCartErr(w, err)
+
+		return
+	}
+	writeJSON(w, http.StatusOK, s.cartView(u.ID))
+}
+
+// switchCartShop applies the requested shop pick; it reports whether to continue.
+func (s *Server) switchCartShop(w http.ResponseWriter, userID string, shopID *string) bool {
+	if shopID == nil || *shopID == s.Store.CartShopOf(userID) {
+		return true
+	}
+	err := s.Store.SetCartShop(userID, *shopID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeErr(w, http.StatusBadRequest, "bad_request", "unknown shop_id")
+
+			return false
+		}
+		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+
+		return false
+	}
+
+	return true
+}
+
+// cartPutLines converts the raw items into store lines, rejecting blanks.
+func cartPutLines(w http.ResponseWriter, items []struct {
+	ProductID string `json:"product_id"`
+	Qty       int    `json:"qty"`
+},
+) ([]store.CartLine, bool) {
+	lines := make([]store.CartLine, 0, len(items))
+	for _, it := range items {
 		if it.ProductID == "" || it.Qty < 1 {
 			writeErr(
 				w,
@@ -60,27 +89,27 @@ func (s *Server) handleCartPut(w http.ResponseWriter, r *http.Request) {
 				"each item needs product_id and qty >= 1",
 			)
 
-			return
+			return nil, false
 		}
 		lines = append(lines, store.CartLine{ProductID: it.ProductID, Qty: it.Qty})
 	}
-	err = s.Store.ReplaceCart(u.ID, lines)
-	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			writeErr(w, http.StatusBadRequest, "bad_request", "unknown product_id")
 
-			return
-		}
-		if shortage, ok := errors.AsType[*store.InsufficientStockError](err); ok {
-			writeStockConflict(w, shortage.Items)
+	return lines, true
+}
 
-			return
-		}
-		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+// writeReplaceCartErr maps the ReplaceCart failure to its HTTP response.
+func writeReplaceCartErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusBadRequest, "bad_request", "unknown product_id")
 
 		return
 	}
-	writeJSON(w, http.StatusOK, s.cartView(u.ID))
+	if shortage, ok := errors.AsType[*store.InsufficientStockError](err); ok {
+		writeStockConflict(w, shortage.Items)
+
+		return
+	}
+	writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
 }
 
 // handleCartShopSet picks the shop for the cart; switching shops wipes all

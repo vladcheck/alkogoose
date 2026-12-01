@@ -316,24 +316,9 @@ func (p *Postgres) UpdateProduct(id string, fn func(*Product)) (Product, error) 
 	if cmd.RowsAffected() == 0 {
 		return Product{}, ErrNotFound
 	}
-	_, err = tx.Exec(
-		ctx,
-		`DELETE FROM product_tags WHERE product_id=$1::uuid`,
-		uuidOrNil(id),
-	)
+	err = replaceProductTagsTx(ctx, tx, id, cur.Tags)
 	if err != nil {
 		return Product{}, err
-	}
-	for _, t := range cur.Tags {
-		_, err := tx.Exec(
-			ctx,
-			`INSERT INTO product_tags(product_id,tag) VALUES($1::uuid,$2) ON CONFLICT DO NOTHING`,
-			uuidOrNil(id),
-			t,
-		)
-		if err != nil {
-			return Product{}, err
-		}
 	}
 	err = tx.Commit(ctx)
 	if err != nil {
@@ -341,6 +326,31 @@ func (p *Postgres) UpdateProduct(id string, fn func(*Product)) (Product, error) 
 	}
 
 	return p.ProductByID(id)
+}
+
+// replaceProductTagsTx swaps the product's tag rows for the given set.
+func replaceProductTagsTx(ctx context.Context, tx pgx.Tx, id string, tags []string) error {
+	_, err := tx.Exec(
+		ctx,
+		`DELETE FROM product_tags WHERE product_id=$1::uuid`,
+		uuidOrNil(id),
+	)
+	if err != nil {
+		return err
+	}
+	for _, t := range tags {
+		_, err := tx.Exec(
+			ctx,
+			`INSERT INTO product_tags(product_id,tag) VALUES($1::uuid,$2) ON CONFLICT DO NOTHING`,
+			uuidOrNil(id),
+			t,
+		)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (p *Postgres) productExists(ctx context.Context, id string) bool {
