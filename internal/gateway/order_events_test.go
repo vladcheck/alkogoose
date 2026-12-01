@@ -23,6 +23,7 @@ func claimAllOutbox(t *testing.T, s *Server) []events.OutboxRecord {
 	if err != nil {
 		t.Fatalf("claim outbox: %v", err)
 	}
+
 	return rows
 }
 
@@ -33,15 +34,18 @@ func outboxByEvent(rows []events.OutboxRecord, event string) []events.OutboxReco
 			out = append(out, r)
 		}
 	}
+
 	return out
 }
 
 func decodeOutboxPayload(t *testing.T, r events.OutboxRecord) events.OrderEvent {
 	t.Helper()
 	var ev events.OrderEvent
-	if err := json.Unmarshal(r.Payload, &ev); err != nil {
+	err := json.Unmarshal(r.Payload, &ev)
+	if err != nil {
 		t.Fatalf("unmarshal payload: %v", err)
 	}
+
 	return ev
 }
 
@@ -56,6 +60,7 @@ func putCartQty(t *testing.T, s *Server, tok, pid string, qty int) {
 }
 
 func TestOrderCreateWritesOutbox(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "ob-create@x.t")
 	pid := firstCatalogID(t, s)
@@ -79,12 +84,20 @@ func TestOrderCreateWritesOutbox(t *testing.T) {
 }
 
 func TestOrderPayWritesOutbox(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "ob-pay@x.t")
 	pid := firstCatalogID(t, s)
 	putCart(t, s, tok, pid)
 	oid := createOrder(t, s, tok)
-	if rec := doReq(t, s, "POST", "/v1/orders/"+oid+"/pay", tok, map[string]string{"provider": "stub"}); rec.Code != http.StatusOK {
+	if rec := doReq(
+		t,
+		s,
+		"POST",
+		"/v1/orders/"+oid+"/pay",
+		tok,
+		map[string]string{"provider": "stub"},
+	); rec.Code != http.StatusOK {
 		t.Fatalf("pay code=%d body=%s", rec.Code, rec.Body.String())
 	}
 	rows := outboxByEvent(claimAllOutbox(t, s), events.EventOrderPaid)
@@ -101,12 +114,20 @@ func TestOrderPayWritesOutbox(t *testing.T) {
 }
 
 func TestOrderCancelWritesOutbox(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "ob-cancel@x.t")
 	pid := firstCatalogID(t, s)
 	putCart(t, s, tok, pid)
 	oid := createOrder(t, s, tok)
-	if rec := doReq(t, s, "POST", "/v1/orders/"+oid+"/cancel", tok, nil); rec.Code != http.StatusOK {
+	if rec := doReq(
+		t,
+		s,
+		"POST",
+		"/v1/orders/"+oid+"/cancel",
+		tok,
+		nil,
+	); rec.Code != http.StatusOK {
 		t.Fatalf("cancel code=%d body=%s", rec.Code, rec.Body.String())
 	}
 	rows := outboxByEvent(claimAllOutbox(t, s), events.EventOrderCancelled)
@@ -120,6 +141,7 @@ func TestOrderCancelWritesOutbox(t *testing.T) {
 }
 
 func TestOrderRecreateWritesOutboxWithPrevID(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	p1, p2 := firstTwoCatalogIDs(t, s)
 	tokU, _ := registerToken(t, s, "obRecU@x.t")
@@ -127,7 +149,14 @@ func TestOrderRecreateWritesOutboxWithPrevID(t *testing.T) {
 	tokD, _ := registerToken(t, s, "obRecD@x.t")
 	shop := pickShop(t, s, tokU)
 	for _, tok := range []string{tokW, tokD} {
-		if rec := doReq(t, s, "PUT", "/v1/cart/shop", tok, map[string]string{"shop_id": shop}); rec.Code != http.StatusOK {
+		if rec := doReq(
+			t,
+			s,
+			"PUT",
+			"/v1/cart/shop",
+			tok,
+			map[string]string{"shop_id": shop},
+		); rec.Code != http.StatusOK {
 			t.Fatalf("pick code=%d", rec.Code)
 		}
 	}
@@ -138,7 +167,14 @@ func TestOrderRecreateWritesOutboxWithPrevID(t *testing.T) {
 		t.Fatalf("D write code=%d body=%s", rec.Code, rec.Body.String())
 	}
 	oidD := createOrder(t, s, tokD)
-	if rec := doReq(t, s, "POST", "/v1/orders/"+oidD+"/pay", tokD, map[string]string{"provider": "stub"}); rec.Code != http.StatusOK {
+	if rec := doReq(
+		t,
+		s,
+		"POST",
+		"/v1/orders/"+oidD+"/pay",
+		tokD,
+		map[string]string{"provider": "stub"},
+	); rec.Code != http.StatusOK {
 		t.Fatalf("D pay code=%d body=%s", rec.Code, rec.Body.String())
 	}
 	if rec := doReq(t, s, "PUT", "/v1/cart", tokU, map[string]any{
@@ -163,10 +199,24 @@ func TestOrderRecreateWritesOutboxWithPrevID(t *testing.T) {
 		t.Fatalf("W write code=%d body=%s", rec.Code, rec.Body.String())
 	}
 	oidW := createOrder(t, s, tokW)
-	if rec := doReq(t, s, "POST", "/v1/orders/"+oidW+"/pay", tokW, map[string]string{"provider": "stub"}); rec.Code != http.StatusOK {
+	if rec := doReq(
+		t,
+		s,
+		"POST",
+		"/v1/orders/"+oidW+"/pay",
+		tokW,
+		map[string]string{"provider": "stub"},
+	); rec.Code != http.StatusOK {
 		t.Fatalf("W pay code=%d body=%s", rec.Code, rec.Body.String())
 	}
-	if rec := doReq(t, s, "POST", "/v1/orders/"+o.ID+"/pay", tokU, map[string]string{"provider": "stub"}); rec.Code != http.StatusConflict {
+	if rec := doReq(
+		t,
+		s,
+		"POST",
+		"/v1/orders/"+o.ID+"/pay",
+		tokU,
+		map[string]string{"provider": "stub"},
+	); rec.Code != http.StatusConflict {
 		t.Fatalf("U pay code=%d body=%s, want 409", rec.Code, rec.Body.String())
 	}
 	rec = doReq(t, s, "POST", "/v1/orders/"+o.ID+"/recreate", tokU, nil)
@@ -194,6 +244,7 @@ func TestOrderRecreateWritesOutboxWithPrevID(t *testing.T) {
 }
 
 func TestWebhookSuccessWritesOutbox(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "ob-wh@x.t")
 	pid := firstCatalogID(t, s)
@@ -211,10 +262,14 @@ func TestWebhookSuccessWritesOutbox(t *testing.T) {
 		"provider": "stub",
 		"payload":  map[string]any{"payment_id": pay.ID, "status": "succeeded"},
 	}
-	raw, _ := json.Marshal(body)
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatalf("marshal webhook body: %v", err)
+	}
 	mac := hmac.New(sha256.New, []byte("whsecret"))
 	mac.Write(raw)
-	req := httptest.NewRequest("POST", "/v1/webhooks/payment", bytes.NewReader(raw))
+	req := httptest.NewRequestWithContext(context.Background(),
+		http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(raw))
 	req.Header.Set("X-Signature", hex.EncodeToString(mac.Sum(nil)))
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
@@ -232,6 +287,7 @@ func TestWebhookSuccessWritesOutbox(t *testing.T) {
 }
 
 func TestStoreFailureWritesNoOutbox(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "ob-empty@x.t")
 	rec := doReq(t, s, "POST", "/v1/orders", tok, map[string]string{"slot": ""})
@@ -244,13 +300,21 @@ func TestStoreFailureWritesNoOutbox(t *testing.T) {
 }
 
 func TestDoublePayOutboxBounded(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "ob-dbl@x.t")
 	pid := firstCatalogID(t, s)
 	putCart(t, s, tok, pid)
 	oid := createOrder(t, s, tok)
-	for i := 0; i < 2; i++ {
-		if rec := doReq(t, s, "POST", "/v1/orders/"+oid+"/pay", tok, map[string]string{"provider": "stub"}); rec.Code != http.StatusOK {
+	for i := range 2 {
+		if rec := doReq(
+			t,
+			s,
+			"POST",
+			"/v1/orders/"+oid+"/pay",
+			tok,
+			map[string]string{"provider": "stub"},
+		); rec.Code != http.StatusOK {
 			t.Fatalf("pay %d code=%d body=%s", i, rec.Code, rec.Body.String())
 		}
 	}

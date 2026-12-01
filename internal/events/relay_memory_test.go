@@ -9,31 +9,55 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/events"
 	"github.com/vladcheck/alkogoose/internal/store"
 )
 
 func TestMemoryModeDrainsOutbox(t *testing.T) {
+	t.Parallel()
 	st := store.NewMemory()
 	st.SeedShops()
-	pr := st.SeedProduct(store.Product{SKU: "W-1", Name: "Dry Red", Kind: "wine", PriceMinor: 1000, Currency: "RUB", InStock: true})
-	u, err := st.CreateUser("relay-mem@x.t", "hash", "buyer")
+	pr := st.SeedProduct(
+		store.Product{
+			ID:          "",
+			SKU:         "W-1",
+			Name:        "Dry Red",
+			Description: "",
+			Kind:        "wine",
+			Brand:       "",
+			AbvBp:       0,
+			VolumeMl:    0,
+			VintageYear: 0,
+			PriceMinor:  1000,
+			Currency:    "RUB",
+			Tags:        nil,
+			PhotoURLs:   nil,
+			InStock:     true,
+			CreatedAt:   time.Time{},
+		},
+	)
+	u, err := st.CreateUser("relay-mem@x.t", "hash", auth.BuyerRole)
 	if err != nil {
 		t.Fatal(err)
 	}
 	shops := st.ListShops()
-	if err := st.SetCartShop(u.ID, shops[0].ID); err != nil {
+	err = st.SetCartShop(u.ID, shops[0].ID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+	err = st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CreateOrderFromCart(u.ID, ""); err != nil {
+	_, err = st.CreateOrderFromCart(u.ID, "")
+	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
-	if err := events.RunRelay(ctx, st, events.NoopPublisher{}, nil); err != nil {
+	err = events.RunRelay(ctx, st, events.NoopPublisher{}, nil)
+	if err != nil {
 		t.Fatalf("RunRelay: %v", err)
 	}
 	rows, err := st.ClaimOutboxBatch(context.Background(), 10)
@@ -41,6 +65,9 @@ func TestMemoryModeDrainsOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(rows) != 0 {
-		t.Fatalf("outbox holds %d rows after NoopPublisher relay, want 0 (marked immediately)", len(rows))
+		t.Fatalf(
+			"outbox holds %d rows after NoopPublisher relay, want 0 (marked immediately)",
+			len(rows),
+		)
 	}
 }

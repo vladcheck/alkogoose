@@ -21,10 +21,10 @@ func (p *Postgres) MarkPaymentSucceeded(paymentID, providerPayment string) error
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var status, orderID string
+	var status, orderID, provider string
 	err = tx.QueryRow(ctx,
-		`SELECT status,order_id::text FROM payments WHERE id=$1::uuid FOR UPDATE`,
-		uuidOrNil(paymentID)).Scan(&status, &orderID)
+		`SELECT status,order_id::text,provider FROM payments WHERE id=$1::uuid FOR UPDATE`,
+		uuidOrNil(paymentID)).Scan(&status, &orderID, &provider)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -35,15 +35,8 @@ func (p *Postgres) MarkPaymentSucceeded(paymentID, providerPayment string) error
 	if status == paymentStatusSucceeded {
 		return tx.Commit(ctx) // idempotent: stock went down on first success
 	}
-	var orderStatus, shopID string
-	err = tx.QueryRow(
-		ctx,
-		`SELECT status, COALESCE(shop_id::text,'') FROM orders WHERE id=$1::uuid FOR UPDATE`,
-		uuidOrNil(
-			orderID,
-		),
-	).Scan(&orderStatus, &shopID)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	orderStatus, shopID, totalMinor, err := loadPaymentOrderTx(ctx, tx, orderID)
+	if err != nil {
 		return err
 	}
 	// A conflicted order stays unpayable: retries are refused even if stock
@@ -74,8 +67,32 @@ func (p *Postgres) MarkPaymentSucceeded(paymentID, providerPayment string) error
 	if err != nil {
 		return err
 	}
+	err = insertPaidOutboxTx(ctx, tx, orderID, paymentID, provider, totalMinor)
+	if err != nil {
+		return err
+	}
 
 	return tx.Commit(ctx)
+}
+
+// loadPaymentOrderTx reads the order behind a payment for the success path.
+// A missing order yields zero values and no error, matching the inline query
+// it replaces (downstream checks treat "" status as payable).
+func loadPaymentOrderTx(
+	ctx context.Context, tx pgx.Tx, orderID string,
+) (string, string, int64, error) {
+	var orderStatus, shopID string
+	var totalMinor int64
+	err := tx.QueryRow(
+		ctx,
+		`SELECT status, COALESCE(shop_id::text,''), total_minor FROM orders WHERE id=$1::uuid FOR UPDATE`,
+		uuidOrNil(orderID),
+	).Scan(&orderStatus, &shopID, &totalMinor)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", "", 0, err
+	}
+
+	return orderStatus, shopID, totalMinor, nil
 }
 
 // refuseUnpayableTx re-reports the dead lines of a conflicted order.

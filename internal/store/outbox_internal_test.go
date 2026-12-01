@@ -23,6 +23,7 @@ func seedOutboxRow(t *testing.T, m *Memory, event string) {
 }
 
 func TestMemoryOutboxClaimMark(t *testing.T) {
+	t.Parallel()
 	m := NewMemory()
 	ctx := context.Background()
 	seedOutboxRow(t, m, events.EventOrderCreated)
@@ -40,19 +41,22 @@ func TestMemoryOutboxClaimMark(t *testing.T) {
 		t.Fatalf("events = %q %q", rows[0].Event, rows[1].Event)
 	}
 
-	if err := m.MarkOutboxPublished(ctx, []int64{1, 2}); err != nil {
+	err = m.MarkOutboxPublished(ctx, []int64{1, 2})
+	if err != nil {
 		t.Fatalf("mark: %v", err)
 	}
 	rows, err = m.ClaimOutboxBatch(ctx, 10)
 	if err != nil || len(rows) != 1 || rows[0].ID != 3 {
 		t.Fatalf("second claim = %v err=%v, want [ID 3]", rows, err)
 	}
-	if err := m.MarkOutboxPublished(ctx, nil); err != nil {
+	err = m.MarkOutboxPublished(ctx, nil)
+	if err != nil {
 		t.Fatalf("mark empty: %v", err)
 	}
 }
 
 func TestOutboxClaimOrdersById(t *testing.T) {
+	t.Parallel()
 	m := NewMemory()
 	ctx := context.Background()
 	for _, ev := range []string{events.EventOrderCreated, events.EventOrderPaid, events.EventOrderCancelled} {
@@ -68,7 +72,8 @@ func TestOutboxClaimOrdersById(t *testing.T) {
 			t.Fatalf("IDs not strictly increasing: prev=%d got=%d", prev, rows[0].ID)
 		}
 		prev = rows[0].ID
-		if err := m.MarkOutboxPublished(ctx, []int64{rows[0].ID}); err != nil {
+		err = m.MarkOutboxPublished(ctx, []int64{rows[0].ID})
+		if err != nil {
 			t.Fatalf("mark: %v", err)
 		}
 	}
@@ -95,13 +100,16 @@ func newOutboxPostgres(t *testing.T) *Postgres {
 		t.Skipf("postgres unreachable: %v", err)
 	}
 	defer admin.Close()
-	if err := admin.Ping(ctx); err != nil {
+	err = admin.Ping(ctx)
+	if err != nil {
 		t.Skipf("postgres unreachable: %v", err)
 	}
-	if _, err := admin.Exec(ctx, `CREATE DATABASE "`+dbName+`"`); err != nil {
+	_, err = admin.Exec(ctx, `CREATE DATABASE "`+dbName+`"`)
+	if err != nil {
 		t.Skipf("cannot create throwaway db: %v", err)
 	}
-	if err := db.MigrateUp(dsnForDB(t, dsn, dbName)); err != nil {
+	err = db.MigrateUp(dsnForDB(t, dsn, dbName))
+	if err != nil {
 		t.Fatalf("migrate throwaway db: %v", err)
 	}
 	st, err := NewPostgres(ctx, dsnForDB(t, dsn, dbName))
@@ -117,16 +125,19 @@ func newOutboxPostgres(t *testing.T) *Postgres {
 		defer admin2.Close()
 		_, _ = admin2.Exec(ctx, `DROP DATABASE IF EXISTS "`+dbName+`" WITH (FORCE)`)
 	})
+
 	return st
 }
 
 func TestPostgresOutboxClaimMark(t *testing.T) {
+	t.Parallel()
 	st := newOutboxPostgres(t)
 	ctx := context.Background()
 	for _, ev := range []string{events.EventOrderCreated, events.EventOrderPaid} {
-		if _, err := st.pool.Exec(ctx,
+		_, err := st.pool.Exec(ctx,
 			`INSERT INTO event_outbox (order_id, event, payload) VALUES ($1, $2, $3)`,
-			uuid.NewString(), ev, `{"v":"1"}`); err != nil {
+			uuid.NewString(), ev, `{"v":"1"}`)
+		if err != nil {
 			t.Fatalf("seed: %v", err)
 		}
 	}
@@ -137,7 +148,8 @@ func TestPostgresOutboxClaimMark(t *testing.T) {
 	if rows[0].ID >= rows[1].ID {
 		t.Fatalf("not ordered by id: %d %d", rows[0].ID, rows[1].ID)
 	}
-	if err := st.MarkOutboxPublished(ctx, []int64{rows[0].ID, rows[1].ID}); err != nil {
+	err = st.MarkOutboxPublished(ctx, []int64{rows[0].ID, rows[1].ID})
+	if err != nil {
 		t.Fatalf("mark: %v", err)
 	}
 	rows, err = st.ClaimOutboxBatch(ctx, 10)
@@ -145,6 +157,7 @@ func TestPostgresOutboxClaimMark(t *testing.T) {
 		t.Fatalf("after mark: %d rows err=%v, want 0", len(rows), err)
 	}
 }
+
 func dsnForDB(t *testing.T, dsn, db string) string {
 	t.Helper()
 	u, err := url.Parse(dsn)
@@ -152,5 +165,6 @@ func dsnForDB(t *testing.T, dsn, db string) string {
 		t.Fatalf("bad dsn: %v", err)
 	}
 	u.Path = "/" + db
+
 	return u.String()
 }

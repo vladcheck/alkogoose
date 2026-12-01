@@ -182,28 +182,6 @@ export async function revalidateCart(client: ApiClient): Promise<CartRevalidateR
   };
 }
 
-/**
- * Revalidate the cart against live shop stock (clamps over-qty, drops out-of-stock) and return the
- * fresh cart plus the before→after diff. The backend reports exactly `{product_id, before_qty,
- * after_qty}` per line — `adjusted`/`dropped` is derived client-side. Throws 404/405 when the
- * backend has no such endpoint — callers fall back to a plain `getCart`.
- */
-export async function revalidateCart(client: ApiClient): Promise<CartRevalidateResult> {
-  const res = await client.request<{
-    cart: Cart;
-    changes: { product_id: string; before_qty: number; after_qty: number }[];
-  }>("POST", "/cart/sync");
-  return {
-    cart: res.cart,
-    changes: res.changes.map((c) => ({
-      product_id: c.product_id,
-      old_qty: c.before_qty,
-      new_qty: c.after_qty,
-      reason: c.after_qty === 0 ? "dropped" : "adjusted",
-    })),
-  };
-}
-
 export interface ShopsQuery {
   [key: string]: string | number | boolean | undefined;
   q?: string;

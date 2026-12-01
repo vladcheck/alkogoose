@@ -12,10 +12,18 @@
 package events
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+)
+
+// Sentinel errors for event validation failures.
+var (
+	ErrUnknownEvent = errors.New("events: unknown event")
+	ErrZeroOccurred = errors.New("events: occurred_at is zero")
+	ErrNoBrokers    = errors.New("events: no brokers")
 )
 
 // TopicOrders is the only topic this service uses.
@@ -44,13 +52,15 @@ func (e OrderEvent) Validate() error {
 	switch e.Event {
 	case EventOrderCreated, EventOrderPaid, EventOrderCancelled:
 	default:
-		return fmt.Errorf("events: unknown event %q", e.Event)
+		return fmt.Errorf("%w: %q", ErrUnknownEvent, e.Event)
 	}
-	if _, err := uuid.Parse(e.OrderID); err != nil {
+	_, err := uuid.Parse(e.OrderID)
+	if err != nil {
 		return fmt.Errorf("events: bad order_id %q: %w", e.OrderID, err)
 	}
 	if e.OccurredAt.IsZero() {
-		return fmt.Errorf("events: occurred_at is zero")
+		return ErrZeroOccurred
 	}
+
 	return nil
 }
