@@ -19,7 +19,7 @@ func newTestServer() *Server {
 		store.Product{
 			ID: "", SKU: "W-1", Name: "Dry Red Wine", Description: "",
 			Kind: "wine", Brand: "B", AbvBp: 0, VolumeMl: 0, VintageYear: 0,
-			PriceMinor: 1000, Currency: "RUB", Tags: []string{"dry", "red"},
+			PriceMinor: 1000, Currency: "RUB", Tags: []string{"dry", "red", "сухое", "красное"},
 			PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
 		},
 	)
@@ -27,7 +27,7 @@ func newTestServer() *Server {
 		store.Product{
 			ID: "", SKU: "B-1", Name: "Craft Lager", Description: "",
 			Kind: "beer", Brand: "B", AbvBp: 0, VolumeMl: 0, VintageYear: 0,
-			PriceMinor: 200, Currency: "RUB", Tags: []string{"crisp", "party"},
+			PriceMinor: 200, Currency: "RUB", Tags: []string{"crisp", "party", "свежее", "вечеринка"},
 			PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
 		},
 	)
@@ -35,7 +35,7 @@ func newTestServer() *Server {
 		store.Product{
 			ID: "", SKU: "S-1", Name: "Oak Whiskey", Description: "",
 			Kind: "spirits", Brand: "B", AbvBp: 0, VolumeMl: 0, VintageYear: 0,
-			PriceMinor: 3000, Currency: "RUB", Tags: []string{"oak", "gift"},
+			PriceMinor: 3000, Currency: "RUB", Tags: []string{"oak", "gift", "дубовое", "подарок"},
 			PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
 		},
 	)
