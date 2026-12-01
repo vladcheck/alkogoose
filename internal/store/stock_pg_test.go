@@ -34,10 +34,12 @@ func pgSeedShopFixtures(
 	}
 	u := mustUser(t, st, email)
 	shops := st.ListShops()
-	if err := st.SetCartShop(u.ID, shops[0].ID); err != nil {
+	err = st.SetCartShop(u.ID, shops[0].ID)
+	if err != nil {
 		t.Fatalf("SetCartShop: %v", err)
 	}
-	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: qty}}); err != nil {
+	err = st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: qty}})
+	if err != nil {
 		t.Fatalf("ReplaceCart: %v", err)
 	}
 
@@ -97,7 +99,8 @@ func TestPostgresPaymentDecrementsAndRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.MarkPaymentSucceeded(pay.ID, "ext-1"); err != nil {
+	err = st.MarkPaymentSucceeded(pay.ID, "ext-1")
+	if err != nil {
 		t.Fatal(err)
 	}
 	if got := st.StockOf(pr.ID, o.ShopID); got != before-2 {
@@ -106,17 +109,16 @@ func TestPostgresPaymentDecrementsAndRefuses(t *testing.T) {
 
 	// Oversized cart: the write is refused with the dead line and live count.
 	u2 := mustUser(t, st, "pgshort@x.t")
-	if err := st.SetCartShop(u2.ID, shop); err != nil {
+	err = st.SetCartShop(u2.ID, shop)
+	if err != nil {
 		t.Fatal(err)
 	}
-	var werr *store.InsufficientStockError
-	if err := st.ReplaceCart(
+	err = st.ReplaceCart(
 		u2.ID,
 		[]store.CartLine{{ProductID: pr.ID, Qty: 100}},
-	); !errors.As(
-		err,
-		&werr,
-	) {
+	)
+	werr, _ := errors.AsType[*store.InsufficientStockError](err)
+	if werr == nil {
 		t.Fatalf("ReplaceCart = %v, want *InsufficientStockError", err)
 	} else if len(werr.Items) != 1 || werr.Items[0].ProductID != pr.ID ||
 		werr.Items[0].Want != 100 {
@@ -138,10 +140,12 @@ func TestPostgresOversellConcurrencyOneWinner(t *testing.T) {
 	shop := probe.ShopID
 	for st.StockOf(pr.ID, shop) > 1 {
 		d := mustUser(t, st, fmt.Sprintf("pgdrain-%d@x.t", st.StockOf(pr.ID, shop)))
-		if err := st.SetCartShop(d.ID, shop); err != nil {
+		err := st.SetCartShop(d.ID, shop)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if err := st.ReplaceCart(d.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+		err = st.ReplaceCart(d.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}})
+		if err != nil {
 			t.Fatal(err)
 		}
 		o, err := st.CreateOrderFromCart(d.ID, "")
@@ -155,7 +159,8 @@ func TestPostgresOversellConcurrencyOneWinner(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := st.MarkPaymentSucceeded(pay.ID, "ext"); err != nil {
+		err = st.MarkPaymentSucceeded(pay.ID, "ext")
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -167,10 +172,12 @@ func TestPostgresOversellConcurrencyOneWinner(t *testing.T) {
 	pays := make([]store.Payment, racers)
 	for i := range pays {
 		u := mustUser(t, st, fmt.Sprintf("pgracer-%d@x.t", i))
-		if err := st.SetCartShop(u.ID, shop); err != nil {
+		err := st.SetCartShop(u.ID, shop)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+		err = st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}})
+		if err != nil {
 			t.Fatal(err)
 		}
 		o, err := st.CreateOrderFromCart(u.ID, "")

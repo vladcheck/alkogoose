@@ -9,6 +9,7 @@ import (
 // minus dead lines; the conflicted order stays unpayable, no charge for
 // the failed attempt.
 func TestOrderRecreateEndpoint(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	p1, p2 := firstTwoCatalogIDs(t, s)
 	tokU, _ := registerToken(t, s, "recU@x.t")
@@ -53,7 +54,14 @@ func TestOrderRecreateEndpoint(t *testing.T) {
 	}); rec.Code != http.StatusOK {
 		t.Fatalf("U write code=%d body=%s", rec.Code, rec.Body.String())
 	}
-	rec := doReq(t, s, http.MethodPost, "/v1/orders", tokU, map[string]string{"slot": "12:00–14:00"})
+	rec := doReq(
+		t,
+		s,
+		http.MethodPost,
+		"/v1/orders",
+		tokU,
+		map[string]string{"slot": "12:00–14:00"},
+	)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("U create code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -163,6 +171,7 @@ func TestOrderRecreateEndpoint(t *testing.T) {
 // rejected with 409 shop_conflict naming both shops; re-picking the
 // order's shop unblocks the recreate.
 func TestOrderRecreateCrossShopConflict(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	p1, p2 := firstTwoCatalogIDs(t, s)
 	tokU, _ := registerToken(t, s, "recshopU@x.t")

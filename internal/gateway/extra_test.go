@@ -14,6 +14,7 @@ import (
 )
 
 func TestWebhookSuccessMarksPaid(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "wh@x.t")
 	list := doReq(t, s, http.MethodGet, "/v1/catalog", "", nil)
@@ -59,18 +60,28 @@ func TestWebhookSuccessMarksPaid(t *testing.T) {
 	_ = doReq(t, s, http.MethodPut, "/v1/cart", tok2, map[string]any{
 		"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}},
 	})
-	ordRec2 := doReq(t, s, http.MethodPost, "/v1/orders", tok2, map[string]string{"slot": "12:00–14:00"})
+	ordRec2 := doReq(
+		t,
+		s,
+		http.MethodPost,
+		"/v1/orders",
+		tok2,
+		map[string]string{"slot": "12:00–14:00"},
+	)
 	var o2 struct {
 		ID string `json:"id"`
 	}
 	_ = json.Unmarshal(ordRec2.Body.Bytes(), &o2)
 	p2, _ := s.Store.CreatePayment(o2.ID, 100, "RUB", "stub")
 
-	body, _ := json.Marshal(map[string]any{
+	body, err := json.Marshal(map[string]any{
 		"provider":  "stub",
 		"payload":   map[string]any{"payment_id": p2.ID, "order_id": o2.ID, "status": "succeeded"},
 		"signature": "x",
 	})
+	if err != nil {
+		t.Fatalf("Couldn't marshal: %q", err)
+	}
 	mac := hmac.New(sha256.New, []byte("whsecret"))
 	mac.Write(body)
 	sig := hex.EncodeToString(mac.Sum(nil))
@@ -87,11 +98,14 @@ func TestWebhookSuccessMarksPaid(t *testing.T) {
 	}
 
 	// Unknown payment → 400.
-	body2, _ := json.Marshal(map[string]any{
+	body2, err := json.Marshal(map[string]any{
 		"provider":  "stub",
 		"payload":   map[string]any{"payment_id": "nope", "status": "succeeded"},
 		"signature": "x",
 	})
+	if err != nil {
+		t.Fatalf("Couldn't marshal: %q", err)
+	}
 	mac2 := hmac.New(sha256.New, []byte("whsecret"))
 	mac2.Write(body2)
 	req2 := httptest.NewRequest(http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(body2))
@@ -111,7 +125,8 @@ func TestErrorEnvelopeShape(t *testing.T) {
 		t.Fatalf("code=%d", rec.Code)
 	}
 	var out map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+	err := json.Unmarshal(rec.Body.Bytes(), &out)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if out["code"] == "" || out["message"] == "" {
@@ -132,7 +147,14 @@ func TestCatalogQueryBranches(t *testing.T) {
 			t.Fatalf("%s: code=%d body=%s", q, rec.Code, rec.Body.String())
 		}
 	}
-	if rec := doReq(t, s, http.MethodGet, "/v1/catalog?page=0", "", nil); rec.Code != http.StatusBadRequest {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodGet,
+		"/v1/catalog?page=0",
+		"",
+		nil,
+	); rec.Code != http.StatusBadRequest {
 		t.Fatalf("page=0: code=%d", rec.Code)
 	}
 }
@@ -148,7 +170,8 @@ func TestNotFoundMethodNotAllowedJSON(t *testing.T) {
 		t.Fatalf("content-type=%q body=%s", ct, rec.Body.String())
 	}
 	var nf map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &nf); err != nil {
+	err := json.Unmarshal(rec.Body.Bytes(), &nf)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if nf["code"] != "not_found" {
@@ -162,7 +185,8 @@ func TestNotFoundMethodNotAllowedJSON(t *testing.T) {
 		t.Fatalf("content-type=%q body=%s", ct, rec2.Body.String())
 	}
 	var mna map[string]string
-	if err := json.Unmarshal(rec2.Body.Bytes(), &mna); err != nil {
+	err = json.Unmarshal(rec2.Body.Bytes(), &mna)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if mna["code"] != "method_not_allowed" {
@@ -180,7 +204,8 @@ func TestPublicUserPrivacyName(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"user"`
 	}
-	if err := json.Unmarshal(me.Body.Bytes(), &agg); err != nil {
+	err := json.Unmarshal(me.Body.Bytes(), &agg)
+	if err != nil {
 		t.Fatal(err)
 	}
 	rec := doReq(t, s, http.MethodGet, "/v1/users/"+agg.User.ID, tok, nil)
@@ -188,7 +213,8 @@ func TestPublicUserPrivacyName(t *testing.T) {
 		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 	}
 	var out map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+	err = json.Unmarshal(rec.Body.Bytes(), &out)
+	if err != nil {
 		t.Fatal(err)
 	}
 	name, _ := out["name"].(string)
@@ -204,6 +230,7 @@ func TestPublicUserPrivacyName(t *testing.T) {
 }
 
 func TestPaginationParity(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	_, _ = registerToken(t, s, "adm1@x.t")
 	au0, _ := s.Store.UserByEmail("adm1@x.t")
@@ -226,7 +253,8 @@ func TestPaginationParity(t *testing.T) {
 			PageSize int `json:"page_size"`
 		} `json:"page"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &au); err != nil {
+	err = json.Unmarshal(rec.Body.Bytes(), &au)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if au.Page.PageSize != 100 {
@@ -254,7 +282,8 @@ func TestPaginationParity(t *testing.T) {
 			Total int `json:"total"`
 		} `json:"page"`
 	}
-	if err := json.Unmarshal(p1.Body.Bytes(), &o1); err != nil {
+	err = json.Unmarshal(p1.Body.Bytes(), &o1)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if len(o1.Orders) != 2 || o1.Page.Total != 3 {
@@ -268,7 +297,14 @@ func TestPaginationParity(t *testing.T) {
 	if len(o2.Orders) != 1 {
 		t.Fatalf("p2: n=%d body=%s", len(o2.Orders), p2.Body.String())
 	}
-	if rec := doReq(t, s, http.MethodGet, "/v1/orders?page=0", tok, nil); rec.Code != http.StatusBadRequest {
+	if rec := doReq(
+		t,
+		s,
+		http.MethodGet,
+		"/v1/orders?page=0",
+		tok,
+		nil,
+	); rec.Code != http.StatusBadRequest {
 		t.Fatalf("orders page=0: code=%d", rec.Code)
 	}
 }

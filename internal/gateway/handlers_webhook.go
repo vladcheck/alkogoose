@@ -37,14 +37,16 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 		} `json:"payload"`
 		Signature string `json:"signature"`
 	}
-	if err := json.Unmarshal(raw, &body); err != nil || body.Provider == "" {
+	err = json.Unmarshal(raw, &body)
+	if err != nil || body.Provider == "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", "provider and payload required")
 
 		return
 	}
 	paymentID := body.Payload.PaymentID
 	if paymentID == "" && body.Payload.OrderID != "" {
-		if p, err := s.Store.PaymentByOrder(body.Payload.OrderID); err == nil {
+		p, err := s.Store.PaymentByOrder(body.Payload.OrderID)
+		if err == nil {
 			paymentID = p.ID
 		}
 	}
@@ -53,16 +55,17 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-	if _, err := s.Store.PaymentByID(paymentID); err != nil {
+	_, err = s.Store.PaymentByID(paymentID)
+	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "unknown payment")
 
 		return
 	}
 	// Only success transitions the order; anything else is acked without change.
 	if body.Payload.Status == "" || body.Payload.Status == "succeeded" {
-		if err := s.Store.MarkPaymentSucceeded(paymentID, body.Provider+":"+paymentID); err != nil {
-			var shortage *store.InsufficientStockError
-			if errors.As(err, &shortage) {
+		err := s.Store.MarkPaymentSucceeded(paymentID, body.Provider+":"+paymentID)
+		if err != nil {
+			if shortage, ok := errors.AsType[*store.InsufficientStockError](err); ok {
 				// Providers retry on 4xx/5xx, so ack 200 carrying the
 				// stock_conflict body instead of a 409.
 				ack := stockConflictBody(s.webhookDeadLines(paymentID, shortage.Items))
@@ -72,7 +75,9 @@ func (s *Server) handleWebhook(w http.ResponseWriter, r *http.Request) {
 
 				return
 			}
-		} else if p, err := s.Store.PaymentByID(paymentID); err == nil {
+		}
+		p, err := s.Store.PaymentByID(paymentID)
+		if err == nil {
 			s.Store.NotePaymentSucceeded(p.OrderID)
 		}
 	}

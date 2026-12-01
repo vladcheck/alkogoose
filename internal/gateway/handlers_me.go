@@ -65,7 +65,8 @@ func (s *Server) handleMePatch(w http.ResponseWriter, r *http.Request) {
 		Birthdate     *string `json:"birthdate"`
 		AvatarMediaID *string `json:"avatar_media_id"`
 	}
-	if err := decodeJSON(r, &body); err != nil {
+	err := decodeJSON(r, &body)
+	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 
 		return
@@ -102,7 +103,8 @@ func (s *Server) handleAddrAdd(w http.ResponseWriter, r *http.Request) {
 		PostalCode string `json:"postal_code"`
 		IsDefault  bool   `json:"is_default"`
 	}
-	if err := decodeJSON(r, &body); err != nil || body.Label == "" || body.Line == "" {
+	err := decodeJSON(r, &body)
+	if err != nil || body.Label == "" || body.Line == "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", "label and line are required")
 
 		return
@@ -139,7 +141,8 @@ func (s *Server) handleMeDelete(w http.ResponseWriter, r *http.Request) {
 
 		return
 	}
-	if err := s.Store.DeleteUser(u.ID); err != nil {
+	err := s.Store.DeleteUser(u.ID)
+	if err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "user not found")
 
 		return

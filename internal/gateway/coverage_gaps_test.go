@@ -44,7 +44,8 @@ func firstCatalogID(t *testing.T, s *Server) string {
 			ID string `json:"id"`
 		} `json:"items"`
 	}
-	if err := json.Unmarshal(list.Body.Bytes(), &cat); err != nil {
+	err := json.Unmarshal(list.Body.Bytes(), &cat)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if len(cat.Items) == 0 {
@@ -61,7 +62,14 @@ func pickShop(t *testing.T, s *Server, tok string) string {
 		s.Store.SeedShops()
 		shops = s.Store.ListShops()
 	}
-	rec := doReq(t, s, http.MethodPut, "/v1/cart/shop", tok, map[string]string{"shop_id": shops[0].ID})
+	rec := doReq(
+		t,
+		s,
+		http.MethodPut,
+		"/v1/cart/shop",
+		tok,
+		map[string]string{"shop_id": shops[0].ID},
+	)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("pick shop code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -89,7 +97,8 @@ func createOrder(t *testing.T, s *Server, tok string) string {
 	var o struct {
 		ID string `json:"id"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &o); err != nil {
+	err := json.Unmarshal(rec.Body.Bytes(), &o)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -152,10 +161,12 @@ func TestLoginFailuresIdenticalEnvelope(t *testing.T) {
 		t.Fatalf("codes: %d / %d", noUser.Code, wrongPw.Code)
 	}
 	var a, b map[string]string
-	if err := json.Unmarshal(noUser.Body.Bytes(), &a); err != nil {
+	err := json.Unmarshal(noUser.Body.Bytes(), &a)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal(wrongPw.Body.Bytes(), &b); err != nil {
+	err = json.Unmarshal(wrongPw.Body.Bytes(), &b)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if a["code"] != b["code"] || a["message"] != b["message"] {
@@ -236,7 +247,8 @@ func TestDoubleRefund(t *testing.T) {
 		t.Fatalf("second refund code=%d body=%s", second.Code, second.Body.String())
 	}
 	var out map[string]string
-	if err := json.Unmarshal(second.Body.Bytes(), &out); err != nil {
+	err := json.Unmarshal(second.Body.Bytes(), &out)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if out["code"] != "bad_request" || out["message"] != "only succeeded payments can be refunded" {
@@ -405,7 +417,8 @@ func TestAdminProductGetPatchAndUserCard(t *testing.T) {
 	var p struct {
 		ID string `json:"id"`
 	}
-	if err := json.Unmarshal(created.Body.Bytes(), &p); err != nil {
+	err := json.Unmarshal(created.Body.Bytes(), &p)
+	if err != nil {
 		t.Fatal(err)
 	}
 	got := doReq(t, s, http.MethodGet, "/v1/admin/products/"+p.ID, adminTok, nil)
@@ -413,7 +426,8 @@ func TestAdminProductGetPatchAndUserCard(t *testing.T) {
 		t.Fatalf("get code=%d body=%s", got.Code, got.Body.String())
 	}
 	var detail map[string]any
-	if err := json.Unmarshal(got.Body.Bytes(), &detail); err != nil {
+	err = json.Unmarshal(got.Body.Bytes(), &detail)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if detail["sku"] != "COV-1" || detail["name"] != "Cov Wine" {
@@ -431,7 +445,8 @@ func TestAdminProductGetPatchAndUserCard(t *testing.T) {
 		t.Fatalf("patch code=%d body=%s", patched.Code, patched.Body.String())
 	}
 	var after map[string]any
-	if err := json.Unmarshal(patched.Body.Bytes(), &after); err != nil {
+	err = json.Unmarshal(patched.Body.Bytes(), &after)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if after["name"] != "Cov Wine v2" || after["in_stock"] != false {
@@ -465,7 +480,8 @@ func TestAdminProductGetPatchAndUserCard(t *testing.T) {
 		} `json:"user"`
 		Profile map[string]any `json:"profile"`
 	}
-	if err := json.Unmarshal(card.Body.Bytes(), &cardBody); err != nil {
+	err = json.Unmarshal(card.Body.Bytes(), &cardBody)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if cardBody.User.Email != "cardbuyer@x.t" || len(cardBody.User.Roles) != 1 ||
@@ -519,7 +535,8 @@ func TestZeroNegativePagination(t *testing.T) {
 			t.Fatalf("%s: code=%d body=%s", q, rec.Code, rec.Body.String())
 		}
 		var out map[string]string
-		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		err := json.Unmarshal(rec.Body.Bytes(), &out)
+		if err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 		if out["code"] != "bad_request" {
@@ -609,7 +626,8 @@ func TestRefundAmountValidation(t *testing.T) {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
 		var out map[string]any
-		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		err := json.Unmarshal(rec.Body.Bytes(), &out)
+		if err != nil {
 			t.Fatal(err)
 		}
 		if out["status"] != "refunded" {
@@ -624,7 +642,8 @@ func TestRefundAmountValidation(t *testing.T) {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
 		var out map[string]any
-		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		err := json.Unmarshal(rec.Body.Bytes(), &out)
+		if err != nil {
 			t.Fatal(err)
 		}
 		if out["status"] != "refunded" {
@@ -650,7 +669,8 @@ func TestRefundAmountValidation(t *testing.T) {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
 		var out map[string]any
-		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		err := json.Unmarshal(rec.Body.Bytes(), &out)
+		if err != nil {
 			t.Fatal(err)
 		}
 		if out["status"] != "partially_refunded" {

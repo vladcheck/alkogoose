@@ -31,13 +31,15 @@ func (s *Server) handleCartPut(w http.ResponseWriter, r *http.Request) {
 			Qty       int    `json:"qty"`
 		} `json:"items"`
 	}
-	if err := decodeJSON(r, &body); err != nil {
+	err := decodeJSON(r, &body)
+	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 
 		return
 	}
 	if body.ShopID != nil && *body.ShopID != s.Store.CartShopOf(u.ID) {
-		if err := s.Store.SetCartShop(u.ID, *body.ShopID); err != nil {
+		err := s.Store.SetCartShop(u.ID, *body.ShopID)
+		if err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				writeErr(w, http.StatusBadRequest, "bad_request", "unknown shop_id")
 
@@ -62,7 +64,8 @@ func (s *Server) handleCartPut(w http.ResponseWriter, r *http.Request) {
 		}
 		lines = append(lines, store.CartLine{ProductID: it.ProductID, Qty: it.Qty})
 	}
-	if err := s.Store.ReplaceCart(u.ID, lines); err != nil {
+	err = s.Store.ReplaceCart(u.ID, lines)
+	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeErr(w, http.StatusBadRequest, "bad_request", "unknown product_id")
 
@@ -92,12 +95,14 @@ func (s *Server) handleCartShopSet(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ShopID string `json:"shop_id"`
 	}
-	if err := decodeJSON(r, &body); err != nil {
+	err := decodeJSON(r, &body)
+	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 
 		return
 	}
-	if err := s.Store.SetCartShop(u.ID, body.ShopID); err != nil {
+	err = s.Store.SetCartShop(u.ID, body.ShopID)
+	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeErr(w, http.StatusBadRequest, "bad_request", "unknown shop_id")
 

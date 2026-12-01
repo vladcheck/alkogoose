@@ -59,9 +59,12 @@ func TestMiddlewareRejects(t *testing.T) {
 func TestRequireRole(t *testing.T) {
 	t.Parallel()
 	m := auth.NewManager("s")
-	ok := m.RequireRole(auth.AdminRole, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
+	ok := m.RequireRole(
+		auth.AdminRole,
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+		}),
+	)
 	adminTok, _ := m.SignAccess("a", []auth.UserRole{auth.AdminRole})
 	buyerTok, _ := m.SignAccess("b", []auth.UserRole{auth.BuyerRole})
 	for name, tc := range map[string]struct {
@@ -87,7 +90,8 @@ func TestRequireRole(t *testing.T) {
 func TestRefreshEdgeCases(t *testing.T) {
 	t.Parallel()
 	m := auth.NewManager("s")
-	if _, _, err := m.RotateRefresh("nope"); err == nil {
+	_, _, err := m.RotateRefresh("nope")
+	if err == nil {
 		t.Fatal("unknown refresh must fail")
 	}
 	r, _ := m.NewRefresh("u")

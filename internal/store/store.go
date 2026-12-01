@@ -34,6 +34,44 @@ var (
 	ErrShopConflict = errors.New("cart shop differs from order shop")
 )
 
+// payment_pending → paid → delivering → delivered; losing a stock race
+// marks it unpayable, buyer cancellation marks it cancelled.
+const (
+	orderStatusCreated        = "created"
+	orderStatusPaymentPending = "payment_pending"
+	orderStatusPaid           = "paid"
+	orderStatusDelivering     = "delivering"
+	orderStatusDelivered      = "delivered"
+	orderStatusCancelled      = "cancelled"
+	orderStatusUnpayable      = "unpayable"
+)
+
+// Payment statuses: where the money of exactly one order stands.
+const (
+	paymentStatusPending           = "pending"
+	paymentStatusSucceeded         = "succeeded"
+	paymentStatusRefunded          = "refunded"
+	paymentStatusPartiallyRefunded = "partially_refunded"
+)
+
+// uploadStatusPending is the Media lifecycle entry state
+// (pending-to-confirmed). It stays apart from Payment status on purpose:
+// same wire word, different domain concept.
+const uploadStatusPending = "pending"
+
+// defaultCurrency is the Money currency code used when none is given.
+const defaultCurrency = "RUB"
+
+// seedCity is the demo dataset city shared by seed shops and addresses.
+const seedCity = "Moscow"
+
+//nolint:goconst,gochecknoglobals // This is a stub
+var defaultOccasions = []Occasion{
+	{Slug: "date", Title: "Romantic date"},
+	{Slug: "party", Title: "Party with friends"},
+	{Slug: "gift", Title: "Gift"},
+}
+
 // User is an account row.
 type User struct {
 	ID           string        `json:"id"`

@@ -32,22 +32,26 @@ func TestRecreateOrderAfterLostRace(t *testing.T) {
 	// Leave exactly one unit of p2 so the order fits, then a winner drains it.
 	have2 := s.StockOf(p2.ID, shop)
 	drainer := "rec-drain"
-	if err := s.SetCartShop(drainer, shop); err != nil {
+	err := s.SetCartShop(drainer, shop)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceCart(
+	err = s.ReplaceCart(
 		drainer,
 		[]store.CartLine{{ProductID: p2.ID, Qty: have2 - 1}},
-	); err != nil {
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := mustPay(t, s, drainer); err != nil {
+	err = mustPay(t, s, drainer)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceCart("u", []store.CartLine{
+	err = s.ReplaceCart("u", []store.CartLine{
 		{ProductID: p1.ID, Qty: 1},
 		{ProductID: p2.ID, Qty: 1},
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	o, err := s.CreateOrderFromCart("u", "12:00–14:00")
@@ -56,13 +60,16 @@ func TestRecreateOrderAfterLostRace(t *testing.T) {
 	}
 	// Winner takes the last p2 unit; u loses the race at payment.
 	winner := "rec-winner"
-	if err := s.SetCartShop(winner, shop); err != nil {
+	err = s.SetCartShop(winner, shop)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceCart(winner, []store.CartLine{{ProductID: p2.ID, Qty: 1}}); err != nil {
+	err = s.ReplaceCart(winner, []store.CartLine{{ProductID: p2.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := mustPay(t, s, winner); err != nil {
+	err = mustPay(t, s, winner)
+	if err != nil {
 		t.Fatal(err)
 	}
 	pay, err := s.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
@@ -70,7 +77,8 @@ func TestRecreateOrderAfterLostRace(t *testing.T) {
 		t.Fatal(err)
 	}
 	var lerr *store.InsufficientStockError
-	if err := s.MarkPaymentSucceeded(pay.ID, "ext"); !errors.As(err, &lerr) {
+	err = s.MarkPaymentSucceeded(pay.ID, "ext")
+	if !errors.As(err, &lerr) {
 		t.Fatalf("lost race = %v, want *InsufficientStockError", err)
 	}
 	if len(lerr.Items) != 1 || lerr.Items[0].ProductID != p2.ID || lerr.Items[0].Name != p2.Name {
@@ -79,12 +87,13 @@ func TestRecreateOrderAfterLostRace(t *testing.T) {
 	if got, _ := s.OrderByID(o.ID); got.Status != "unpayable" {
 		t.Fatalf("loser status = %q, want unpayable", got.Status)
 	}
-	if _, err := s.CreatePayment(
+	_, err = s.CreatePayment(
 		o.ID,
 		o.TotalMinor,
 		o.Currency,
 		"stub",
-	); !errors.Is(
+	)
+	if !errors.Is(
 		err,
 		store.ErrUnpayable,
 	) {
@@ -115,14 +124,17 @@ func TestRecreateOrderAfterLostRace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.MarkPaymentSucceeded(npay.ID, "ext"); err != nil {
+	err = s.MarkPaymentSucceeded(npay.ID, "ext")
+	if err != nil {
 		t.Fatal(err)
 	}
 	// Only unpayable orders recreate; strangers get not-found.
-	if _, err := s.RecreateOrder("u", nu.ID, ""); !errors.Is(err, store.ErrConflict) {
+	_, err = s.RecreateOrder("u", nu.ID, "")
+	if !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("recreate of paid order = %v, want ErrConflict", err)
 	}
-	if _, err := s.RecreateOrder("stranger", o.ID, ""); !errors.Is(err, store.ErrNotFound) {
+	_, err = s.RecreateOrder("stranger", o.ID, "")
+	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("stranger recreate = %v, want ErrNotFound", err)
 	}
 }

@@ -52,7 +52,8 @@ func doReq(
 	t.Helper()
 	var buf bytes.Buffer
 	if body != nil {
-		if err := json.NewEncoder(&buf).Encode(body); err != nil {
+		err := json.NewEncoder(&buf).Encode(body)
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -83,7 +84,8 @@ func registerToken(t *testing.T, s *Server, email string) (string, string) {
 		AccessToken  string `json:"access_token"`
 		RefreshToken string `json:"refresh_token"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+	err := json.Unmarshal(rec.Body.Bytes(), &out)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -188,15 +190,18 @@ func TestAuthRegisterLoginRefreshLogout(t *testing.T) {
 }
 
 func TestMeUsers(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "me@x.t")
 	t.Run("me aggregate", func(t *testing.T) {
+		t.Parallel()
 		rec := doReq(t, s, http.MethodGet, "/v1/me", tok, nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
 		var out map[string]any
-		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		err := json.Unmarshal(rec.Body.Bytes(), &out)
+		if err != nil {
 			t.Fatal(err)
 		}
 		for _, k := range []string{"user", "profile", "cart", "addresses"} {
@@ -265,7 +270,8 @@ func TestMeUsers(t *testing.T) {
 				IsDefault bool   `json:"is_default"`
 			} `json:"addresses"`
 		}
-		if err := json.Unmarshal(me.Body.Bytes(), &agg); err != nil {
+		err := json.Unmarshal(me.Body.Bytes(), &agg)
+		if err != nil {
 			t.Fatal(err)
 		}
 		if agg.Addresses == nil || len(agg.Addresses) != 1 {
@@ -315,6 +321,7 @@ func TestMeUsers(t *testing.T) {
 }
 
 func TestCatalog(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	t.Run("list public + filters", func(t *testing.T) {
 		t.Parallel()
@@ -363,13 +370,27 @@ func TestCatalog(t *testing.T) {
 		if len(out.Items) != 1 || out.Items[0].Name != "New Wine" {
 			t.Fatalf("min_vintage items=%+v", out.Items)
 		}
-		rec2 := doReq(t, sv, http.MethodGet, "/v1/catalog?min_vintage=2014&max_vintage=2016", "", nil)
+		rec2 := doReq(
+			t,
+			sv,
+			http.MethodGet,
+			"/v1/catalog?min_vintage=2014&max_vintage=2016",
+			"",
+			nil,
+		)
 		out.Items = nil
 		_ = json.Unmarshal(rec2.Body.Bytes(), &out)
 		if len(out.Items) != 1 || out.Items[0].Name != "Old Wine" {
 			t.Fatalf("vintage range items=%+v", out.Items)
 		}
-		rec3 := doReq(t, sv, http.MethodGet, "/v1/catalog?min_vintage=2019&max_vintage=2021", "", nil)
+		rec3 := doReq(
+			t,
+			sv,
+			http.MethodGet,
+			"/v1/catalog?min_vintage=2019&max_vintage=2021",
+			"",
+			nil,
+		)
 		out.Items = nil
 		_ = json.Unmarshal(rec3.Body.Bytes(), &out)
 		if len(out.Items) != 1 || out.Items[0].Name != "New Wine" {
@@ -439,9 +460,11 @@ func TestCart(t *testing.T) {
 }
 
 func TestOrders(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "ord@x.t")
 	t.Run("empty cart 422", func(t *testing.T) {
+		t.Parallel()
 		rec := doReq(t, s, http.MethodPost, "/v1/orders", tok, map[string]string{"slot": "S"})
 		if rec.Code != 422 {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
@@ -532,6 +555,7 @@ func TestOrders(t *testing.T) {
 }
 
 func TestVibeUploadsWebhook(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "vibe@x.t")
 	t.Run("recommendations match + empty hint", func(t *testing.T) {
@@ -576,7 +600,14 @@ func TestVibeUploadsWebhook(t *testing.T) {
 	})
 	t.Run("occasions public", func(t *testing.T) {
 		t.Parallel()
-		if code := doReq(t, s, http.MethodGet, "/v1/vibe/occasions", "", nil).Code; code != http.StatusOK {
+		if code := doReq(
+			t,
+			s,
+			http.MethodGet,
+			"/v1/vibe/occasions",
+			"",
+			nil,
+		).Code; code != http.StatusOK {
 			t.Fatalf("code=%d", code)
 		}
 	})
@@ -776,7 +807,8 @@ func TestVibeUploadsWebhook(t *testing.T) {
 			MediaID string `json:"media_id"`
 			URL     string `json:"url"`
 		}
-		if err := json.Unmarshal(put.Body.Bytes(), &confirmed); err != nil {
+		err := json.Unmarshal(put.Body.Bytes(), &confirmed)
+		if err != nil {
 			t.Fatal(err)
 		}
 		if confirmed.MediaID != up.UploadID || confirmed.URL != "/v1/uploads/"+up.UploadID+"/blob" {
@@ -824,6 +856,7 @@ func TestVibeUploadsWebhook(t *testing.T) {
 }
 
 func TestAdmin(t *testing.T) {
+	t.Parallel()
 	s := newTestServer()
 	buyerTok, _ := registerToken(t, s, "buyer@x.t")
 	hash, _ := auth.HashPassword("irrelevant-test-hash-input")
@@ -836,6 +869,7 @@ func TestAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("non-admin 403", func(t *testing.T) {
+		t.Parallel()
 		if code := doReq(
 			t,
 			s,

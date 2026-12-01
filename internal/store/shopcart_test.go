@@ -26,16 +26,19 @@ func TestCartShopPickWipeAndReject(t *testing.T) {
 	shopA, shopB := shops[0].ID, shops[1].ID
 
 	// Without a picked shop there is no stock context to check against.
-	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 100}}); err != nil {
+	err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 100}})
+	if err != nil {
 		t.Fatalf("shopless write: %v", err)
 	}
 	if got := s.CartShopOf("u"); got != "" {
 		t.Fatalf("CartShopOf = %q, want empty", got)
 	}
-	if err := s.SetCartShop("u", "no-such-shop"); !errors.Is(err, store.ErrNotFound) {
+	err = s.SetCartShop("u", "no-such-shop")
+	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("SetCartShop unknown = %v, want ErrNotFound", err)
 	}
-	if err := s.SetCartShop("u", shopA); err != nil {
+	err = s.SetCartShop("u", shopA)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if got := s.CartShopOf("u"); got != shopA {
@@ -43,15 +46,17 @@ func TestCartShopPickWipeAndReject(t *testing.T) {
 	}
 	// Fitting writes pass; over-qty is refused naming the line and live
 	// count, persisting nothing.
-	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
+	err = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	have := s.StockOf(p.ID, shopA)
 	var werr *store.InsufficientStockError
-	if err := s.ReplaceCart(
+	err = s.ReplaceCart(
 		"u",
 		[]store.CartLine{{ProductID: p.ID, Qty: have + 1}},
-	); !errors.As(
+	)
+	if !errors.As(
 		err,
 		&werr,
 	) {
@@ -65,7 +70,8 @@ func TestCartShopPickWipeAndReject(t *testing.T) {
 		t.Fatalf("refused write must persist nothing, cart = %+v", cart)
 	}
 	// Switching shops wipes all lines; re-picking the same shop keeps them.
-	if err := s.SetCartShop("u", shopB); err != nil {
+	err = s.SetCartShop("u", shopB)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if len(s.CartOf("u")) != 0 {
@@ -74,17 +80,20 @@ func TestCartShopPickWipeAndReject(t *testing.T) {
 	if got := s.CartShopOf("u"); got != shopB {
 		t.Fatalf("CartShopOf = %q, want %q", got, shopB)
 	}
-	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
+	err = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetCartShop("u", shopB); err != nil {
+	err = s.SetCartShop("u", shopB)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if cart := s.CartOf("u"); len(cart) != 1 {
 		t.Fatalf("same-shop pick must keep lines, cart = %+v", cart)
 	}
 	// Clearing the pick wipes too.
-	if err := s.SetCartShop("u", ""); err != nil {
+	err = s.SetCartShop("u", "")
+	if err != nil {
 		t.Fatal(err)
 	}
 	if len(s.CartOf("u")) != 0 || s.CartShopOf("u") != "" {

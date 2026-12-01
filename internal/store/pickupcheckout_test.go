@@ -15,7 +15,15 @@ func TestPickupCheckoutAddressFromShop(t *testing.T) {
 	s := store.NewMemory()
 	u, _ := s.CreateUser("pickup@x.t", "h", auth.BuyerRole)
 	s.AddAddress(
-		store.Address{UserID: u.ID, Label: "home", Line: "Home 1", City: "Moscow", IsDefault: true, ID: "", Postal: ""},
+		store.Address{
+			UserID:    u.ID,
+			Label:     "home",
+			Line:      "Home 1",
+			City:      "Moscow",
+			IsDefault: true,
+			ID:        "",
+			Postal:    "",
+		},
 	)
 	before := s.AddressesOf(u.ID)
 	p := s.SeedProduct(
@@ -26,7 +34,8 @@ func TestPickupCheckoutAddressFromShop(t *testing.T) {
 		},
 	)
 	shop := mustPickShop(t, s, u.ID)
-	if err := s.ReplaceCart(u.ID, []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
+	err := s.ReplaceCart(u.ID, []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	var want string

@@ -48,17 +48,20 @@ func newTestPostgres(t *testing.T) *store.Postgres {
 		t.Skipf("postgres unreachable: %v", err)
 	}
 	defer admin.Close()
-	if err := admin.Ping(ctx); err != nil {
+	err = admin.Ping(ctx)
+	if err != nil {
 		t.Skipf("postgres unreachable: %v", err)
 	}
-	if _, err := admin.Exec(ctx, `CREATE DATABASE "`+dbName+`"`); err != nil {
+	_, err = admin.Exec(ctx, `CREATE DATABASE "`+dbName+`"`)
+	if err != nil {
 		t.Skipf("cannot create throwaway db: %v", err)
 	}
 
 	// Schema comes from the embedded goose migrations via db.MigrateUp —
 	// the same path production boot takes, so no per-file list to keep
 	// in sync (see #14).
-	if err := db.MigrateUp(dsnWithDB(dsn, dbName)); err != nil {
+	err = db.MigrateUp(dsnWithDB(dsn, dbName))
+	if err != nil {
 		t.Fatalf("migrate throwaway db: %v", err)
 	}
 
@@ -121,10 +124,12 @@ func TestPostgresUserCreateDupConflict(t *testing.T) {
 	t.Parallel()
 	st := newTestPostgres(t)
 	u := mustUser(t, st, "a@b.c")
-	if got, err := st.UserByID(u.ID); err != nil || got.Email != "a@b.c" {
+	got, err := st.UserByID(u.ID)
+	if err != nil || got.Email != "a@b.c" {
 		t.Fatalf("UserByID: %+v %v", got, err)
 	}
-	if _, err := st.UserByEmail("A@B.C"); err != nil {
+	_, err = st.UserByEmail("A@B.C")
+	if err != nil {
 		t.Fatalf("case-insensitive UserByEmail: %v", err)
 	}
 	if _, err := st.CreateUser("a@b.c", "h2", auth.BuyerRole); err != store.ErrConflict {
@@ -143,13 +148,15 @@ func TestPostgresUserCreateDupConflict(t *testing.T) {
 	if err != nil || upd.Role != auth.AdminRole {
 		t.Fatalf("SetUserRole: %+v %v", upd, err)
 	}
-	if _, err := st.SetUserRole(
+	_, err = st.SetUserRole(
 		"00000000-0000-0000-0000-000000000000",
 		auth.AdminRole,
-	); err != store.ErrNotFound {
+	)
+	if err != store.ErrNotFound {
 		t.Fatalf("SetUserRole missing must be ErrNotFound, got %v", err)
 	}
-	if _, err := st.CreateUser("b@b.c", "h", auth.BuyerRole); err != nil {
+	_, err = st.CreateUser("b@b.c", "h", auth.BuyerRole)
+	if err != nil {
 		t.Fatal(err)
 	}
 	users, total := st.ListUsers(1, 20)
@@ -184,7 +191,15 @@ func TestPostgresProfile(t *testing.T) {
 	}
 	// Avatar round-trip through avatar_media_id + avatar_url.
 	up := st.CreateUpload(
-		store.Upload{ID: "", OwnerUserID: u.ID, ObjectKey: "a.png", ContentType: "image/png", SizeBytes: 3, Status: "", CreatedAt: time.Time{}},
+		store.Upload{
+			ID:          "",
+			OwnerUserID: u.ID,
+			ObjectKey:   "a.png",
+			ContentType: "image/png",
+			SizeBytes:   3,
+			Status:      "",
+			CreatedAt:   time.Time{},
+		},
 	)
 	st.UpdateProfile(u.ID, func(pp *store.Profile) {
 		pp.AvatarMedia = up.ID
@@ -264,13 +279,15 @@ func TestPostgresUploadLifecycle(t *testing.T) {
 	if _, err := st.UploadBlob(up.ID); err != store.ErrNotFound {
 		t.Fatalf("blob without bytes must be ErrNotFound, got %v", err)
 	}
-	if err := st.PutUploadBlob(
+	err := st.PutUploadBlob(
 		"00000000-0000-0000-0000-000000000000",
 		[]byte{1},
-	); err != store.ErrNotFound {
+	)
+	if err != store.ErrNotFound {
 		t.Fatalf("put to missing must be ErrNotFound, got %v", err)
 	}
-	if err := st.PutUploadBlob(up.ID, []byte{1, 2, 3, 4, 5}); err != nil {
+	err = st.PutUploadBlob(up.ID, []byte{1, 2, 3, 4, 5})
+	if err != nil {
 		t.Fatalf("PutUploadBlob: %v", err)
 	}
 	c, err := st.ConfirmUpload(up.ID)
@@ -281,9 +298,10 @@ func TestPostgresUploadLifecycle(t *testing.T) {
 	if err != nil || len(blob) != 5 || blob[0] != 1 || blob[4] != 5 {
 		t.Fatalf("blob round-trip: %v %v", blob, err)
 	}
-	if _, err := st.ConfirmUpload(
+	_, err = st.ConfirmUpload(
 		"00000000-0000-0000-0000-000000000000",
-	); err != store.ErrNotFound {
+	)
+	if err != store.ErrNotFound {
 		t.Fatalf("confirm missing must be ErrNotFound, got %v", err)
 	}
 	if !st.DeleteUpload(up.ID) || st.DeleteUpload(up.ID) {
@@ -304,7 +322,8 @@ func TestPostgresSeedIdempotency(t *testing.T) {
 	if a2 := st.SeedAdmin("admin@x.t", "h2"); a2.ID != a1.ID {
 		t.Fatal("second SeedAdmin created a duplicate")
 	}
-	if got, err := st.UserByEmail("admin@x.t"); err != nil || got.ID != a1.ID {
+	got, err := st.UserByEmail("admin@x.t")
+	if err != nil || got.ID != a1.ID {
 		t.Fatalf("seeded admin not retrievable: %v", err)
 	}
 	s1 := st.SeedProduct(
@@ -323,13 +342,14 @@ func TestPostgresSeedIdempotency(t *testing.T) {
 	if s1.ID != s2.ID {
 		t.Fatal("SeedProduct must skip duplicate SKU")
 	}
-	if _, err := st.CreateProduct(
+	_, err = st.CreateProduct(
 		store.Product{
 			ID: "", SKU: "W-1", Name: "Dup", Description: "", Kind: "wine", Brand: "",
 			AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 0,
 			Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
 		},
-	); err != store.ErrConflict {
+	)
+	if err != store.ErrConflict {
 		t.Fatalf("dup SKU must be ErrConflict, got %v", err)
 	}
 	n1 := st.SeedCatalog()
@@ -380,19 +400,22 @@ func TestPostgresProductsFilters(t *testing.T) {
 	if _, err := st.ProductByID("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
 		t.Fatalf("missing product must be ErrNotFound, got %v", err)
 	}
-	if _, err := st.UpdateProduct(
+	_, err := st.UpdateProduct(
 		"00000000-0000-0000-0000-000000000000",
 		func(*store.Product) {},
-	); err != store.ErrNotFound {
+	)
+	if err != store.ErrNotFound {
 		t.Fatalf("update missing must be ErrNotFound, got %v", err)
 	}
 	upd, err := st.UpdateProduct(p1.ID, func(p *store.Product) { p.Name = "X2" })
 	if err != nil || upd.Name != "X2" {
 		t.Fatalf("update: %+v %v", upd, err)
 	}
-	if reread, err := st.ProductByID(p1.ID); err != nil || reread.Name != "X2" {
+	reread, err := st.ProductByID(p1.ID)
+	if err != nil || reread.Name != "X2" {
 		t.Fatalf("update not durable: %+v %v", reread, err)
 	}
+	//nolint:dupl
 	cases := []struct {
 		name string
 		f    store.ProductFilter
@@ -467,23 +490,26 @@ func TestPostgresOrderPayment(t *testing.T) {
 	if pr.ID == "" {
 		t.Fatal("no product with ample seed stock after 50 draws")
 	}
-	if err := st.ReplaceCart(
+	err := st.ReplaceCart(
 		u.ID,
 		[]store.CartLine{{ProductID: "00000000-0000-0000-0000-000000000000", Qty: 1}},
-	); err != store.ErrNotFound {
+	)
+	if err != store.ErrNotFound {
 		t.Fatalf("unknown product must be ErrNotFound, got %v", err)
 	}
-	if err := st.ReplaceCart(
+	err = st.ReplaceCart(
 		u.ID,
 		[]store.CartLine{{ProductID: pr.ID, Qty: 0}},
-	); err != store.ErrConflict {
+	)
+	if err != store.ErrConflict {
 		t.Fatalf("qty 0 must be ErrConflict, got %v", err)
 	}
 	if _, err := st.CreateOrderFromCart(u.ID, "s"); err != store.ErrEmptyCart {
 		t.Fatalf("empty cart must be ErrEmptyCart, got %v", err)
 	}
 	slot := "10:00–12:00"
-	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 3}}); err != nil {
+	err = st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 3}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	o, err := st.CreateOrderFromCart(u.ID, slot)
@@ -496,7 +522,8 @@ func TestPostgresOrderPayment(t *testing.T) {
 	if cart := st.CartOf(u.ID); len(cart) != 1 {
 		t.Fatal("cart must survive order creation")
 	}
-	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+	err = st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.CreateOrderFromCart(u.ID, slot); err != store.ErrSlotBusy {
@@ -505,21 +532,25 @@ func TestPostgresOrderPayment(t *testing.T) {
 	if _, err := st.CancelOrder("other", o.ID); err != store.ErrNotFound {
 		t.Fatalf("other user cancel must be ErrNotFound, got %v", err)
 	}
-	if _, err := st.CancelOrder(u.ID, o.ID); err != nil {
+	_, err = st.CancelOrder(u.ID, o.ID)
+	if err != nil {
 		t.Fatalf("cancel: %v", err)
 	}
-	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+	err = st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CreateOrderFromCart(u.ID, slot); err != nil {
+	_, err = st.CreateOrderFromCart(u.ID, slot)
+	if err != nil {
 		t.Fatalf("create after cancel must succeed: %v", err)
 	}
-	if _, err := st.CreatePayment(
+	_, err = st.CreatePayment(
 		"00000000-0000-0000-0000-000000000000",
 		1,
 		"RUB",
 		"x",
-	); err != store.ErrNotFound {
+	)
+	if err != store.ErrNotFound {
 		t.Fatalf("payment for missing order must be ErrNotFound, got %v", err)
 	}
 	pay, err := st.CreatePayment(o.ID, 3000, "RUB", "stub")
@@ -529,13 +560,15 @@ func TestPostgresOrderPayment(t *testing.T) {
 	if pay2, _ := st.CreatePayment(o.ID, 3000, "RUB", "stub"); pay.ID != pay2.ID {
 		t.Fatal("duplicate payment must be idempotent")
 	}
-	if err := st.MarkPaymentSucceeded(
+	err = st.MarkPaymentSucceeded(
 		"00000000-0000-0000-0000-000000000000",
 		"x",
-	); err != store.ErrNotFound {
+	)
+	if err != store.ErrNotFound {
 		t.Fatalf("mark missing must be ErrNotFound, got %v", err)
 	}
-	if err := st.MarkPaymentSucceeded(pay.ID, "ext-1"); err != nil {
+	err = st.MarkPaymentSucceeded(pay.ID, "ext-1")
+	if err != nil {
 		t.Fatalf("MarkPaymentSucceeded: %v", err)
 	}
 	if got, _ := st.OrderByID(o.ID); got.Status != "paid" {
@@ -549,31 +582,36 @@ func TestPostgresOrderPayment(t *testing.T) {
 	st.NotePaymentSucceeded("00000000-0000-0000-0000-000000000000")
 
 	// Refunds: full, double-refund conflict, partial.
-	if err := st.MarkPaymentRefunded(
+	err = st.MarkPaymentRefunded(
 		"00000000-0000-0000-0000-000000000000",
 		0,
-	); err != store.ErrNotFound {
+	)
+	if err != store.ErrNotFound {
 		t.Fatalf("refund missing must be ErrNotFound, got %v", err)
 	}
-	if err := st.MarkPaymentRefunded(pay.ID, 0); err != nil {
+	err = st.MarkPaymentRefunded(pay.ID, 0)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := st.PaymentByID(pay.ID); got.Status != "refunded" {
 		t.Fatalf("status=%q", got.Status)
 	}
-	if err := st.MarkPaymentRefunded(pay.ID, 5); err != store.ErrConflict {
+	err = st.MarkPaymentRefunded(pay.ID, 5)
+	if err != store.ErrConflict {
 		t.Fatalf("second refund must be ErrConflict, got %v", err)
 	}
 	if _, err := st.PaymentByID("00000000-0000-0000-0000-000000000000"); err != store.ErrNotFound {
 		t.Fatalf("payment missing must be ErrNotFound, got %v", err)
 	}
-	if _, err := st.PaymentByOrder(
+	_, err = st.PaymentByOrder(
 		"00000000-0000-0000-0000-000000000000",
-	); err != store.ErrNotFound {
+	)
+	if err != store.ErrNotFound {
 		t.Fatalf("payment by missing order must be ErrNotFound, got %v", err)
 	}
 	o3maker := func(qty int, slot string) store.Order {
-		if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: qty}}); err != nil {
+		err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: qty}})
+		if err != nil {
 			t.Fatal(err)
 		}
 		o, err := st.CreateOrderFromCart(u.ID, slot)
@@ -585,7 +623,8 @@ func TestPostgresOrderPayment(t *testing.T) {
 	}
 	o3 := o3maker(1, "s3")
 	pay3, _ := st.CreatePayment(o3.ID, 100, "RUB", "stub")
-	if err := st.MarkPaymentRefunded(pay3.ID, 100); err != nil {
+	err = st.MarkPaymentRefunded(pay3.ID, 100)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if got3, _ := st.PaymentByID(pay3.ID); got3.Status != "refunded" {
@@ -593,7 +632,8 @@ func TestPostgresOrderPayment(t *testing.T) {
 	}
 	o4 := o3maker(1, "s4")
 	pay4, _ := st.CreatePayment(o4.ID, 100, "RUB", "stub")
-	if err := st.MarkPaymentRefunded(pay4.ID, 40); err != nil {
+	err = st.MarkPaymentRefunded(pay4.ID, 40)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if got4, _ := st.PaymentByID(pay4.ID); got4.Status != "partially_refunded" {
@@ -615,17 +655,29 @@ func TestPostgresDeleteUserKeepsHistory(t *testing.T) {
 	st := newTestPostgres(t)
 	u := mustUser(t, st, "del@x.t")
 	st.UpdateProfile(u.ID, func(pp *store.Profile) { pp.FullName = "Gone" })
-	st.AddAddress(store.Address{UserID: u.ID, Label: "home", Line: "A", ID: "", City: "", Postal: "", IsDefault: false})
+	st.AddAddress(
+		store.Address{
+			UserID:    u.ID,
+			Label:     "home",
+			Line:      "A",
+			ID:        "",
+			City:      "",
+			Postal:    "",
+			IsDefault: false,
+		},
+	)
 	pr := mustProduct(t, st, "DEL-1")
 	mustPickShop(t, st, u.ID)
-	if err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+	err := st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	o, err := st.CreateOrderFromCart(u.ID, "")
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if err := st.DeleteUser(u.ID); err != nil {
+	err = st.DeleteUser(u.ID)
+	if err != nil {
 		t.Fatalf("DeleteUser: %v", err)
 	}
 	if _, err := st.UserByID(u.ID); err != store.ErrNotFound {
@@ -634,7 +686,8 @@ func TestPostgresDeleteUserKeepsHistory(t *testing.T) {
 	if len(st.CartOf(u.ID)) != 0 {
 		t.Fatal("cart must be gone")
 	}
-	if _, err := st.OrderByID(o.ID); err != nil {
+	_, err = st.OrderByID(o.ID)
+	if err != nil {
 		t.Fatalf("order history must survive: %v", err)
 	}
 	if len(st.OrdersOf(u.ID)) != 1 {
@@ -644,7 +697,8 @@ func TestPostgresDeleteUserKeepsHistory(t *testing.T) {
 		t.Fatalf("second delete must 404, got %v", err)
 	}
 	// E-mail is reusable after deletion (Memory frees the index).
-	if _, err := st.CreateUser("del@x.t", "h", auth.BuyerRole); err != nil {
+	_, err = st.CreateUser("del@x.t", "h", auth.BuyerRole)
+	if err != nil {
 		t.Fatalf("re-register must succeed: %v", err)
 	}
 }
@@ -724,7 +778,8 @@ func TestPostgresNotePaymentSucceededKeepsShopPick(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.MarkPaymentSucceeded(pay.ID, "ext"); err != nil {
+	err = st.MarkPaymentSucceeded(pay.ID, "ext")
+	if err != nil {
 		t.Fatal(err)
 	}
 	st.NotePaymentSucceeded(o.ID)
@@ -747,25 +802,32 @@ func TestPostgresSlotBusyScopedByShop(t *testing.T) {
 	slot := "10:00–12:00"
 	u1 := mustUser(t, st, "slots1-pg@x.t")
 	u2 := mustUser(t, st, "slots2-pg@x.t")
-	if err := st.SetCartShop(u1.ID, shops[0].ID); err != nil {
+	err := st.SetCartShop(u1.ID, shops[0].ID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ReplaceCart(u1.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+	err = st.ReplaceCart(u1.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetCartShop(u2.ID, shops[1].ID); err != nil {
+	err = st.SetCartShop(u2.ID, shops[1].ID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ReplaceCart(u2.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+	err = st.ReplaceCart(u2.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CreateOrderFromCart(u1.ID, slot); err != nil {
+	_, err = st.CreateOrderFromCart(u1.ID, slot)
+	if err != nil {
 		t.Fatalf("first create: %v", err)
 	}
-	if _, err := st.CreateOrderFromCart(u2.ID, slot); err != nil {
+	_, err = st.CreateOrderFromCart(u2.ID, slot)
+	if err != nil {
 		t.Fatalf("same slot at another shop must not be busy, got %v", err)
 	}
-	if err := st.ReplaceCart(u1.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+	err = st.ReplaceCart(u1.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.CreateOrderFromCart(u1.ID, slot); err != store.ErrSlotBusy {
@@ -784,13 +846,15 @@ func TestPostgresRecreateCrossShopConflict(t *testing.T) {
 	pr := mustProduct(t, st, "REC-SHOP-PG")
 	have := st.StockOf(pr.ID, shopA)
 	drainer := mustUser(t, st, "recshop-drain-pg@x.t")
-	if err := st.SetCartShop(drainer.ID, shopA); err != nil {
+	err := st.SetCartShop(drainer.ID, shopA)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ReplaceCart(
+	err = st.ReplaceCart(
 		drainer.ID,
 		[]store.CartLine{{ProductID: pr.ID, Qty: have - 1}},
-	); err != nil {
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
 	drainOrder, err := st.CreateOrderFromCart(drainer.ID, "")
@@ -806,14 +870,17 @@ func TestPostgresRecreateCrossShopConflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.MarkPaymentSucceeded(drainPay.ID, "ext"); err != nil {
+	err = st.MarkPaymentSucceeded(drainPay.ID, "ext")
+	if err != nil {
 		t.Fatal(err)
 	}
 	loser := mustUser(t, st, "recshop-loser-pg@x.t")
-	if err := st.SetCartShop(loser.ID, shopA); err != nil {
+	err = st.SetCartShop(loser.ID, shopA)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ReplaceCart(loser.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+	err = st.ReplaceCart(loser.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	o, err := st.CreateOrderFromCart(loser.ID, "")
@@ -821,10 +888,12 @@ func TestPostgresRecreateCrossShopConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	winner := mustUser(t, st, "recshop-winner-pg@x.t")
-	if err := st.SetCartShop(winner.ID, shopA); err != nil {
+	err = st.SetCartShop(winner.ID, shopA)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ReplaceCart(winner.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+	err = st.ReplaceCart(winner.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	winnerOrder, err := st.CreateOrderFromCart(winner.ID, "")
@@ -840,24 +909,29 @@ func TestPostgresRecreateCrossShopConflict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.MarkPaymentSucceeded(winnerPay.ID, "ext"); err != nil {
+	err = st.MarkPaymentSucceeded(winnerPay.ID, "ext")
+	if err != nil {
 		t.Fatal(err)
 	}
 	pay, err := st.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lerr *store.InsufficientStockError
-	if err := st.MarkPaymentSucceeded(pay.ID, "ext"); !errors.As(err, &lerr) {
+	err = st.MarkPaymentSucceeded(pay.ID, "ext")
+	lerr, _ := errors.AsType[*store.InsufficientStockError](err)
+	if lerr == nil {
 		t.Fatalf("lost race = %v, want *InsufficientStockError", err)
 	}
-	if err := st.SetCartShop(loser.ID, shopB); err != nil {
+	err = st.SetCartShop(loser.ID, shopB)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ReplaceCart(loser.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}}); err != nil {
+	err = st.ReplaceCart(loser.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.RecreateOrder(loser.ID, o.ID, ""); !errors.Is(err, store.ErrShopConflict) {
+	_, err = st.RecreateOrder(loser.ID, o.ID, "")
+	if !errors.Is(err, store.ErrShopConflict) {
 		t.Fatalf("recreate across shops = %v, want ErrShopConflict", err)
 	}
 }

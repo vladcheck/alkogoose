@@ -48,7 +48,8 @@ func TestPayDecrementsStockExactly(t *testing.T) {
 	var gv struct {
 		ShopID string `json:"shop_id"`
 	}
-	if err := json.Unmarshal(get.Body.Bytes(), &gv); err != nil {
+	err = json.Unmarshal(get.Body.Bytes(), &gv)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if gv.ShopID != o.ShopID {
@@ -79,7 +80,8 @@ func TestPayInsufficientStock409(t *testing.T) {
 			Have      int    `json:"have"`
 		} `json:"dead_lines"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &conflict); err != nil {
+	err := json.Unmarshal(rec.Body.Bytes(), &conflict)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if conflict.Code != "stock_conflict" {
@@ -102,7 +104,8 @@ func TestPayInsufficientStock409(t *testing.T) {
 	var cv struct {
 		Items []any `json:"items"`
 	}
-	if err := json.Unmarshal(cart.Body.Bytes(), &cv); err != nil {
+	err = json.Unmarshal(cart.Body.Bytes(), &cv)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if len(cv.Items) != 0 {
@@ -167,7 +170,8 @@ func TestPayLostRaceNamesDeadLines(t *testing.T) {
 			Have      int    `json:"have"`
 		} `json:"dead_lines"`
 	}
-	if err := json.Unmarshal(payRec.Body.Bytes(), &conflict); err != nil {
+	err := json.Unmarshal(payRec.Body.Bytes(), &conflict)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if conflict.Code != "stock_conflict" {

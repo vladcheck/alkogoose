@@ -47,7 +47,12 @@ func (s *Server) handleAdminRole(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Role auth.UserRole `json:"role"`
 	}
-	if err := decodeJSON(r, &body); err != nil || (body.Role != auth.BuyerRole && body.Role != auth.AdminRole) {
+	err := decodeJSON(
+		r,
+		&body,
+	)
+	if err != nil ||
+		(body.Role != auth.BuyerRole && body.Role != auth.AdminRole) {
 		writeErr(w, http.StatusBadRequest, "bad_request", "role must be buyer or admin")
 
 		return
@@ -97,10 +102,11 @@ func (s *Server) handleAdminProductCreate(w http.ResponseWriter, r *http.Request
 		Tags          []string `json:"tags"`
 		PhotoMediaIDs []string `json:"photo_media_ids"`
 	}
-	if err := decodeJSON(
+	err := decodeJSON(
 		r,
 		&body,
-	); err != nil || body.SKU == "" || body.Name == "" || body.Kind == "" ||
+	)
+	if err != nil || body.SKU == "" || body.Name == "" || body.Kind == "" ||
 		body.Price == nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "sku, name, kind and price are required")
 
@@ -145,7 +151,8 @@ func (s *Server) handleAdminProductPatch(w http.ResponseWriter, r *http.Request)
 		PhotoMediaIDs []string `json:"photo_media_ids"`
 		InStock       *bool    `json:"in_stock"`
 	}
-	if err := decodeJSON(r, &body); err != nil {
+	err := decodeJSON(r, &body)
+	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 
 		return
@@ -197,7 +204,8 @@ func (s *Server) handleAdminOrderStatus(w http.ResponseWriter, r *http.Request) 
 	var body struct {
 		Status string `json:"status"`
 	}
-	if err := decodeJSON(r, &body); err != nil || body.Status == "" {
+	err := decodeJSON(r, &body)
+	if err != nil || body.Status == "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", "status is required")
 
 		return
@@ -240,7 +248,8 @@ func (s *Server) handleAdminRefund(w http.ResponseWriter, r *http.Request) {
 		AmountMinor *int64 `json:"amount_minor"`
 	}
 	if r.ContentLength != 0 {
-		if err := decodeJSON(r, &body); err != nil {
+		err := decodeJSON(r, &body)
+		if err != nil {
 			writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 
 			return
@@ -262,7 +271,8 @@ func (s *Server) handleAdminRefund(w http.ResponseWriter, r *http.Request) {
 	if body.AmountMinor != nil {
 		amountMinor = *body.AmountMinor
 	}
-	if err := s.Store.MarkPaymentRefunded(pay.ID, amountMinor); err != nil {
+	err = s.Store.MarkPaymentRefunded(pay.ID, amountMinor)
+	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
 
 		return

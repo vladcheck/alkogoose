@@ -22,7 +22,8 @@ func TestOrderCreationUsesPickedShop(t *testing.T) {
 		},
 	)
 	shop := mustPickShop(t, s, "u")
-	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
+	err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	var want string
@@ -51,15 +52,29 @@ func TestOrderCreationRequiresShop(t *testing.T) {
 	s := store.NewMemory()
 	p := s.SeedProduct(
 		store.Product{
-			ID: "", SKU: "ORD-SHOP-2", Name: "No Shop Wine", Description: "", Kind: "wine", Brand: "",
-			AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 100,
-			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+			ID:          "",
+			SKU:         "ORD-SHOP-2",
+			Name:        "No Shop Wine",
+			Description: "",
+			Kind:        "wine",
+			Brand:       "",
+			AbvBp:       0,
+			VolumeMl:    0,
+			VintageYear: 0,
+			PriceMinor:  100,
+			Currency:    "RUB",
+			Tags:        nil,
+			PhotoURLs:   nil,
+			InStock:     true,
+			CreatedAt:   time.Time{},
 		},
 	)
-	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
+	err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CreateOrderFromCart("u", ""); !errors.Is(err, store.ErrNoShop) {
+	_, err = s.CreateOrderFromCart("u", "")
+	if !errors.Is(err, store.ErrNoShop) {
 		t.Fatalf("creation without picked shop = %v, want ErrNoShop", err)
 	}
 	if len(s.OrdersOf("u")) != 0 {

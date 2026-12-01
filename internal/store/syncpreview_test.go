@@ -11,6 +11,7 @@ import (
 // Ticket #11: SyncCart clamps over-qty to live stock and drops out-of-stock
 // lines, reporting the before→after diff; with no shop it is a no-op.
 func TestSyncCartPreview(t *testing.T) {
+	t.Parallel()
 	s := store.NewMemory()
 	p := s.SeedProduct(
 		store.Product{
@@ -26,21 +27,25 @@ func TestSyncCartPreview(t *testing.T) {
 		t.Fatalf("setup: stock = %d, want >= 2", have)
 	}
 
-	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: have}}); err != nil {
+	err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: have}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	// Another buyer takes all but one unit.
 	drainer := "sync-drain"
-	if err := s.SetCartShop(drainer, shop); err != nil {
+	err = s.SetCartShop(drainer, shop)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceCart(
+	err = s.ReplaceCart(
 		drainer,
 		[]store.CartLine{{ProductID: p.ID, Qty: have - 1}},
-	); err != nil {
+	)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := mustPay(t, s, drainer); err != nil {
+	err = mustPay(t, s, drainer)
+	if err != nil {
 		t.Fatal(err)
 	}
 	before, after, changes := s.SyncCart("u")
@@ -60,13 +65,16 @@ func TestSyncCartPreview(t *testing.T) {
 	// Once the last unit goes, the line drops; checkout then refuses the
 	// emptied cart.
 	last := "sync-last"
-	if err := s.SetCartShop(last, shop); err != nil {
+	err = s.SetCartShop(last, shop)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.ReplaceCart(last, []store.CartLine{{ProductID: p.ID, Qty: 1}}); err != nil {
+	err = s.ReplaceCart(last, []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := mustPay(t, s, last); err != nil {
+	err = mustPay(t, s, last)
+	if err != nil {
 		t.Fatal(err)
 	}
 	before, after, changes = s.SyncCart("u")
@@ -76,7 +84,8 @@ func TestSyncCartPreview(t *testing.T) {
 	if len(changes) != 1 || changes[0].After != 0 {
 		t.Fatalf("changes = %+v, want a drop marker", changes)
 	}
-	if _, err := s.CreateOrderFromCart("u", ""); !errors.Is(err, store.ErrEmptyCart) {
+	_, err = s.CreateOrderFromCart("u", "")
+	if !errors.Is(err, store.ErrEmptyCart) {
 		t.Fatalf("checkout of emptied cart = %v, want ErrEmptyCart", err)
 	}
 	// No picked shop: sync is a no-op.
@@ -88,7 +97,8 @@ func TestSyncCartPreview(t *testing.T) {
 			Currency: "RUB", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
 		},
 	)
-	if err := s2.ReplaceCart("u", []store.CartLine{{ProductID: p2.ID, Qty: 3}}); err != nil {
+	err = s2.ReplaceCart("u", []store.CartLine{{ProductID: p2.ID, Qty: 3}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	b, a, c := s2.SyncCart("u")
@@ -110,7 +120,8 @@ func mustPay(t *testing.T, s *store.Memory, userID string) error {
 		return err
 	}
 
-	if err := s.MarkPaymentSucceeded(pay.ID, "ext"); err != nil {
+	err = s.MarkPaymentSucceeded(pay.ID, "ext")
+	if err != nil {
 		return err
 	}
 

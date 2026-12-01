@@ -30,11 +30,13 @@ func scratchDSN(t *testing.T) string {
 		t.Skipf("bad TEST_DATABASE_URL: %v", err)
 	}
 	defer adb.Close()
-	if err := adb.Ping(); err != nil {
+	err = adb.Ping()
+	if err != nil {
 		t.Skipf("postgres unreachable: %v", err)
 	}
 	name := fmt.Sprintf("goose_%d_%d", os.Getpid(), time.Now().UnixNano())
-	if _, err := adb.Exec(fmt.Sprintf(`CREATE DATABASE "%s"`, name)); err != nil {
+	_, err = adb.Exec(fmt.Sprintf(`CREATE DATABASE "%s"`, name))
+	if err != nil {
 		t.Skipf("cannot create scratch db: %v", err)
 	}
 	t.Cleanup(func() {
@@ -89,19 +91,22 @@ func TestMigrateUpReachesLatestAndIsIdempotent(t *testing.T) {
 	}
 	defer conn.Close()
 	var shopCol int
-	if err := conn.QueryRow(`SELECT COUNT(*) FROM information_schema.columns WHERE table_name='carts' AND column_name='shop_id'`).
-		Scan(&shopCol); err != nil ||
+	err = conn.QueryRow(`SELECT COUNT(*) FROM information_schema.columns WHERE table_name='carts' AND column_name='shop_id'`).
+		Scan(&shopCol)
+	if err != nil ||
 		shopCol != 1 {
 		t.Fatalf("carts.shop_id missing (err=%v count=%d)", err, shopCol)
 	}
 	var checkDef string
-	if err := conn.QueryRow(`SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='orders_status_check'`).
-		Scan(&checkDef); err != nil ||
+	err = conn.QueryRow(`SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname='orders_status_check'`).
+		Scan(&checkDef)
+	if err != nil ||
 		!strings.Contains(checkDef, "unpayable") {
 		t.Fatalf("orders_status_check lacks unpayable: %q err=%v", checkDef, err)
 	}
 	var shops int
-	if err := conn.QueryRow(`SELECT COUNT(*) FROM shops`).Scan(&shops); err != nil || shops != 3 {
+	err = conn.QueryRow(`SELECT COUNT(*) FROM shops`).Scan(&shops)
+	if err != nil || shops != 3 {
 		t.Fatalf("shops rows = %d, want 3 (err=%v)", shops, err)
 	}
 
@@ -119,10 +124,12 @@ func TestMigrateDownToZeroThenUp(t *testing.T) {
 	t.Parallel()
 	dsn := scratchDSN(t)
 
-	if err := MigrateUp(dsn); err != nil {
+	err := MigrateUp(dsn)
+	if err != nil {
 		t.Fatalf("MigrateUp: %v", err)
 	}
-	if err := MigrateDown(dsn); err != nil {
+	err = MigrateDown(dsn)
+	if err != nil {
 		t.Fatalf("MigrateDown: %v", err)
 	}
 	conn, err := sql.Open("pgx", dsn)
@@ -132,7 +139,8 @@ func TestMigrateDownToZeroThenUp(t *testing.T) {
 	defer conn.Close()
 	var reg any
 	// to_regclass returns NULL when the schema is fully rolled back.
-	if err := conn.QueryRow(`SELECT to_regclass('public.products')`).Scan(&reg); err != nil {
+	err = conn.QueryRow(`SELECT to_regclass('public.products')`).Scan(&reg)
+	if err != nil {
 		t.Fatalf("to_regclass: %v", err)
 	}
 	if reg != nil {
@@ -140,7 +148,8 @@ func TestMigrateDownToZeroThenUp(t *testing.T) {
 	}
 
 	// Down must not poison the version history: up again restores latest.
-	if err := MigrateUp(dsn); err != nil {
+	err = MigrateUp(dsn)
+	if err != nil {
 		t.Fatalf("MigrateUp after down: %v", err)
 	}
 	if v, want := appliedVersion(t, dsn), wantLatest(t); v != want {
@@ -165,7 +174,8 @@ func wantLatest(t *testing.T) int64 {
 // filesystem order. LatestVersion reports duplicates as errors.
 func TestMigrationVersionsAreUnique(t *testing.T) {
 	t.Parallel()
-	if _, err := LatestVersion(); err != nil {
+	_, err := LatestVersion()
+	if err != nil {
 		t.Fatalf("duplicate or unparseable migration version: %v", err)
 	}
 }

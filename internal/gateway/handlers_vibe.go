@@ -18,7 +18,8 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 		Budget        int64    `json:"budget"`
 		Limit         int      `json:"limit"`
 	}
-	if err := decodeJSON(r, &body); err != nil || strings.TrimSpace(body.VibeText) == "" {
+	err := decodeJSON(r, &body)
+	if err != nil || strings.TrimSpace(body.VibeText) == "" {
 		writeErr(w, http.StatusBadRequest, "bad_request", "vibe_text is required")
 
 		return
@@ -30,9 +31,9 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 	if limit > 50 {
 		limit = 50
 	}
-	cap := body.MaxPrice
-	if cap == 0 {
-		cap = body.Budget
+	priceCap := body.MaxPrice
+	if priceCap == 0 {
+		priceCap = body.Budget
 	}
 	words := strings.Fields(strings.ToLower(body.VibeText))
 	products, _ := s.Store.ListProducts(store.ProductFilter{
@@ -49,7 +50,7 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 		if len(body.PreferredKind) > 0 && !slices.Contains(body.PreferredKind, p.Kind) {
 			continue
 		}
-		if cap > 0 && p.PriceMinor > cap {
+		if priceCap > 0 && p.PriceMinor > priceCap {
 			continue
 		}
 		hay := strings.ToLower(
@@ -148,16 +149,18 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 		ProductID string `json:"product_id"`
 		Rating    int    `json:"rating"`
 	}
-	if err := decodeJSON(
+	err := decodeJSON(
 		r,
 		&body,
-	); err != nil || body.ProductID == "" || body.Rating < 1 ||
+	)
+	if err != nil || body.ProductID == "" || body.Rating < 1 ||
 		body.Rating > 5 {
 		writeErr(w, http.StatusBadRequest, "bad_request", "product_id and rating 1..5 required")
 
 		return
 	}
-	if _, err := s.Store.ProductByID(body.ProductID); err != nil {
+	_, err = s.Store.ProductByID(body.ProductID)
+	if err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "product not found")
 
 		return

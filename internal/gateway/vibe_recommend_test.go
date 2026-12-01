@@ -23,7 +23,8 @@ type recOut struct {
 func decodeRec(t *testing.T, recBody []byte) recOut {
 	t.Helper()
 	var out recOut
-	if err := json.Unmarshal(recBody, &out); err != nil {
+	err := json.Unmarshal(recBody, &out)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if out.Items == nil {

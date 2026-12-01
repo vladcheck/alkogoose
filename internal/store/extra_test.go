@@ -92,23 +92,27 @@ func TestMemoryProductsFilters(t *testing.T) {
 			Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
 		},
 	)
-	if _, err := s.CreateProduct(store.Product{
+	_, err := s.CreateProduct(store.Product{
 		ID: "", SKU: "A", Name: "", Description: "", Kind: "", Brand: "",
 		AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 0,
 		Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
-	}); err == nil {
+	})
+	if err == nil {
 		t.Fatal("dup sku must fail")
 	}
-	if _, err := s.ProductByID("nope"); err == nil {
+	_, err = s.ProductByID("nope")
+	if err == nil {
 		t.Fatal("expected not-found")
 	}
-	if _, err := s.UpdateProduct("nope", func(*store.Product) {}); err == nil {
+	_, err = s.UpdateProduct("nope", func(*store.Product) {})
+	if err == nil {
 		t.Fatal("expected not-found")
 	}
 	upd, err := s.UpdateProduct(p1.ID, func(p *store.Product) { p.Name = "X2" })
 	if err != nil || upd.Name != "X2" {
 		t.Fatalf("update: %+v %v", upd, err)
 	}
+	//nolint:dupl
 	cases := []struct {
 		name string
 		f    store.ProductFilter
@@ -172,17 +176,21 @@ func TestMemoryCartErrors(t *testing.T) {
 		Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
 	})
 	mustPickShop(t, s, "u")
-	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: "nope", Qty: 1}}); err == nil {
+	err := s.ReplaceCart("u", []store.CartLine{{ProductID: "nope", Qty: 1}})
+	if err == nil {
 		t.Fatal("unknown product must fail")
 	}
-	if err := s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 0}}); err == nil {
+	err = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 0}})
+	if err == nil {
 		t.Fatal("qty 0 must fail")
 	}
-	if _, err := s.CreateOrderFromCart("u", "s"); err == nil {
+	_, err = s.CreateOrderFromCart("u", "s")
+	if err == nil {
 		t.Fatal("empty cart must fail")
 	}
 	_ = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
-	if _, err := s.CreatePayment("nope", 1, "RUB", "x"); err == nil {
+	_, err = s.CreatePayment("nope", 1, "RUB", "x")
+	if err == nil {
 		t.Fatal("payment for missing order must fail")
 	}
 	o, _ := s.CreateOrderFromCart("u", "s")
@@ -191,46 +199,57 @@ func TestMemoryCartErrors(t *testing.T) {
 	if pay.ID != pay2.ID {
 		t.Fatal("duplicate payment must be idempotent")
 	}
-	if err := s.MarkPaymentSucceeded("nope", "x"); err == nil {
+	err = s.MarkPaymentSucceeded("nope", "x")
+	if err == nil {
 		t.Fatal("expected not-found")
 	}
-	if err := s.MarkPaymentRefunded("nope", 0); err == nil {
+	err = s.MarkPaymentRefunded("nope", 0)
+	if err == nil {
 		t.Fatal("expected not-found")
 	}
-	if _, err := s.PaymentByID("nope"); err == nil {
+	_, err = s.PaymentByID("nope")
+	if err == nil {
 		t.Fatal("expected not-found")
 	}
-	if _, err := s.PaymentByOrder("nope"); err == nil {
+	_, err = s.PaymentByOrder("nope")
+	if err == nil {
 		t.Fatal("expected not-found")
 	}
-	if _, err := s.OrderByID("nope"); err == nil {
+	_, err = s.OrderByID("nope")
+	if err == nil {
 		t.Fatal("expected not-found")
 	}
-	if _, err := s.SetOrderStatus("nope", "paid"); err == nil {
+	_, err = s.SetOrderStatus("nope", "paid")
+	if err == nil {
 		t.Fatal("expected not-found")
 	}
-	if _, err := s.CancelOrder("u", "nope"); err == nil {
+	_, err = s.CancelOrder("u", "nope")
+	if err == nil {
 		t.Fatal("expected not-found")
 	}
 	_ = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
 	o2, _ := s.CreateOrderFromCart("u", "s")
-	if _, err := s.CancelOrder("other", o2.ID); err == nil {
+	_, err = s.CancelOrder("other", o2.ID)
+	if err == nil {
 		t.Fatal("other user cancel must fail")
 	}
-	if err := s.MarkPaymentRefunded(pay.ID, 0); err != nil {
+	err = s.MarkPaymentRefunded(pay.ID, 0)
+	if err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.PaymentByID(pay.ID)
 	if got.Status != "refunded" {
 		t.Fatalf("status=%q", got.Status)
 	}
-	if err := s.MarkPaymentRefunded(pay.ID, 5); err == nil {
+	err = s.MarkPaymentRefunded(pay.ID, 5)
+	if err == nil {
 		t.Fatal("second refund must fail")
 	}
 	_ = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
 	o3, _ := s.CreateOrderFromCart("u", "s3")
 	pay3, _ := s.CreatePayment(o3.ID, 100, "RUB", "stub")
-	if err := s.MarkPaymentRefunded(pay3.ID, 40); err != nil {
+	err = s.MarkPaymentRefunded(pay3.ID, 40)
+	if err != nil {
 		t.Fatal(err)
 	}
 	got3, _ := s.PaymentByID(pay3.ID)
@@ -240,7 +259,8 @@ func TestMemoryCartErrors(t *testing.T) {
 	_ = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
 	o4, _ := s.CreateOrderFromCart("u", "s4")
 	pay4, _ := s.CreatePayment(o4.ID, 100, "RUB", "stub")
-	if err := s.MarkPaymentRefunded(pay4.ID, 100); err != nil {
+	err = s.MarkPaymentRefunded(pay4.ID, 100)
+	if err != nil {
 		t.Fatal(err)
 	}
 	got4, _ := s.PaymentByID(pay4.ID)
@@ -256,25 +276,37 @@ func TestMemoryUploadsOccasions(t *testing.T) {
 	t.Parallel()
 	s := store.NewMemory()
 	up := s.CreateUpload(
-		store.Upload{ID: "", OwnerUserID: "u", ObjectKey: "k", ContentType: "image/png", SizeBytes: 5, Status: "", CreatedAt: time.Time{}},
+		store.Upload{
+			ID:          "",
+			OwnerUserID: "u",
+			ObjectKey:   "k",
+			ContentType: "image/png",
+			SizeBytes:   5,
+			Status:      "",
+			CreatedAt:   time.Time{},
+		},
 	)
 	if up.Status != "pending" {
 		t.Fatalf("status=%q", up.Status)
 	}
-	if _, err := s.UploadByID("nope"); err == nil {
+	_, err := s.UploadByID("nope")
+	if err == nil {
 		t.Fatal("expected not-found")
 	}
-	if _, err := s.ConfirmUpload(up.ID); err != store.ErrConflict {
+	_, err = s.ConfirmUpload(up.ID)
+	if err != store.ErrConflict {
 		t.Fatalf("confirm without bytes: %+v %v, want ErrConflict", up, err)
 	}
-	if err := s.PutUploadBlob(up.ID, []byte{1, 2, 3, 4, 5}); err != nil {
+	err = s.PutUploadBlob(up.ID, []byte{1, 2, 3, 4, 5})
+	if err != nil {
 		t.Fatal(err)
 	}
 	c, err := s.ConfirmUpload(up.ID)
 	if err != nil || c.Status != "confirmed" {
 		t.Fatalf("confirm: %+v %v", c, err)
 	}
-	if _, err := s.ConfirmUpload("nope"); err == nil {
+	_, err = s.ConfirmUpload("nope")
+	if err == nil {
 		t.Fatal("expected not-found")
 	}
 	if !s.DeleteUpload(up.ID) || s.DeleteUpload(up.ID) {

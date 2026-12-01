@@ -17,7 +17,8 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
+	err := run()
+	if err != nil {
 		log.Fatal(err)
 	}
 }
@@ -43,7 +44,8 @@ func run() error {
 		// Embedded goose migrations run before connect: a fresh volume
 		// migrates itself, re-running on a current DB is a no-op.
 		// Fail-hard: serving an unmigrated schema is worse than not serving.
-		if err := db.MigrateUp(dsn); err != nil {
+		err := db.MigrateUp(dsn)
+		if err != nil {
 			return fmt.Errorf("postgres migrate (DATABASE_URL set): %w", err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -65,7 +67,7 @@ func run() error {
 	mux := http.NewServeMux()
 	gateway.MountStatic(mux, gateway.StaticFS(), srv.Handler())
 	addr := ":" + port
-	fmt.Printf("alkogoose gateway listening on %s\n", addr)
+	log.Printf("alkogoose gateway listening on %s\n", addr)
 
 	return http.ListenAndServe(addr, mux)
 }
@@ -83,16 +85,38 @@ func seedStore(st seeder) {
 	const rub = "RUB"
 
 	st.SeedProduct(store.Product{
-		ID: "", SKU: "WINE-001", Name: "Dry Red Wine", Description: "A dry red wine for a cozy date",
-		Kind: "wine", Brand: "Torres", AbvBp: 1300, VolumeMl: 750, VintageYear: 2021,
-		PriceMinor: 129900, Currency: rub, InStock: true, Tags: []string{"dry", "red", "date"},
-		PhotoURLs: []string{"/img/wine.jpg"}, CreatedAt: time.Time{},
+		ID:          "",
+		SKU:         "WINE-001",
+		Name:        "Dry Red Wine",
+		Description: "A dry red wine for a cozy date",
+		Kind:        "wine",
+		Brand:       "Torres",
+		AbvBp:       1300,
+		VolumeMl:    750,
+		VintageYear: 2021,
+		PriceMinor:  129900,
+		Currency:    rub,
+		InStock:     true,
+		Tags:        []string{"dry", "red", "date"},
+		PhotoURLs:   []string{"/img/wine.jpg"},
+		CreatedAt:   time.Time{},
 	})
 	st.SeedProduct(store.Product{
-		ID: "", SKU: "BEER-001", Name: "Craft Lager", Description: "Crisp lager for a party with friends",
-		Kind: "beer", Brand: "Baltika", AbvBp: 500, VolumeMl: 500, VintageYear: 0,
-		PriceMinor: 19900, Currency: rub, InStock: true, Tags: []string{"crisp", "lager", "party"},
-		PhotoURLs: []string{"/img/beer.jpg"}, CreatedAt: time.Time{},
+		ID:          "",
+		SKU:         "BEER-001",
+		Name:        "Craft Lager",
+		Description: "Crisp lager for a party with friends",
+		Kind:        "beer",
+		Brand:       "Baltika",
+		AbvBp:       500,
+		VolumeMl:    500,
+		VintageYear: 0,
+		PriceMinor:  19900,
+		Currency:    rub,
+		InStock:     true,
+		Tags:        []string{"crisp", "lager", "party"},
+		PhotoURLs:   []string{"/img/beer.jpg"},
+		CreatedAt:   time.Time{},
 	})
 	st.SeedProduct(store.Product{
 		ID: "", SKU: "SPIRIT-001", Name: "Oak Whiskey", Description: "Aged whiskey, a perfect gift",
@@ -138,7 +162,8 @@ func seedPassword(env string) string {
 		return ""
 	}
 	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
+	_, err := rand.Read(b[:])
+	if err != nil {
 		return ""
 	}
 	pw := hex.EncodeToString(b[:])
