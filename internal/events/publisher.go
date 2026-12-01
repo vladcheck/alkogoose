@@ -1,0 +1,79 @@
+package events
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/segmentio/kafka-go"
+)
+
+// Publisher publishes validated OrderEvents. Implementations must be safe
+// for concurrent use. Producing must NEVER break HTTP: call sites log the
+// error and continue (see PublishBestEffort).
+type Publisher interface {
+	Publish(ctx context.Context, ev OrderEvent) error
+	Close() error
+}
+
+// KafkaPublisher is a kafka-go based Publisher.
+type KafkaPublisher struct {
+	w     *kafka.Writer
+	topic string
+}
+
+// NewKafkaPublisher dials brokers lazily (kafka-go connects on first use)
+// and auto-creates the topic on first publish.
+func NewKafkaPublisher(brokers []string, topic string) *KafkaPublisher {
+	return &KafkaPublisher{
+		w: &kafka.Writer{
+			Addr:                   kafka.TCP(brokers...),
+			Topic:                  topic,
+			Balancer:               &kafka.LeastBytes{},
+			AllowAutoTopicCreation: true,
+			RequiredAcks:           kafka.RequireOne,
+			Async:                  false,
+		},
+		topic: topic,
+	}
+}
+
+// Publish validates, marshals and produces one message keyed by order_id
+// (same order lands on the same partition, in order).
+func (p *KafkaPublisher) Publish(ctx context.Context, ev OrderEvent) error {
+	if err := ev.Validate(); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(ev)
+	if err != nil {
+		return fmt.Errorf("events: marshal: %w", err)
+	}
+	msg := kafka.Message{
+		Key:   []byte(ev.OrderID),
+		Value: raw,
+		Time:  time.Now().UTC(),
+	}
+	if err := p.w.WriteMessages(ctx, msg); err != nil {
+		return fmt.Errorf("events: publish to %s: %w", p.topic, err)
+	}
+	return nil
+}
+
+// Close flushes and releases the writer.
+func (p *KafkaPublisher) Close() error { return p.w.Close() }
+
+// NoopPublisher drops everything. Used when KAFKA_BROKERS is empty (dev
+// memory mode) so the gateway boots without Kafka.
+type NoopPublisher struct{}
+
+func (NoopPublisher) Publish(_ context.Context, _ OrderEvent) error { return nil }
+func (NoopPublisher) Close() error                                  { return nil }
+
+// PublishBestEffort publishes and, on failure, logs and continues —
+// a broker outage must never fail an HTTP request.
+func PublishBestEffort(ctx context.Context, pub Publisher, ev OrderEvent, logf func(string, ...any)) {
+	if err := pub.Publish(ctx, ev); err != nil && logf != nil {
+		logf("events: publish failed (continuing): %v", err)
+	}
+}
