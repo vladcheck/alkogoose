@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/vladcheck/alkogoose/internal/events"
 )
 
 // SuggestSlot returns the next slot after busy, wrapping around.
@@ -43,6 +45,18 @@ func (p *Postgres) CreateOrderFromCart(userID, slot string) (Order, error) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	o, err := p.createOrderTx(ctx, tx, userID, slot, nil)
+	if err != nil {
+		return Order{}, err
+	}
+	raw, err := outboxEventPayload(o.ID, events.EventOrderCreated, map[string]string{
+		"total_minor": strconv.FormatInt(o.TotalMinor, 10),
+		"shop_id":     o.ShopID,
+		"slot":        o.Slot,
+	})
+	if err != nil {
+		return Order{}, err
+	}
+	err = insertOutboxTx(ctx, tx, o.ID, events.EventOrderCreated, raw)
 	if err != nil {
 		return Order{}, err
 	}
@@ -84,33 +98,18 @@ func (p *Postgres) RecreateOrder(userID, orderID, slot string) (Order, error) {
 		return Order{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	dead := map[string]bool{}
-	rows, err := tx.Query(ctx,
-		`SELECT oi.product_id::text, oi.qty, COALESCE(ps.qty,0)
-		 FROM order_items oi LEFT JOIN product_stock ps
-		   ON ps.product_id=oi.product_id AND ps.shop_id=$2::uuid
-		 WHERE oi.order_id=$1::uuid`, uuidOrNil(orderID), uuidOrNil(o.ShopID))
+	dead, err := loadRecreateDeadLinesTx(ctx, tx, orderID, o.ShopID)
 	if err != nil {
 		return Order{}, err
 	}
-	for rows.Next() {
-		var pid string
-		var qty, have int
-		err := rows.Scan(&pid, &qty, &have)
-		if err != nil {
-			rows.Close()
-
-			return Order{}, err
-		}
-		if have < qty {
-			dead[pid] = true
-		}
-	}
-	rows.Close()
 	if slot == "" {
 		slot = o.Slot
 	}
 	nu, err := p.createOrderTx(ctx, tx, userID, slot, dead)
+	if err != nil {
+		return Order{}, err
+	}
+	err = insertRecreatedOutboxTx(ctx, tx, nu, orderID)
 	if err != nil {
 		return Order{}, err
 	}
@@ -120,6 +119,34 @@ func (p *Postgres) RecreateOrder(userID, orderID, slot string) (Order, error) {
 	}
 
 	return nu, nil
+}
+
+// loadRecreateDeadLinesTx names the order's lines that are short at its shop.
+func loadRecreateDeadLinesTx(ctx context.Context, tx pgx.Tx, orderID, shopID string,
+) (map[string]bool, error) {
+	dead := map[string]bool{}
+	rows, err := tx.Query(ctx,
+		`SELECT oi.product_id::text, oi.qty, COALESCE(ps.qty,0)
+		 FROM order_items oi LEFT JOIN product_stock ps
+		   ON ps.product_id=oi.product_id AND ps.shop_id=$2::uuid
+		 WHERE oi.order_id=$1::uuid`, uuidOrNil(orderID), uuidOrNil(shopID))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var pid string
+		var qty, have int
+		scanErr := rows.Scan(&pid, &qty, &have)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		if have < qty {
+			dead[pid] = true
+		}
+	}
+
+	return dead, nil
 }
 
 type cartOrderLine struct {
@@ -482,8 +509,13 @@ func (p *Postgres) SetOrderStatus(id, status string) (Order, error) {
 // CancelOrder cancels unless already paid/delivering/delivered; strangers get ErrNotFound.
 func (p *Postgres) CancelOrder(userID, id string) (Order, error) {
 	ctx := pgCtx()
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return Order{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var owner, status string
-	err := p.pool.QueryRow(ctx, `SELECT user_id::text,status FROM orders WHERE id=$1::uuid`, uuidOrNil(id)).
+	err = tx.QueryRow(ctx, `SELECT user_id::text,status FROM orders WHERE id=$1::uuid`, uuidOrNil(id)).
 		Scan(&owner, &status)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -499,11 +531,23 @@ func (p *Postgres) CancelOrder(userID, id string) (Order, error) {
 	case orderStatusPaid, orderStatusDelivering, orderStatusDelivered:
 		return Order{}, ErrConflict
 	}
-	_, err = p.pool.Exec(
+	_, err = tx.Exec(
 		ctx,
 		`UPDATE orders SET status='cancelled' WHERE id=$1::uuid`,
 		uuidOrNil(id),
 	)
+	if err != nil {
+		return Order{}, err
+	}
+	raw, err := outboxEventPayload(id, events.EventOrderCancelled, nil)
+	if err != nil {
+		return Order{}, err
+	}
+	err = insertOutboxTx(ctx, tx, id, events.EventOrderCancelled, raw)
+	if err != nil {
+		return Order{}, err
+	}
+	err = tx.Commit(ctx)
 	if err != nil {
 		return Order{}, err
 	}

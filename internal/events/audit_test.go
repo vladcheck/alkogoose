@@ -18,7 +18,7 @@ type memoryAuditRepo struct {
 }
 
 func newMemoryAuditRepo() *memoryAuditRepo {
-	return &memoryAuditRepo{seen: map[AuditKey]OrderEvent{}}
+	return &memoryAuditRepo{mu: sync.Mutex{}, seen: map[AuditKey]OrderEvent{}}
 }
 
 func (m *memoryAuditRepo) InsertAudit(_ context.Context, rec AuditRecord) (bool, error) {
@@ -29,10 +29,11 @@ func (m *memoryAuditRepo) InsertAudit(_ context.Context, rec AuditRecord) (bool,
 		return false, nil
 	}
 	m.seen[k] = rec.Event
+
 	return true, nil
 }
 
-func testRecord(partition int32, offset int64) AuditRecord {
+func testRecord(partition int, offset int64) AuditRecord {
 	return AuditRecord{
 		Topic:     TopicOrders,
 		Partition: partition,
@@ -41,11 +42,13 @@ func testRecord(partition int32, offset int64) AuditRecord {
 			Event:      EventOrderCreated,
 			OrderID:    "123e4567-e89b-12d3-a456-426614174000",
 			OccurredAt: time.Date(2026, 12, 1, 10, 30, 0, 0, time.UTC),
+			Data:       nil,
 		},
 	}
 }
 
 func TestIdempotencyKeyUniqueness(t *testing.T) {
+	t.Parallel()
 	repo := newMemoryAuditRepo()
 	ctx := context.Background()
 	rec := testRecord(0, 42)
@@ -77,11 +80,12 @@ func TestIdempotencyKeyUniqueness(t *testing.T) {
 }
 
 func TestAuditKeyString(t *testing.T) {
+	t.Parallel()
 	k := AuditKey{Topic: TopicOrders, Partition: 0, Offset: 42}
 	if k.String() == "" {
 		t.Fatal("empty AuditKey string")
 	}
-	if (AuditKey{}).String() == k.String() {
+	if (AuditKey{Topic: "", Partition: 0, Offset: 0}).String() == k.String() {
 		t.Fatal("zero key collides with real key")
 	}
 }
@@ -89,6 +93,7 @@ func TestAuditKeyString(t *testing.T) {
 // The durable guarantee lives in Postgres: the migration must enforce the
 // (topic, partition, offset) unique key the consumer relies on.
 func TestMigrationEnforcesIdempotencyKey(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "db", "migrations", "0005_kafka_audit.sql"))
 	if err != nil {
 		t.Fatalf("read migration: %v", err)
@@ -110,7 +115,8 @@ func TestMigrationEnforcesIdempotencyKey(t *testing.T) {
 	// The unique constraint must cover exactly the idempotency triple on one
 	// DDL line, e.g. UNIQUE (topic, partition, "offset").
 	joined := strings.ToUpper(strings.Join(strings.Fields(sql), " "))
-	if !strings.Contains(joined, "UNIQUE (TOPIC, PARTITION") || !strings.Contains(joined, "OFFSET") {
+	if !strings.Contains(joined, "UNIQUE (TOPIC, PARTITION") ||
+		!strings.Contains(joined, "OFFSET") {
 		t.Fatalf("migration lacks UNIQUE(topic, partition, offset):\n%s", sql)
 	}
 }

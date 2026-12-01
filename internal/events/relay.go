@@ -2,9 +2,10 @@ package events
 
 import (
 	"context"
+	crand "crypto/rand"
 	"encoding/json"
 	"log"
-	"math/rand/v2"
+	"math/big"
 	"time"
 )
 
@@ -44,66 +45,92 @@ func RunRelay(ctx context.Context, src OutboxSource, pub Publisher, logger *log.
 			return nil
 		default:
 		}
-		rows, err := src.ClaimOutboxBatch(ctx, relayBatchSize)
+		next, stop := relayCycle(ctx, src, pub, logf, backoff)
+		backoff = next
+		if stop {
+			return nil
+		}
+	}
+}
+
+// relayCycle runs one claim→publish→mark cycle, returning the backoff for
+// the next cycle. stop=true means ctx ended: the caller must return.
+func relayCycle(ctx context.Context, src OutboxSource, pub Publisher, logf func(string, ...any),
+	backoff time.Duration,
+) (time.Duration, bool) {
+	rows, err := src.ClaimOutboxBatch(ctx, relayBatchSize)
+	if err != nil {
+		if ctx.Err() != nil {
+			return backoff, true
+		}
+		logf("events: relay claim failed (will retry): %v", err)
+
+		return relayWait(ctx, backoff)
+	}
+	if len(rows) == 0 {
+		return relayWait(ctx, backoff)
+	}
+	ids, failed, stop := publishBatch(ctx, pub, logf, rows)
+	if stop {
+		return backoff, true
+	}
+	if len(ids) > 0 {
+		merr := src.MarkOutboxPublished(ctx, ids)
+		if merr != nil {
+			if ctx.Err() != nil {
+				return backoff, true
+			}
+			logf("events: relay mark failed (will republish) %v: %v", ids, merr)
+			failed = true
+		}
+	}
+	if failed {
+		return relayWait(ctx, backoff)
+	}
+
+	return relayBaseBackoff, false
+}
+
+// publishBatch publishes one claimed batch, returning the IDs to mark.
+// failed=true means retry after a pause; stop=true means ctx ended.
+// Malformed rows are marked (never retried): poison must not stall relay.
+func publishBatch(ctx context.Context, pub Publisher, logf func(string, ...any),
+	rows []OutboxRecord,
+) ([]int64, bool, bool) {
+	var ids []int64
+	for _, rec := range rows {
+		var ev OrderEvent
+		err := json.Unmarshal(rec.Payload, &ev)
+		if err != nil || ev.Validate() != nil {
+			logf("events: relay skipping malformed outbox row %d: unmarshal=%v validate=%v",
+				rec.ID, err, ev.Validate())
+			ids = append(ids, rec.ID)
+
+			continue
+		}
+		err = pub.Publish(ctx, ev)
 		if err != nil {
 			if ctx.Err() != nil {
-				return nil
+				return ids, false, true
 			}
-			logf("events: relay claim failed (will retry): %v", err)
-			if !sleepOrDone(ctx, jitter(backoff)) {
-				return nil
-			}
-			backoff = nextBackoff(backoff)
-			continue
+			logf("events: relay publish failed (will retry) %d: %v", rec.ID, err)
+
+			return ids, true, false
 		}
-		if len(rows) == 0 {
-			if !sleepOrDone(ctx, jitter(backoff)) {
-				return nil
-			}
-			backoff = nextBackoff(backoff)
-			continue
-		}
-		var ids []int64
-		failed := false
-		for _, rec := range rows {
-			var ev OrderEvent
-			if err := json.Unmarshal(rec.Payload, &ev); err != nil || ev.Validate() != nil {
-				logf("events: relay skipping malformed outbox row %d: unmarshal=%v validate=%v",
-					rec.ID, err, ev.Validate())
-				ids = append(ids, rec.ID)
-				continue
-			}
-			if err := pub.Publish(ctx, ev); err != nil {
-				if ctx.Err() != nil {
-					return nil
-				}
-				logf("events: relay publish failed (will retry) %d: %v", rec.ID, err)
-				failed = true
-				break
-			}
-			ids = append(ids, rec.ID)
-		}
-		if len(ids) > 0 {
-			if err := src.MarkOutboxPublished(ctx, ids); err != nil {
-				if ctx.Err() != nil {
-					return nil
-				}
-				logf("events: relay mark failed (will republish) %v: %v", ids, err)
-				failed = true
-			}
-		}
-		// Back off on any failure (publish or mark) so a dead broker or
-		// database is retried on a schedule, not hot-spun; reset on a
-		// fully successful batch.
-		if failed {
-			if !sleepOrDone(ctx, jitter(backoff)) {
-				return nil
-			}
-			backoff = nextBackoff(backoff)
-			continue
-		}
-		backoff = relayBaseBackoff
+		ids = append(ids, rec.ID)
 	}
+
+	return ids, false, false
+}
+
+// relayWait sleeps with jittered backoff, then returns the next backoff.
+// stop=true means ctx ended: the caller must return.
+func relayWait(ctx context.Context, backoff time.Duration) (time.Duration, bool) {
+	if !sleepOrDone(ctx, jitter(backoff)) {
+		return backoff, true
+	}
+
+	return nextBackoff(backoff), false
 }
 
 // sleepOrDone waits for d unless ctx ends first (false = ctx done).
@@ -116,13 +143,19 @@ func sleepOrDone(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// jitter spreads d by ±20%.
+// jitter spreads d by ±20% using crypto randomness: backoff timing must
+// not depend on a deterministic PRNG stream.
 func jitter(d time.Duration) time.Duration {
 	if d <= 0 {
 		return 0
 	}
 	delta := d / 5
-	return d - delta + time.Duration(rand.Int64N(int64(delta)*2+1))
+	n, err := crand.Int(crand.Reader, big.NewInt(int64(delta)*2+1))
+	if err != nil {
+		return d
+	}
+
+	return d - delta + time.Duration(n.Int64())
 }
 
 // nextBackoff doubles until the cap.
@@ -133,5 +166,6 @@ func nextBackoff(d time.Duration) time.Duration {
 	if d *= 2; d > relayMaxBackoff {
 		return relayMaxBackoff
 	}
+
 	return d
 }

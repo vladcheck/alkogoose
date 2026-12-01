@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
@@ -92,7 +91,9 @@ func itKafka(t *testing.T, ctx context.Context, hostPort string) testcontainers.
 			},
 			HostConfigModifier: func(hc *container.HostConfig) {
 				hc.PortBindings = network.PortMap{
-					network.MustParsePort("9092/tcp"): {{HostIP: netip.MustParseAddr("127.0.0.1"), HostPort: hostPort}},
+					network.MustParsePort("9092/tcp"): {
+						{HostIP: netip.MustParseAddr("127.0.0.1"), HostPort: hostPort},
+					},
 				}
 			},
 			WaitingFor: wait.ForLog("Kafka Server started").WithStartupTimeout(180 * time.Second),
@@ -184,7 +185,13 @@ func itAuditRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool) []itAudi
 	return out
 }
 
-func itWaitAuditCount(t *testing.T, ctx context.Context, pool *pgxpool.Pool, want int, timeout time.Duration) []itAuditRow {
+func itWaitAuditCount(
+	t *testing.T,
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	want int,
+	timeout time.Duration,
+) []itAuditRow {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
@@ -203,7 +210,13 @@ func itWaitAuditCount(t *testing.T, ctx context.Context, pool *pgxpool.Pool, wan
 // itConsumer runs the audit consumer with a supervisor: after a broker
 // outage RunConsumer returns an error, so the loop rejoins the group until
 // ctx ends.
-func itConsumer(t *testing.T, ctx context.Context, brokers []string, topic, group string, pool *pgxpool.Pool) {
+func itConsumer(
+	t *testing.T,
+	ctx context.Context,
+	brokers []string,
+	topic, group string,
+	pool *pgxpool.Pool,
+) {
 	t.Helper()
 	go func() {
 		for ctx.Err() == nil {
@@ -235,7 +248,13 @@ func itJoinGrace(t *testing.T, ctx context.Context) {
 }
 
 // itRelay runs the outbox relay until ctx ends.
-func itRelay(t *testing.T, ctx context.Context, st *store.Postgres, brokers []string, topic string) {
+func itRelay(
+	t *testing.T,
+	ctx context.Context,
+	st *store.Postgres,
+	brokers []string,
+	topic string,
+) {
 	t.Helper()
 	pub := events.NewKafkaPublisher(brokers, topic)
 	t.Cleanup(func() { _ = pub.Close() })

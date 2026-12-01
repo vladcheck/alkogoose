@@ -12,7 +12,7 @@ import (
 // (topic, partition, offset) must collapse to a no-op.
 type AuditKey struct {
 	Topic     string
-	Partition int32
+	Partition int
 	Offset    int64
 }
 
@@ -23,7 +23,7 @@ func (k AuditKey) String() string {
 // AuditRecord is one consumed message ready for durable archiving.
 type AuditRecord struct {
 	Topic     string
-	Partition int32
+	Partition int
 	Offset    int64
 	Event     OrderEvent
 }
@@ -56,7 +56,8 @@ func (r *PostgresAuditRepo) Pool() *pgxpool.Pool { return r.pool }
 // InsertAudit archives one record; duplicates of the idempotency key are a
 // no-op returning inserted=false so the consumer still commits the offset.
 func (r *PostgresAuditRepo) InsertAudit(ctx context.Context, rec AuditRecord) (bool, error) {
-	if err := rec.Event.Validate(); err != nil {
+	err := rec.Event.Validate()
+	if err != nil {
 		return false, err
 	}
 	data, err := json.Marshal(rec.Event.Data)
@@ -73,5 +74,6 @@ ON CONFLICT (topic, partition, "offset") DO NOTHING`,
 	if err != nil {
 		return false, fmt.Errorf("events: audit insert: %w", err)
 	}
+
 	return tag.RowsAffected() == 1, nil
 }

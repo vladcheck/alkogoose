@@ -36,6 +36,7 @@ type KafkaReader struct {
 // a fresh group (no commits yet) reads from the beginning so backlog is
 // never silently skipped.
 func NewKafkaReader(brokers []string, topic, groupID string) *KafkaReader {
+	//nolint:exhaustruct_v5 // third-party client: only tuned fields are set, the rest intentionally keep kafka-go defaults.
 	return &KafkaReader{r: kafka.NewReader(kafka.ReaderConfig{
 		Brokers:        brokers,
 		Topic:          topic,
@@ -54,6 +55,7 @@ func (k *KafkaReader) FetchMessage(ctx context.Context) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
+
 	return Message{Topic: m.Topic, Partition: m.Partition, Offset: m.Offset, Value: m.Value}, nil
 }
 
@@ -61,8 +63,10 @@ func (k *KafkaReader) FetchMessage(ctx context.Context) (Message, error) {
 func (k *KafkaReader) CommitMessages(ctx context.Context, msgs ...Message) error {
 	kmsgs := make([]kafka.Message, len(msgs))
 	for i, m := range msgs {
+		//nolint:exhaustruct_v5 // third-party client: only routing fields are set, the rest intentionally keep kafka-go defaults.
 		kmsgs[i] = kafka.Message{Topic: m.Topic, Partition: m.Partition, Offset: m.Offset}
 	}
+
 	return k.r.CommitMessages(ctx, kmsgs...)
 }
 
@@ -88,20 +92,24 @@ func RunConsumer(ctx context.Context, r MessageReader, repo AuditRepo, logger *l
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 				return nil
 			}
+
 			return fmt.Errorf("events: fetch: %w", err)
 		}
 		var ev OrderEvent
-		if err := json.Unmarshal(msg.Value, &ev); err != nil || ev.Validate() != nil {
+		err = json.Unmarshal(msg.Value, &ev)
+		if err != nil || ev.Validate() != nil {
 			logf("events: skipping malformed message %s/%d/%d: unmarshal=%v validate=%v",
 				msg.Topic, msg.Partition, msg.Offset, err, ev.Validate())
-			if err := r.CommitMessages(ctx, msg); err != nil {
+			err := r.CommitMessages(ctx, msg)
+			if err != nil {
 				return fmt.Errorf("events: commit poison: %w", err)
 			}
+
 			continue
 		}
 		_, err = repo.InsertAudit(ctx, AuditRecord{
 			Topic:     msg.Topic,
-			Partition: int32(msg.Partition),
+			Partition: msg.Partition,
 			Offset:    msg.Offset,
 			Event:     ev,
 		})
@@ -116,12 +124,15 @@ func RunConsumer(ctx context.Context, r MessageReader, repo AuditRepo, logger *l
 				return nil
 			case <-time.After(time.Second):
 			}
+
 			continue
 		}
-		if err := r.CommitMessages(ctx, msg); err != nil {
+		err = r.CommitMessages(ctx, msg)
+		if err != nil {
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 				return nil
 			}
+
 			return fmt.Errorf("events: commit: %w", err)
 		}
 	}

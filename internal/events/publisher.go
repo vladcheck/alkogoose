@@ -27,6 +27,7 @@ type KafkaPublisher struct {
 // and auto-creates the topic on first publish.
 func NewKafkaPublisher(brokers []string, topic string) *KafkaPublisher {
 	return &KafkaPublisher{
+		//nolint:exhaustruct_v5 // third-party client: only tuned fields are set, the rest intentionally keep kafka-go defaults.
 		w: &kafka.Writer{
 			Addr:                   kafka.TCP(brokers...),
 			Topic:                  topic,
@@ -42,21 +43,26 @@ func NewKafkaPublisher(brokers []string, topic string) *KafkaPublisher {
 // Publish validates, marshals and produces one message keyed by order_id
 // (same order lands on the same partition, in order).
 func (p *KafkaPublisher) Publish(ctx context.Context, ev OrderEvent) error {
-	if err := ev.Validate(); err != nil {
+	err := ev.Validate()
+	if err != nil {
 		return err
 	}
+
 	raw, err := json.Marshal(ev)
 	if err != nil {
 		return fmt.Errorf("events: marshal: %w", err)
 	}
+	//nolint:exhaustruct_v5 // third-party client: only keyed-by-order payload is set, the rest intentionally keep kafka-go defaults.
 	msg := kafka.Message{
 		Key:   []byte(ev.OrderID),
 		Value: raw,
 		Time:  time.Now().UTC(),
 	}
-	if err := p.w.WriteMessages(ctx, msg); err != nil {
+	err = p.w.WriteMessages(ctx, msg)
+	if err != nil {
 		return fmt.Errorf("events: publish to %s: %w", p.topic, err)
 	}
+
 	return nil
 }
 
@@ -72,8 +78,14 @@ func (NoopPublisher) Close() error                                  { return nil
 
 // PublishBestEffort publishes and, on failure, logs and continues —
 // a broker outage must never fail an HTTP request.
-func PublishBestEffort(ctx context.Context, pub Publisher, ev OrderEvent, logf func(string, ...any)) {
-	if err := pub.Publish(ctx, ev); err != nil && logf != nil {
+func PublishBestEffort(
+	ctx context.Context,
+	pub Publisher,
+	ev OrderEvent,
+	logf func(string, ...any),
+) {
+	err := pub.Publish(ctx, ev)
+	if err != nil && logf != nil {
 		logf("events: publish failed (continuing): %v", err)
 	}
 }

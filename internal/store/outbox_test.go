@@ -11,6 +11,7 @@ import (
 // event_outbox table with the payload + published_at columns, the 3-event
 // CHECK (same as 0005) and the partial index the relay polls.
 func TestMigrationCreatesOutbox(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "db", "migrations", "0006_event_outbox.sql"))
 	if err != nil {
 		t.Fatalf("read migration: %v", err)
