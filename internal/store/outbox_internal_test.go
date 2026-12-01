@@ -17,9 +17,9 @@ import (
 	"github.com/vladcheck/alkogoose/internal/events"
 )
 
-func seedOutboxRow(t *testing.T, m *Memory, event string) events.OutboxRecord {
+func seedOutboxRow(t *testing.T, m *Memory, event string) {
 	t.Helper()
-	return m.appendOutbox(uuid.NewString(), event, []byte(`{"v":"1"}`))
+	m.appendOutbox(uuid.NewString(), event, []byte(`{"v":"1"}`))
 }
 
 func TestMemoryOutboxClaimMark(t *testing.T) {
