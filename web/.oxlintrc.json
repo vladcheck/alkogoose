@@ -20,30 +20,18 @@
     "suspicious": "error"
   },
   "rules": {
-    "typescript/explicit-function-return-type": "warn",
-    "oxc/no-async-await": "off",
-    "no-use-before-define": "off",
-    "react/jsx-filename-extension": "off",
-    "react/jsx-no-literals": "off",
+    // react
     "react/exhaustive-deps": "error",
     "react/rules-of-hooks": "error",
     "react/refs": "off",
     "react/react-in-jsx-scope": "off",
-    "react/no-multi-comp": "off",
-    "react/only-export-components": "off",
-    "react/forbid-component-props": "off",
-    "react/todo": "off",
     "react/no-array-index-key": "error",
-    "import/no-default-export": "off",
-    "vitest/require-test-timeout": "off",
-    "oxc/no-optional-chaining": "off",
-    "oxc/no-rest-spread-properties": "off",
+    // vitest
+    "vitest/require-test-timeout": "warn",
+    // eslint
     "eslint/no-await-in-loop": "error",
-    "eslint/no-void": "off",
-    "eslint/no-undefined": "off",
-    "eslint/no-bitwise": "off",
-    "eslint/no-undef": "off",
-    "eslint/no-plusplus": "off"
+    // typescript
+    "typescript/explicit-function-return-type": "warn"
   },
   "overrides": [
     {
