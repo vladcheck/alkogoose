@@ -4,10 +4,13 @@
 package store
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
 	"github.com/vladcheck/alkogoose/internal/auth"
+	"github.com/vladcheck/alkogoose/internal/events"
 )
 
 // Domain errors.
@@ -320,4 +323,27 @@ type Store interface {
 	// SeedShops inserts the fixed shop roster plus stock cells for every
 	// known product; idempotent, returns newly added shops.
 	SeedShops() int
+	// ClaimOutboxBatch returns up to limit unpublished outbox rows ordered
+	// by ID ascending (the relay publish order). Implemented by both
+	// backends; Postgres reads event_outbox, Memory its in-memory queue.
+	ClaimOutboxBatch(ctx context.Context, limit int) ([]events.OutboxRecord, error)
+	// MarkOutboxPublished stamps published_at on the given outbox IDs.
+	// Empty ids is a no-op returning nil.
+	MarkOutboxPublished(ctx context.Context, ids []int64) error
+}
+
+// outboxEventPayload marshals an OrderEvent for the outbox; the data map
+// always carries v:"1" merged with the given keys (spec Contract table).
+func outboxEventPayload(orderID, event string, data map[string]string) ([]byte, error) {
+	if data == nil {
+		data = map[string]string{}
+	}
+	data["v"] = "1"
+
+	return json.Marshal(events.OrderEvent{
+		Event:      event,
+		OrderID:    orderID,
+		OccurredAt: time.Now().UTC(),
+		Data:       data,
+	})
 }
