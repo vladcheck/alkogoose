@@ -40,7 +40,7 @@ func newTestPostgres(t *testing.T) *store.Postgres {
 	if err != nil {
 		t.Skipf("bad TEST_DATABASE_URL: %v", err)
 	}
-	dbName := "pgtest_" + time.Now().UTC().Format("20060102150405")
+	dbName := fmt.Sprintf("pgtest_%d_%d", os.Getpid(), time.Now().UTC().UnixNano())
 	adminCfg := cfg.Copy()
 	adminCfg.ConnConfig.Database = "postgres"
 	admin, err := pgxpool.NewWithConfig(ctx, adminCfg)
