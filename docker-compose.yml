@@ -1,6 +1,10 @@
 services:
   db:
-    image: postgres:16-alpine
+    # pgvector image (pinned): the stock postgres image cannot install the
+    # vector extension, so migration 0005 fails on it. Switching an existing
+    # checkout requires a volume recreate: docker compose down -v && docker compose up -d db
+    # (PG major is still 16, so dumps restore cleanly; only the extension is new).
+    image: pgvector/pgvector:0.8.1-pg16
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-alkogoose}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -45,6 +49,24 @@ services:
       retries: 12
       start_period: 30s
 
+  # Self-hosted embedding inference for vibe hybrid search.
+  # BGE-M3 (1024 dims) was tried first and OOM-killed under emulated amd64
+  # TEI on the 16GB host, so the default is paraphrase-multilingual-MiniLM
+  # (384 dims, ~470MB, paraphrase-trained, strong RU): first start downloads
+  # the weights into tei-cache. TEI ships amd64 images only.
+  tei:
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.7.1
+    platform: linux/amd64
+    command: ["--model-id", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2", "--port", "80"]
+    ports:
+      - "18081:80"
+    volumes:
+      - tei-cache:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:80/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
   gateway:
     # gateway image: embeds web/ SPA (embedweb build) and serves it with the Go BFF API
     profiles: ["frontend"]
@@ -65,6 +87,7 @@ services:
       KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:9092}
       KAFKA_TOPIC: ${KAFKA_TOPIC:-alkogoose.orders}
       KAFKA_GROUP_ID: ${KAFKA_GROUP_ID:-gateway-audit}
+      VIBE_TEI_URL: http://tei:80
       PORT: "8080"
 
   storybook:
@@ -91,4 +114,5 @@ services:
 volumes:
   pgdata:
   kafkadata:
+  tei-cache:
   storybook-node-modules:
