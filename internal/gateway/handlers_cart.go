@@ -65,9 +65,9 @@ func (s *Server) switchCartShop(w http.ResponseWriter, userID string, shopID *st
 
 			return false
 		}
-	writeErr(w, http.StatusInternalServerError, "internal", "cart store unavailable")
+		writeErr(w, http.StatusInternalServerError, "internal", "cart store unavailable")
 
-	return false
+		return false
 	}
 
 	return true

@@ -85,7 +85,7 @@ type User struct {
 }
 
 func (u User) RoleString() string {
-	return string(u.Role)
+	return u.Role
 }
 
 // Profile is the buyer profile row.

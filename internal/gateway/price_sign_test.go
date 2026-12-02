@@ -43,7 +43,8 @@ func TestAdminProductPriceSign(t *testing.T) {
 	var created struct {
 		ID string `json:"id"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+	err = json.Unmarshal(rec.Body.Bytes(), &created)
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
@@ -53,8 +54,9 @@ func TestAdminProductPriceSign(t *testing.T) {
 		{"negative", -1},
 		{"zero", 0},
 	} {
-		if code := doReq(t, s, http.MethodPatch, "/v1/admin/products/"+created.ID,
-			tok, map[string]any{"price": map[string]any{"amount_minor": tc.amount, "currency": "RUB"}}).Code; code != http.StatusBadRequest {
+		req := map[string]any{"price": map[string]any{"amount_minor": tc.amount, "currency": "RUB"}}
+		code := doReq(t, s, http.MethodPatch, "/v1/admin/products/"+created.ID, tok, req).Code
+		if code != http.StatusBadRequest {
 			t.Fatalf("patch %s: code=%d, want 400", tc.name, code)
 		}
 	}
