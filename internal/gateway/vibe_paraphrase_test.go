@@ -24,7 +24,7 @@ import (
 // without vectors), while the vector blend must take them all.
 //
 // Infra: VIBE_PGVECTOR_TEST=1 with TEST_DATABASE_URL pointing at a
-// pgvector database (migration 0005) and VIBE_TEI_URL (default
+// pgvector database (migration 0007) and VIBE_TEI_URL (default
 // http://localhost:18081). Skips otherwise, so plain `go test` stays green.
 // vectorInfra boots a throwaway pgvector database, seeds and reindexes the
 // catalog, and returns the store, products and embedder. Skips the test when

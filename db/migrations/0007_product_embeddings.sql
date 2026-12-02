@@ -1,5 +1,5 @@
 -- +goose Up
--- 0005: pgvector product embeddings for vibe hybrid ranking.
+-- 0007: pgvector product embeddings for vibe hybrid ranking.
 --
 -- product_embeddings holds one dense vector per product, refreshed by the
 -- vibe reindex path (ReindexProduct / ReindexCatalog). Requires the

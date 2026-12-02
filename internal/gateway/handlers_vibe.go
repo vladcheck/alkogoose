@@ -231,7 +231,7 @@ func popularDefault(products []store.Product, limit int) []recommendScored {
 		if len(out) >= limit {
 			break
 		}
-		out = append(out, recommendScored{p: p, score: vibeBaseScore})
+		out = append(out, recommendScored{p: p, score: vibeBaseScore, hits: nil, phrases: nil})
 	}
 
 	return out
@@ -430,7 +430,7 @@ func recommendItems(ranked []recommendScored, occasionTags, preferredKind []stri
 // Tags outside the map (e.g. future catalog values) fall back to the raw
 // slug so the reason is never blank.
 //
-//nolint:gochecknoglobals // Lookup table, never mutated.
+//nolint:gochecknoglobals,goconst // Lookup table, never mutated.
 var vibeTagRU = map[string]string{
 	"aged": "выдержанное", "aperitif": "аперитив", "apple": "яблоко",
 	"bar": "бар", "bbq": "барбекю", "beer": "пиво", "bitter": "горькое",

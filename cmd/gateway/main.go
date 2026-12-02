@@ -103,7 +103,7 @@ func serveGateway(ctx context.Context, stop context.CancelFunc, st seeder,
 	srv := gateway.New(st, auth.NewManager(jwtSecret), webhookSecret)
 	if teiURL := os.Getenv("VIBE_TEI_URL"); teiURL != "" {
 		srv.VibeEmbedder = vibe.NewTEI(teiURL)
-		log.Printf("vibe: vector search enabled (TEI %s)", teiURL)
+		log.Printf("vibe: vector search enabled (TEI %q)", strings.ReplaceAll(teiURL, "\n", ""))
 	} else {
 		log.Print("vibe: dict-only mode (VIBE_TEI_URL empty)")
 	}

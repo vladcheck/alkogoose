@@ -33,7 +33,7 @@ func TestVibeReasonRussian(t *testing.T) {
 func TestVibeReasonRussianFallback(t *testing.T) {
 	t.Parallel()
 	p := vibeTestProduct("wine", "X", "", []string{"plain"})
-	r := recommendReason(recommendScored{p: p}, nil, nil)
+	r := recommendReason(recommendScored{p: p, score: 0, hits: nil, phrases: nil}, nil, nil)
 	if r == "" || strings.Contains(r, "popular pick") {
 		t.Fatalf("fallback reason must be Russian and non-empty, got %q", r)
 	}

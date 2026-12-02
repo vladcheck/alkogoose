@@ -28,21 +28,24 @@ func newMoodTestServer() *Server {
 	st := store.NewMemory()
 	st.SeedProduct(store.Product{
 		ID: "m1", SKU: "M-RED", Name: "Soft Red Evening", Description: "",
-		Kind: "wine", Brand: "B", PriceMinor: 1000, Currency: "RUB",
-		Tags:    []string{"red", "smooth", "soft", "evening", "dinner"},
-		InStock: true, CreatedAt: time.Time{},
+		Kind: "wine", Brand: "B", AbvBp: 0, VolumeMl: 0, VintageYear: 0,
+		PriceMinor: 1000, Currency: "RUB",
+		Tags:      []string{"red", "smooth", "soft", "evening", "dinner"},
+		PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
 	})
 	st.SeedProduct(store.Product{
 		ID: "m2", SKU: "M-PARTY", Name: "Party Craft Fun", Description: "",
-		Kind: "beer", Brand: "B", PriceMinor: 200, Currency: "RUB",
-		Tags:    []string{"party", "friends", "festive", "celebration", "sparkling"},
-		InStock: true, CreatedAt: time.Time{},
+		Kind: "beer", Brand: "B", AbvBp: 0, VolumeMl: 0, VintageYear: 0,
+		PriceMinor: 200, Currency: "RUB",
+		Tags:      []string{"party", "friends", "festive", "celebration", "sparkling"},
+		PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
 	})
 	st.SeedProduct(store.Product{
 		ID: "m3", SKU: "M-GIFT", Name: "Premium Gift Reserve", Description: "",
-		Kind: "spirits", Brand: "B", PriceMinor: 3000, Currency: "RUB",
-		Tags:    []string{"premium", "gift", "oak", "digestif"},
-		InStock: true, CreatedAt: time.Time{},
+		Kind: "spirits", Brand: "B", AbvBp: 0, VolumeMl: 0, VintageYear: 0,
+		PriceMinor: 3000, Currency: "RUB",
+		Tags:      []string{"premium", "gift", "oak", "digestif"},
+		PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
 	})
 
 	return New(st, auth.NewManager("testsecret"), "whsecret")
