@@ -85,14 +85,7 @@ type User struct {
 }
 
 func (u User) RoleString() string {
-	switch u.Role {
-	case auth.BuyerRole:
-		return "buyer"
-	case auth.AdminRole:
-		return "admin"
-	default:
-		return itoa(u.Role)
-	}
+	return string(u.Role)
 }
 
 // Profile is the buyer profile row.

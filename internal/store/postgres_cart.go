@@ -138,6 +138,11 @@ func insertCartLineTx(ctx context.Context, tx pgx.Tx, userID string, l CartLine)
 }
 
 // CartShopOf returns the cart's picked shop id ("" when none picked).
+//
+// Contract: best-effort read — a missing cart row or any query failure
+// reports "" (no shop). Callers must not infer store health from it;
+// write paths (ReplaceCart, SetCartShop) propagate unexpected store
+// errors instead, and the gateway maps those to 5xx.
 func (p *Postgres) CartShopOf(userID string) string {
 	var shopID string
 	err := p.pool.QueryRow(pgCtx(),
