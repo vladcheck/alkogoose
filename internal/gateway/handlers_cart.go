@@ -65,9 +65,9 @@ func (s *Server) switchCartShop(w http.ResponseWriter, userID string, shopID *st
 
 			return false
 		}
-		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+	writeErr(w, http.StatusInternalServerError, "internal", "cart store unavailable")
 
-		return false
+	return false
 	}
 
 	return true
@@ -109,7 +109,7 @@ func writeReplaceCartErr(w http.ResponseWriter, err error) {
 
 		return
 	}
-	writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+	writeErr(w, http.StatusInternalServerError, "internal", "cart store unavailable")
 }
 
 // handleCartShopSet picks the shop for the cart; switching shops wipes all
@@ -137,7 +137,7 @@ func (s *Server) handleCartShopSet(w http.ResponseWriter, r *http.Request) {
 
 			return
 		}
-		writeErr(w, http.StatusBadRequest, "bad_request", err.Error())
+		writeErr(w, http.StatusInternalServerError, "internal", "cart store unavailable")
 
 		return
 	}

@@ -112,6 +112,11 @@ func (s *Server) handleAdminProductCreate(w http.ResponseWriter, r *http.Request
 
 		return
 	}
+	if body.Price.AmountMinor <= 0 {
+		writeErr(w, http.StatusBadRequest, "bad_request", "price.amount_minor must be > 0")
+
+		return
+	}
 	p, err := s.Store.CreateProduct(store.Product{
 		ID: "", SKU: body.SKU, Name: body.Name, Description: body.Description,
 		Kind: body.Kind, Brand: body.Brand, AbvBp: body.AbvBp,
@@ -154,6 +159,11 @@ func (s *Server) handleAdminProductPatch(w http.ResponseWriter, r *http.Request)
 	err := decodeJSON(r, &body)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+
+		return
+	}
+	if body.Price != nil && body.Price.AmountMinor <= 0 {
+		writeErr(w, http.StatusBadRequest, "bad_request", "price.amount_minor must be > 0")
 
 		return
 	}

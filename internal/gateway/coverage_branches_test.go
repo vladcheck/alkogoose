@@ -499,7 +499,7 @@ func TestUploadMeVibeBranches(t *testing.T) {
 	}
 	if rec := doReq(t, s, http.MethodGet, "/v1/me", nrTok, nil); rec.Code != http.StatusOK {
 		t.Fatalf("me=%d", rec.Code)
-	} else if !strings.Contains(rec.Body.String(), `"roles":[0]`) {
+	} else if !strings.Contains(rec.Body.String(), `"roles":["buyer"]`) {
 		t.Fatalf("default role missing: %s", rec.Body.String())
 	}
 }

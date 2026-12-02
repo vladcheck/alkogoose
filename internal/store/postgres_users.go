@@ -62,8 +62,7 @@ func (p *Postgres) SeedUsers(adminHash, buyerHash string) int {
 	return added
 }
 
-// users.role is TEXT ('buyer'|'admin') while auth.UserRole is an int enum,
-// so convert at the DB boundary.
+// users.role is TEXT ('buyer'|'admin'), matching auth.UserRole wire values.
 const (
 	roleDBBuyer = "buyer"
 	roleDBAdmin = "admin"

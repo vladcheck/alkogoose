@@ -89,6 +89,15 @@ paths:
                     type: string
         "400":
           $ref: "#/components/responses/BadRequest"
+        "422":
+          description: Underage — birthdate shows the registrant is under 18
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: underage
+                message: registration requires age 18 or older
   /v1/auth/login:
     post:
       summary: Log in with email and password

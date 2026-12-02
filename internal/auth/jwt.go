@@ -17,11 +17,11 @@ import (
 	"github.com/google/uuid"
 )
 
-type UserRole = int
+type UserRole = string
 
 const (
-	BuyerRole UserRole = iota
-	AdminRole
+	BuyerRole UserRole = "buyer"
+	AdminRole UserRole = "admin"
 )
 
 // TTLs mandated by the Slice E brief.
