@@ -139,6 +139,24 @@ describe("VibePage", () => {
     expect(row).toHaveTextContent("afterparty");
   });
 
+  it("поводы date/gift с живого API подписаны по-русски", async () => {
+    server.use(
+      http.get("/v1/vibe/occasions", () =>
+        HttpResponse.json({
+          occasions: [
+            { slug: "date", title: "Romantic date" },
+            { slug: "gift", title: "Gift" },
+          ],
+        }),
+      ),
+    );
+    renderVibe();
+    await screen.findByTestId("vibe-occasion-row-date");
+    const occasion = await screen.findByTestId("vibe-occasion");
+    expect(within(occasion).getByText("Свидание")).toBeInTheDocument();
+    expect(within(occasion).getByText("Подарок")).toBeInTheDocument();
+  });
+
   it("price label и placeholder по спеке", async () => {
     renderVibe();
     expect(await screen.findByText("МАКСИМАЛЬНАЯ ЦЕНА (₽)")).toBeInTheDocument();

@@ -241,6 +241,36 @@ var vibeDictEntries = []vibeDictEntry{
 	{phrase: "безалкогольный", tags: []string{"low-alcohol", "light"}},
 	{phrase: "после ужина", tags: []string{"digestif"}},
 
+	// Moods, RU: zero-product-hint queries still rank sensibly TEI-down.
+	// Single tokens cover inflections via stemming (устал/устала/усталость
+	// share a stem); distinct stems get their own row.
+	{phrase: "грустно", tags: []string{"red", "smooth", "evening"}, occasions: []string{"evening"}},
+	{phrase: "грусть", tags: []string{"red", "smooth", "evening"}, occasions: []string{"evening"}},
+	{phrase: "тоска", tags: []string{"red", "smooth", "evening"}, occasions: []string{"evening"}},
+	{phrase: "печально", tags: []string{"red", "smooth", "evening"}, occasions: []string{"evening"}},
+	{phrase: "печаль", tags: []string{"red", "smooth", "evening"}, occasions: []string{"evening"}},
+	{phrase: "плохое настроение", tags: []string{"red", "smooth", "evening"}, occasions: []string{"evening"}},
+	{phrase: "скучно", tags: []string{"party", "friends", "festive"}, occasions: []string{"party"}},
+	{phrase: "скука", tags: []string{"party", "friends", "festive"}, occasions: []string{"party"}},
+	{phrase: "весело", tags: []string{"party", "festive"}, occasions: []string{"party"}},
+	{phrase: "устал", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "после работы", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "тяжелый день", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "расслабиться", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "отдохнуть", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "отдых", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "релакс", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "нервы", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "стресс", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "тишина", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "вечер тишины", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "тихий вечер", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "спокойный вечер", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "хорошее настроение", tags: []string{"celebration", "festive", "sparkling"}, occasions: []string{"celebration"}},
+	{phrase: "отличное настроение", tags: []string{"celebration", "festive", "sparkling"}, occasions: []string{"celebration"}},
+	{phrase: "поднять настроение", tags: []string{"celebration", "festive", "sparkling"}, occasions: []string{"celebration"}},
+	{phrase: "радость", tags: []string{"celebration", "festive"}, occasions: []string{"celebration"}},
+
 	// English mirror.
 	{phrase: "dry", tags: []string{"dry"}},
 	{phrase: "red", tags: []string{"red"}},
@@ -320,6 +350,17 @@ var vibeDictEntries = []vibeDictEntry{
 		occasions: []string{"celebration", "gift", "party"},
 	},
 	{phrase: "romantic", tags: []string{"evening", "dinner"}, occasions: []string{"evening"}},
+	// Moods, EN: best-effort English mirrors of the RU mood rows.
+	{phrase: "sad", tags: []string{"red", "smooth", "evening"}, occasions: []string{"evening"}},
+	{phrase: "bored", tags: []string{"party", "friends", "festive"}, occasions: []string{"party"}},
+	{phrase: "tired", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "relax", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "happy", tags: []string{"celebration", "festive"}, occasions: []string{"celebration"}},
+	{phrase: "celebrate", tags: []string{"celebration", "festive", "sparkling"}, occasions: []string{"celebration"}},
+	{phrase: "good mood", tags: []string{"celebration", "festive"}, occasions: []string{"celebration"}},
+	{phrase: "great mood", tags: []string{"celebration", "festive"}, occasions: []string{"celebration"}},
+	{phrase: "quiet evening", tags: []string{"smooth", "soft", "evening"}, occasions: []string{"evening"}},
+	{phrase: "calm", tags: []string{"smooth", "soft"}, occasions: []string{"evening"}},
 }
 
 // vibeStopWords drops noise tokens before token-level matching.

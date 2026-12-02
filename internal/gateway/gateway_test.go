@@ -569,7 +569,7 @@ func TestVibeUploadsWebhook(t *testing.T) {
 	t.Parallel()
 	s := newTestServer()
 	tok, _ := registerToken(t, s, "vibe@x.t")
-	t.Run("recommendations match + empty hint", func(t *testing.T) {
+	t.Run("recommendations match + popular fallback", func(t *testing.T) {
 		t.Parallel()
 		rec := doReq(
 			t,
@@ -600,13 +600,16 @@ func TestVibeUploadsWebhook(t *testing.T) {
 				"preferred_kinds": []string{"no-such-kind"},
 			},
 		)
-		var out2 struct {
-			Items []any  `json:"items"`
-			Hint  string `json:"hint"`
+		out2 := decodeRec(t, rec2.Body.Bytes())
+		// R2 fallback chain: gibberish + impossible kind filter still
+		// answers with the popular default, never [].
+		if len(out2.Items) == 0 {
+			t.Fatalf("expected popular fallback, got %+v", out2)
 		}
-		_ = json.Unmarshal(rec2.Body.Bytes(), &out2)
-		if len(out2.Items) != 0 || out2.Hint == "" {
-			t.Fatalf("expected empty+hint, got %+v", out2)
+		for _, it := range out2.Items {
+			if it.Reason == "" || !hasCyrillicText(it.Reason) {
+				t.Fatalf("non-Russian reason %q", it.Reason)
+			}
 		}
 	})
 	t.Run("occasions public", func(t *testing.T) {

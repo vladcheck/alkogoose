@@ -34,7 +34,9 @@ const KIND_LABELS: Record<string, string> = {
 // (see makeOccasions) in Russian. Unknown slugs fall back to the raw slug so the
 // row is never blank.
 const OCCASION_LABELS: Record<string, string> = {
+  date: "Свидание",
   dinner: "Ужин",
+  gift: "Подарок",
   party: "Вечеринка",
 };
 
