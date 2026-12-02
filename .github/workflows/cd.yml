@@ -14,6 +14,10 @@
 # deploy path, not inputs to the deploy jobs (compose has no `image:` yet).
 name: cd
 
+# Least privilege: read-only by default; the build job elevates to
+# packages:write for the GHCR push.
+permissions:
+  contents: read
 on:
   push:
     branches:
