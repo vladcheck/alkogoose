@@ -36,7 +36,7 @@ func formatVector(vec []float32) string {
 }
 
 // UpsertProductEmbedding stores (or replaces) one product vector.
-// Requires migration 0005 (pgvector image); plain postgres errors here.
+// Requires migration 0007 (pgvector image); plain postgres errors here.
 func (p *Postgres) UpsertProductEmbedding(
 	ctx context.Context,
 	productID string,
