@@ -166,10 +166,10 @@ func TestVibeReasonDeterministic(t *testing.T) {
 		nil,
 		nil,
 	)
-	if r1 != r2 || r1 == "" || r1 == "popular pick" {
+	if r1 != r2 || r1 == "" || r1 == "популярный выбор" {
 		t.Fatalf("reason must be deterministic and specific, got %q / %q", r1, r2)
 	}
-	if !strings.Contains(r1, "dry") || !strings.Contains(r1, "red") {
-		t.Fatalf("reason must name matched tags, got %q", r1)
+	if !strings.Contains(r1, "сухое") || !strings.Contains(r1, "красное") {
+		t.Fatalf("reason must name matched tags in Russian, got %q", r1)
 	}
 }

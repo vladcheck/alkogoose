@@ -11,6 +11,16 @@ import (
 	"github.com/vladcheck/alkogoose/internal/vibe"
 )
 
+// handleRecommend serves POST /v1/vibe/recommendations.
+//
+// Fallback chain (provably non-empty while the catalog is non-empty):
+//  1. vector+dict blend — vibeVectorScores returns nil when TEI is down,
+//     leaving dict-only rule scores, so ranking never fails hard;
+//  2. dict/keyword scoring with the requested kind/price filters;
+//  3. same scoring with kind/price filters dropped (occasion/popular default);
+//  4. unscored catalog head ("популярный выбор") when even scoring
+//     filters exclude everything. The empty store stays empty-with-hint
+//     (pinned by TestRecommendEmptyStore).
 func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		VibeText      string   `json:"vibe_text"`
@@ -44,10 +54,27 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 		vc,
 		vecScores,
 	)
+	if len(ranked) == 0 && len(products) > 0 {
+		// Chain link 3: drop the kind/price filters, keep scoring.
+		ranked = rankRecommendations(
+			products,
+			words,
+			body.OccasionTags,
+			nil,
+			0,
+			limit,
+			vc,
+			vecScores,
+		)
+	}
+	if len(ranked) == 0 && len(products) > 0 {
+		// Chain link 4: unscored catalog head, always non-empty here.
+		ranked = popularDefault(products, limit)
+	}
 	items := recommendItems(ranked, body.OccasionTags, body.PreferredKind)
 	resp := map[string]any{"items": items, "request_id": uuid.NewString()}
 	if len(ranked) == 0 {
-		resp["hint"] = "try a different vibe, e.g. dry red wine for a date"
+		resp["hint"] = "попробуйте другое настроение, например: сухое красное для свидания"
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -193,6 +220,21 @@ func rankRecommendations(
 	}
 
 	return ranked
+}
+
+// popularDefault is fallback-chain link 4: the catalog head at base score,
+// rendered as "популярный выбор". Callers only reach it with a non-empty
+// catalog, so it always returns a non-empty list.
+func popularDefault(products []store.Product, limit int) []recommendScored {
+	out := make([]recommendScored, 0, limit)
+	for _, p := range products {
+		if len(out) >= limit {
+			break
+		}
+		out = append(out, recommendScored{p: p, score: vibeBaseScore})
+	}
+
+	return out
 }
 
 // scoreRecommendProduct rates one product against the analyzed vibe query.
@@ -384,14 +426,93 @@ func recommendItems(ranked []recommendScored, occasionTags, preferredKind []stri
 	return items
 }
 
+// vibeTagRU renders catalog tag slugs in Russian for user-facing reasons.
+// Tags outside the map (e.g. future catalog values) fall back to the raw
+// slug so the reason is never blank.
+//
+//nolint:gochecknoglobals // Lookup table, never mutated.
+var vibeTagRU = map[string]string{
+	"aged": "выдержанное", "aperitif": "аперитив", "apple": "яблоко",
+	"bar": "бар", "bbq": "барбекю", "beer": "пиво", "bitter": "горькое",
+	"brut": "брют", "celebration": "праздник", "champagne": "шампанское",
+	"cherry": "вишня", "cider": "сидр", "citrus": "цитрус",
+	"classic": "классика", "cocktail": "коктейль", "coffee": "кофе",
+	"collector": "коллекционное", "craft": "крафтовое", "cream": "сливочное",
+	"crisp": "свежее", "dark": "тёмное", "dessert": "десерт",
+	"digestif": "дижестив", "dinner": "ужин", "dry": "сухое",
+	"evening": "вечер", "festive": "праздничное", "fish": "рыба",
+	"friends": "друзья", "fruity": "фруктовое", "gift": "подарок",
+	"herbal": "травяное", "holiday": "праздник", "hoppy": "хмелевое",
+	"intense": "насыщенное", "ipa": "IPA", "lager": "лагер",
+	"light": "лёгкое", "liqueur": "ликёр", "low-alcohol": "слабоалкогольное",
+	"malty": "солодовое", "neat": "чистый вкус", "oak": "дубовое",
+	"party": "вечеринка", "pear": "груша", "picnic": "пикник",
+	"premium": "премиум", "prosecco": "просекко", "red": "красное",
+	"refreshing": "освежающее", "reserve": "резерв", "rose": "розовое",
+	"sipping": "для смакования", "smooth": "мягкое", "soft": "нежное",
+	"sparkling": "игристое", "spirits": "крепкий алкоголь",
+	"strong": "крепкое", "summer": "лето", "sweet": "сладкое",
+	"toast": "тост", "wedding": "свадьба", "wheat": "пшеничное",
+	"white": "белое", "wine": "вино", "winter": "зима",
+}
+
+// vibeKindRU renders product kind slugs in Russian. Unknown kinds fall back
+// to the raw slug.
+//
+//nolint:gochecknoglobals // Lookup table, never mutated.
+var vibeKindRU = map[string]string{
+	"wine": "вино", "beer": "пиво", "spirits": "крепкий алкоголь",
+	"liqueur": "ликёр", "champagne": "шампанское", "cider": "сидр",
+}
+
+// vibeOccasionRU renders occasion slugs in Russian. The occasions API serves
+// date/party/gift slugs; catalog occasion tags reuse the tag table.
+//
+//nolint:gochecknoglobals // Lookup table, never mutated.
+var vibeOccasionRU = map[string]string{
+	"date": "свидание", "party": "вечеринка", "gift": "подарок",
+}
+
+// vibeRULabel resolves a tag slug to its Russian label.
+func vibeRULabel(tag string) string {
+	if ru, ok := vibeTagRU[tag]; ok {
+		return ru
+	}
+
+	return tag
+}
+
+// vibeRUOccasion resolves an occasion slug to its Russian label.
+func vibeRUOccasion(tag string) string {
+	if ru, ok := vibeOccasionRU[tag]; ok {
+		return ru
+	}
+
+	return vibeRULabel(tag)
+}
+
+// vibeRUKind resolves a kind slug to its Russian label.
+func vibeRUKind(kind string) string {
+	if ru, ok := vibeKindRU[kind]; ok {
+		return ru
+	}
+
+	return kind
+}
+
 // recommendReason names why the product matched the request. Tags are
 // sorted and phrases are deduplicated against them, so equal scores
-// always render the same string.
+// always render the same string. The text is Russian: tag and kind slugs
+// render through the RU label tables, query phrases stay verbatim.
 func recommendReason(sc recommendScored, occasionTags, preferredKind []string) string {
 	reason := ""
 	if len(sc.hits) > 0 {
 		hits := slices.Sorted(slices.Values(sc.hits))
-		reason = "matches " + strings.Join(hits, ", ")
+		ru := make([]string, 0, len(hits))
+		for _, h := range hits {
+			ru = append(ru, vibeRULabel(h))
+		}
+		reason = "подходит: " + strings.Join(ru, ", ")
 		hitSet := map[string]bool{}
 		for _, h := range hits {
 			hitSet[h] = true
@@ -409,19 +530,23 @@ func recommendReason(sc recommendScored, occasionTags, preferredKind []string) s
 		}
 	}
 	if len(occasionTags) > 0 {
-		if reason != "" {
-			reason += " "
+		ru := make([]string, 0, len(occasionTags))
+		for _, o := range occasionTags {
+			ru = append(ru, vibeRUOccasion(o))
 		}
-		reason += "for " + strings.Join(occasionTags, ", ")
+		if reason != "" {
+			reason += " • "
+		}
+		reason += "повод: " + strings.Join(ru, ", ")
 	}
 	if len(preferredKind) > 0 {
 		if reason != "" {
-			reason += " "
+			reason += " • "
 		}
-		reason += "kind " + sc.p.Kind
+		reason += vibeRUKind(sc.p.Kind)
 	}
 	if reason == "" {
-		reason = "popular pick"
+		reason = "популярный выбор"
 	}
 
 	return reason
