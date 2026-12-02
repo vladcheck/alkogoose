@@ -131,6 +131,7 @@ func (s *Server) handleAdminProductCreate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusCreated, toProduct(p))
+	s.refreshVibeEmbedding(r.Context(), p.ID)
 }
 
 func (s *Server) handleAdminProductGet(w http.ResponseWriter, r *http.Request) {
@@ -165,6 +166,7 @@ func (s *Server) handleAdminProductPatch(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, toProduct(p))
+	s.refreshVibeEmbedding(r.Context(), p.ID)
 }
 
 type productPatchBody struct {

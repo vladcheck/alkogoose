@@ -1,12 +1,14 @@
 package gateway
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/vladcheck/alkogoose/internal/store"
+	"github.com/vladcheck/alkogoose/internal/vibe"
 )
 
 func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
@@ -27,6 +29,7 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 	limit := recommendLimit(body.Limit)
 	priceCap := recommendPriceCap(body.MaxPrice, body.Budget)
 	words, vc := vibeParseQuery(body.VibeText)
+	vecScores := s.vibeVectorScores(r.Context(), body.VibeText, limit)
 	products, _ := s.Store.ListProducts(store.ProductFilter{
 		Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
 		MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
@@ -39,6 +42,7 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 		priceCap,
 		limit,
 		vc,
+		vecScores,
 	)
 	items := recommendItems(ranked, body.OccasionTags, body.PreferredKind)
 	resp := map[string]any{"items": items, "request_id": uuid.NewString()}
@@ -46,6 +50,47 @@ func (s *Server) handleRecommend(w http.ResponseWriter, r *http.Request) {
 		resp["hint"] = "try a different vibe, e.g. dry red wine for a date"
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// vibeVectorScores embeds the query and returns cosine similarities by
+// product id. Any failure (no embedder, store without vectors, TEI down)
+// yields nil and the request silently falls back to dict-only ranking.
+func (s *Server) vibeVectorScores(ctx context.Context, query string, limit int) map[string]float64 {
+	if s.VibeEmbedder == nil {
+		return nil
+	}
+	st, ok := s.Store.(vibe.EmbeddingStore)
+	if !ok {
+		return nil
+	}
+	vecs, err := s.VibeEmbedder.Embed(ctx, []string{query})
+	if err != nil || len(vecs) != 1 {
+		return nil
+	}
+	fetch := max(limit*5, 50)
+	sims, err := st.SimilarProducts(ctx, vecs[0], min(fetch, 200))
+	if err != nil {
+		return nil
+	}
+	out := make(map[string]float64, len(sims))
+	for _, sm := range sims {
+		out[sm.ProductID] = vibe.CosineSim(sm.Distance)
+	}
+
+	return out
+}
+
+// refreshVibeEmbedding re-indexes one product after a write. Best effort:
+// failures never fail the admin request (dict-only mode keeps serving).
+func (s *Server) refreshVibeEmbedding(ctx context.Context, productID string) {
+	if s.VibeEmbedder == nil {
+		return
+	}
+	st, ok := s.Store.(vibe.ProductStore)
+	if !ok {
+		return
+	}
+	_ = vibe.RefreshProduct(ctx, s.VibeEmbedder, st, productID)
 }
 
 type recommendScored struct {
@@ -92,32 +137,42 @@ func recommendPriceCap(maxPrice, budget int64) int64 {
 
 // rankRecommendations filters by kind and price, scores the rest, and keeps
 // the top limit entries. Ties break by SKU so ranking is deterministic.
+// vecScores maps product ids to query cosine similarity; when non-nil the
+// final score is the vector/dict blend, otherwise the raw rule score.
 func rankRecommendations(
 	products []store.Product,
 	words, occasionTags, preferredKind []string,
 	priceCap int64,
 	limit int,
 	vc vibeConstraints,
+	vecScores map[string]float64,
 ) []recommendScored {
 	an := vibeAnalyzeWords(words)
-	cap := priceCap
-	if vc.MaxPrice > 0 && (cap == 0 || vc.MaxPrice < cap) {
-		cap = vc.MaxPrice
+	maxPrice := priceCap
+	if vc.MaxPrice > 0 && (maxPrice == 0 || vc.MaxPrice < maxPrice) {
+		maxPrice = vc.MaxPrice
 	}
 	ranked := []recommendScored{}
 	for _, p := range products {
 		if len(preferredKind) > 0 && !slices.Contains(preferredKind, p.Kind) {
 			continue
 		}
-		if cap > 0 && p.PriceMinor > cap {
+		if maxPrice > 0 && p.PriceMinor > maxPrice {
 			continue
 		}
 		// Unknown ABV passes the strength filter (honest skip).
 		if vc.MinAbv > 0 && p.AbvBp != 0 && p.AbvBp < vc.MinAbv {
 			continue
 		}
-		score, hits := scoreRecommendProduct(p, an, occasionTags, vc)
-		ranked = append(ranked, recommendScored{p: p, score: score, hits: hits, phrases: an.phrases})
+		raw, hits := scoreRecommendProduct(p, an, occasionTags, vc)
+		score := raw
+		if vecScores != nil {
+			score = vibe.BlendScores(vecScores[p.ID], raw)
+		}
+		ranked = append(
+			ranked,
+			recommendScored{p: p, score: score, hits: hits, phrases: an.phrases},
+		)
 	}
 	slices.SortFunc(ranked, func(a, b recommendScored) int {
 		if a.score != b.score {
@@ -161,56 +216,12 @@ func scoreRecommendProduct(
 	for _, tg := range p.Tags {
 		tagSet[strings.ToLower(tg)] = true
 	}
-	var hits []string
-	usedTag := map[string]bool{}
-	usedDesc := map[string]bool{}
-	seen := map[string]bool{}
-	addHit := func(tag string) {
-		if !seen[tag] {
-			seen[tag] = true
-			hits = append(hits, tag)
-		}
-	}
+	sc := newVibeWordScorer(tagSet, lowerName, lowerDesc)
 	text := 0.0
 	for _, w := range an.words {
-		primary := false
-		for _, t := range w.tags {
-			lt := strings.ToLower(t)
-			switch {
-			case tagSet[lt] && !usedTag[lt]:
-				usedTag[lt] = true
-				if !primary {
-					primary = true
-					text += vibeTagWeight
-				} else {
-					text += vibeExtraTagWeight
-				}
-				addHit(lt)
-			case !primary && !usedTag[lt] && !usedDesc[lt] &&
-				(strings.Contains(lowerName, lt) || strings.Contains(lowerDesc, lt)):
-				usedDesc[lt] = true
-				primary = true
-				text += vibeDescWeight
-				addHit(lt)
-			}
-		}
-		// Raw-word fallback for words the dictionary misses (e.g. a style
-		// name straight from the catalog). Words with an expansion never
-		// reach it, so nothing is ever counted twice.
-		if !primary && len(w.tags) == 0 && len([]rune(w.word)) >= 3 {
-			switch {
-			case tagSet[w.word] && !usedTag[w.word]:
-				usedTag[w.word] = true
-				text += vibeTagWeight
-				addHit(w.word)
-			case !usedTag[w.word] && !usedDesc[w.word] &&
-				(strings.Contains(lowerName, w.word) || strings.Contains(lowerDesc, w.word)):
-				usedDesc[w.word] = true
-				text += vibeDescWeight
-				addHit(w.word)
-			}
-		}
+		text += sc.scoreWord(w)
 	}
+	hits := sc.hits
 	if slices.Contains(an.kinds, lowerKind) {
 		text += vibeKindWeight
 	}
@@ -222,8 +233,11 @@ func scoreRecommendProduct(
 		score += vibeVintageBonus
 	}
 	for _, ex := range vc.Excluded {
-		if tagSet[ex] {
+		switch {
+		case tagSet[ex]:
 			score -= vibeExcludePenalty
+		case strings.Contains(lowerName, ex) || strings.Contains(lowerDesc, ex):
+			score -= vibeExcludeDescPenalty
 		}
 	}
 	if score < 0 {
@@ -231,6 +245,77 @@ func scoreRecommendProduct(
 	}
 
 	return score, hits
+}
+
+// vibeWordScorer matches one product's fields word by word, counting every
+// catalog tag at most once.
+type vibeWordScorer struct {
+	tagSet    map[string]bool
+	lowerName string
+	lowerDesc string
+	usedTag   map[string]bool
+	usedDesc  map[string]bool
+	seen      map[string]bool
+	hits      []string
+}
+
+func newVibeWordScorer(tagSet map[string]bool, lowerName, lowerDesc string) *vibeWordScorer {
+	return &vibeWordScorer{
+		tagSet: tagSet, lowerName: lowerName, lowerDesc: lowerDesc,
+		usedTag: map[string]bool{}, usedDesc: map[string]bool{}, seen: map[string]bool{}, hits: nil,
+	}
+}
+
+func (s *vibeWordScorer) addHit(tag string) {
+	if !s.seen[tag] {
+		s.seen[tag] = true
+		s.hits = append(s.hits, tag)
+	}
+}
+
+// scoreWord returns one query word's best unused match (tag beats
+// name/description) plus a small bonus per extra unused tag. Words the
+// dictionary misses fall back to a raw substring match; words with an
+// expansion never reach it, so nothing is ever counted twice.
+func (s *vibeWordScorer) scoreWord(w vibeWordExp) float64 {
+	score := 0.0
+	primary := false
+	for _, t := range w.tags {
+		lt := strings.ToLower(t)
+		switch {
+		case s.tagSet[lt] && !s.usedTag[lt]:
+			s.usedTag[lt] = true
+			if !primary {
+				primary = true
+				score += vibeTagWeight
+			} else {
+				score += vibeExtraTagWeight
+			}
+			s.addHit(lt)
+		case !primary && !s.usedTag[lt] && !s.usedDesc[lt] &&
+			(strings.Contains(s.lowerName, lt) || strings.Contains(s.lowerDesc, lt)):
+			s.usedDesc[lt] = true
+			primary = true
+			score += vibeDescWeight
+			s.addHit(lt)
+		}
+	}
+	if primary || len(w.tags) > 0 || len([]rune(w.word)) < 3 {
+		return score
+	}
+	switch {
+	case s.tagSet[w.word] && !s.usedTag[w.word]:
+		s.usedTag[w.word] = true
+		score += vibeTagWeight
+		s.addHit(w.word)
+	case !s.usedTag[w.word] && !s.usedDesc[w.word] &&
+		(strings.Contains(s.lowerName, w.word) || strings.Contains(s.lowerDesc, w.word)):
+		s.usedDesc[w.word] = true
+		score += vibeDescWeight
+		s.addHit(w.word)
+	}
+
+	return score
 }
 
 // recommendOccasionBonus adds vibeOccasionWeight when the product matches an
