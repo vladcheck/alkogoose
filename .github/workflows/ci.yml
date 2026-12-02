@@ -41,7 +41,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        # pgvector build: migration 0007 needs the vector extension.
+        image: pgvector/pgvector:0.8.1-pg16
         env:
           POSTGRES_USER: alkogoose
           POSTGRES_HOST_AUTH_METHOD: trust
