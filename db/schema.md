@@ -38,6 +38,7 @@ erDiagram
 - `order_items` — order lines (name + price snapshot).
 - `payments` — 1:1 order payment (idempotency key unique).
 - `recommendation_feedback` — rating 1–5 per recommendation request/product.
+- `product_embeddings` — one 384-dim vector per product (migration 0005, pgvector image only) with an HNSW cosine index for vibe hybrid search.
 
 ## Enum mapping (proto → TEXT CHECK)
 
