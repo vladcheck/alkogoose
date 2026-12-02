@@ -10,8 +10,8 @@ import (
 )
 
 // Publisher publishes validated OrderEvents. Implementations must be safe
-// for concurrent use. Producing must NEVER break HTTP: call sites log the
-// error and continue (see PublishBestEffort).
+// for concurrent use. Producing must NEVER break HTTP: the outbox relay
+// (RunRelay) retries; failed rows stay published_at IS NULL.
 type Publisher interface {
 	Publish(ctx context.Context, ev OrderEvent) error
 	Close() error
@@ -31,7 +31,7 @@ func NewKafkaPublisher(brokers []string, topic string) *KafkaPublisher {
 		w: &kafka.Writer{
 			Addr:                   kafka.TCP(brokers...),
 			Topic:                  topic,
-			Balancer:               &kafka.LeastBytes{},
+			Balancer:               &kafka.Hash{}, // FNV-1a over the key: same order_id → same partition, in order.
 			AllowAutoTopicCreation: true,
 			RequiredAcks:           kafka.RequireOne,
 			Async:                  false,

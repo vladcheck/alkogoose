@@ -77,7 +77,7 @@ func run() error {
 	// event_audit. No brokers = NoopPublisher (dev memory mode).
 	// Consumer runs only on postgres (it needs the audit table) and only
 	// when brokers are configured; producer failure never breaks HTTP
-	// (see events.PublishBestEffort at call sites).
+	// (RunRelay retries; failed rows stay published_at IS NULL).
 	brokers, topic, groupID := kafkaEndpointConfig()
 	pub := newEventPublisher(brokers, topic)
 	defer func() {
