@@ -11,18 +11,20 @@ import (
 	"github.com/vladcheck/alkogoose/internal/store"
 )
 
-// errStoreBoom forces unexpected store failures (e.g. SQL/driver errors)
+// errBoomShopID forces unexpected store failures (e.g. SQL/driver errors)
 // through the cart paths that must map them to 5xx.
+var errBoomShopID = errors.New(`ERROR: column "shop_id" does not exist (SQLSTATE 42703)`)
+
 type errStoreBoom struct {
 	store.Store
 }
 
 func (e errStoreBoom) SetCartShop(userID, shopID string) error {
-	return errors.New(`ERROR: column "shop_id" does not exist (SQLSTATE 42703)`)
+	return errBoomShopID
 }
 
 func (e errStoreBoom) ReplaceCart(userID string, lines []store.CartLine) error {
-	return errors.New(`ERROR: column "shop_id" does not exist (SQLSTATE 42703)`)
+	return errBoomShopID
 }
 
 func newBoomServer(t *testing.T) (*Server, string) {
@@ -30,6 +32,7 @@ func newBoomServer(t *testing.T) (*Server, string) {
 	base := newTestServer()
 	s := New(errStoreBoom{base.Store}, base.Auth, "whsecret")
 	tok, _ := registerToken(t, s, "boom@x.t")
+
 	return s, tok
 }
 
@@ -72,7 +75,8 @@ func TestR1RegisterEmitsStringRoles(t *testing.T) {
 			Roles []string `json:"roles"`
 		} `json:"user"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+	err := json.Unmarshal(rec.Body.Bytes(), &out)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if len(out.User.Roles) != 1 || out.User.Roles[0] != "buyer" {
@@ -102,7 +106,8 @@ func TestR1AdminRoleAssignAcceptsStringEnum(t *testing.T) {
 	var out struct {
 		Roles []string `json:"roles"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+	err = json.Unmarshal(rec.Body.Bytes(), &out)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if len(out.Roles) != 1 || out.Roles[0] != "admin" {

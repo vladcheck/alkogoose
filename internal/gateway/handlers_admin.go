@@ -144,18 +144,7 @@ func (s *Server) handleAdminProductGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminProductPatch(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Name          *string  `json:"name"`
-		Description   *string  `json:"description"`
-		Brand         *string  `json:"brand"`
-		AbvBp         *int     `json:"abv_bp"`
-		VolumeMl      *int     `json:"volume_ml"`
-		VintageYear   *int     `json:"vintage_year"`
-		Price         *money   `json:"price"`
-		Tags          []string `json:"tags"`
-		PhotoMediaIDs []string `json:"photo_media_ids"`
-		InStock       *bool    `json:"in_stock"`
-	}
+	var body productPatchBody
 	err := decodeJSON(r, &body)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
@@ -168,39 +157,7 @@ func (s *Server) handleAdminProductPatch(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	p, err := s.Store.UpdateProduct(r.PathValue("id"), func(pp *store.Product) {
-		if body.Name != nil {
-			pp.Name = *body.Name
-		}
-		if body.Description != nil {
-			pp.Description = *body.Description
-		}
-		if body.Brand != nil {
-			pp.Brand = *body.Brand
-		}
-		if body.AbvBp != nil {
-			pp.AbvBp = *body.AbvBp
-		}
-		if body.VolumeMl != nil {
-			pp.VolumeMl = *body.VolumeMl
-		}
-		if body.VintageYear != nil {
-			pp.VintageYear = *body.VintageYear
-		}
-		if body.Price != nil {
-			pp.PriceMinor = body.Price.AmountMinor
-			if body.Price.Currency != "" {
-				pp.Currency = body.Price.Currency
-			}
-		}
-		if body.Tags != nil {
-			pp.Tags = body.Tags
-		}
-		if body.PhotoMediaIDs != nil {
-			pp.PhotoURLs = photoURLs(body.PhotoMediaIDs)
-		}
-		if body.InStock != nil {
-			pp.InStock = *body.InStock
-		}
+		applyProductPatch(pp, body)
 	})
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "not_found", "product not found")
@@ -208,6 +165,55 @@ func (s *Server) handleAdminProductPatch(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, toProduct(p))
+}
+
+type productPatchBody struct {
+	Name          *string  `json:"name"`
+	Description   *string  `json:"description"`
+	Brand         *string  `json:"brand"`
+	AbvBp         *int     `json:"abv_bp"`
+	VolumeMl      *int     `json:"volume_ml"`
+	VintageYear   *int     `json:"vintage_year"`
+	Price         *money   `json:"price"`
+	Tags          []string `json:"tags"`
+	PhotoMediaIDs []string `json:"photo_media_ids"`
+	InStock       *bool    `json:"in_stock"`
+}
+
+func applyProductPatch(pp *store.Product, body productPatchBody) {
+	if body.Name != nil {
+		pp.Name = *body.Name
+	}
+	if body.Description != nil {
+		pp.Description = *body.Description
+	}
+	if body.Brand != nil {
+		pp.Brand = *body.Brand
+	}
+	if body.AbvBp != nil {
+		pp.AbvBp = *body.AbvBp
+	}
+	if body.VolumeMl != nil {
+		pp.VolumeMl = *body.VolumeMl
+	}
+	if body.VintageYear != nil {
+		pp.VintageYear = *body.VintageYear
+	}
+	if body.Price != nil {
+		pp.PriceMinor = body.Price.AmountMinor
+		if body.Price.Currency != "" {
+			pp.Currency = body.Price.Currency
+		}
+	}
+	if body.Tags != nil {
+		pp.Tags = body.Tags
+	}
+	if body.PhotoMediaIDs != nil {
+		pp.PhotoURLs = photoURLs(body.PhotoMediaIDs)
+	}
+	if body.InStock != nil {
+		pp.InStock = *body.InStock
+	}
 }
 
 func (s *Server) handleAdminOrderStatus(w http.ResponseWriter, r *http.Request) {
