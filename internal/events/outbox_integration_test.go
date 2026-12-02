@@ -23,6 +23,7 @@ import (
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 	"github.com/vladcheck/alkogoose/db"
+	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/events"
 	"github.com/vladcheck/alkogoose/internal/store"
 )
@@ -142,7 +143,7 @@ func itSeedOrder(t *testing.T, st *store.Postgres, email string) (userID, orderI
 	if err != nil {
 		t.Fatalf("CreateProduct: %v", err)
 	}
-	u, err := st.CreateUser(email, "hash", "buyer")
+	u, err := st.CreateUser(email, "hash", auth.BuyerRole)
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
