@@ -11,7 +11,9 @@ test("guards: guest cart redirects to login, buyer admin blocked, bad token forc
   // Register a buyer, then try the admin page: bounced to /.
   const email = `guard-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
   await page.goto("/register");
+  await page.getByTestId("register-name").fill("E2E Buyer");
   await page.getByTestId("register-email").fill(email);
+  await page.getByTestId("register-birthdate").fill("1990-01-01");
   await page.getByTestId("register-password").fill("password123");
   await page.getByTestId("register-submit").click();
   await expect(page).toHaveURL("/");

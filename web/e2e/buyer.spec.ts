@@ -34,7 +34,9 @@ test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel s
   const email = uniqueEmail("buyer");
   const password = "password123";
   await page.goto("/register");
+  await page.getByTestId("register-name").fill("E2E Buyer");
   await page.getByTestId("register-email").fill(email);
+  await page.getByTestId("register-birthdate").fill("1990-01-01");
   await page.getByTestId("register-password").fill(password);
   await page.getByTestId("register-submit").click();
   await expect(page.getByTestId("catalog-grid")).toBeVisible();
@@ -58,13 +60,18 @@ test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel s
   await page.getByTestId("incr").click();
   await expect(page.getByTestId("qty")).toHaveText("2");
   await page.getByTestId("add-to-cart").click();
+  // No shop picked yet: the shared picker opens, picking replays the add.
+  await expect(page.getByTestId("shop-picker")).toBeVisible();
+  await page
+    .getByTestId("shop-picker-list")
+    .getByRole("button", { name: "Выбрать" })
+    .first()
+    .click();
   await expect(page.getByRole("status")).toContainText("Добавлено");
   // Checkout: add address inline, create order, stub-pay, confirm.
   await page.goto("/checkout");
   await expect(page.getByTestId("checkout-form")).toBeVisible();
-  await page.getByRole("button", { name: "Новый адрес" }).click();
-  await page.getByLabel("Название").fill("Дом");
-  await page.getByLabel("Адрес").first().fill("ул. Тестовая, 1");
+  // Checkout carries no address inputs (pickup comes from the picked shop snapshot).
   await page.getByRole("button", { name: "Создать заказ" }).click();
   // Slots are global: a parallel suite run may occupy the default slot.
   // If the busy banner appears, take the suggested slot and retry.
@@ -116,9 +123,10 @@ test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel s
   });
   expect(putCart.ok()).toBeTruthy();
 
+  // Order path carries no address (pickup snapshot comes from the picked shop).
   const created = await request.post("/v1/orders", {
     headers: auth,
-    data: { address_line: "ул. Тестовая, 1", slot: "14:00–16:00" },
+    data: { slot: "14:00–16:00" },
   });
   expect(created.status()).toBe(201);
   const orderCreated: OrderCreated = await created.json();
@@ -128,7 +136,7 @@ test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel s
   // Slot busy: reusing the same slot conflicts → 409 with suggested_slot.
   const busyRes = await request.post("/v1/orders", {
     headers: auth,
-    data: { address_line: "ул. Тестовая, 1", slot: "14:00–16:00" },
+    data: { slot: "14:00–16:00" },
   });
   expect(busyRes.status()).toBe(409);
   const busyJson: unknown = await busyRes.json();

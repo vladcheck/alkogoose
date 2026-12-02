@@ -1,8 +1,14 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import type { ReactNode } from "react";
+import { friendlyError } from "@/api/errors";
 import { useSession } from "@/auth/session";
 import { Banner, Button, TextInput } from "@/ui/components";
+
+/** Client-side email guard (R1 C7): reject trivially invalid input before the round-trip. */
+export function isEmailLike(raw: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.trim());
+}
 
 /** True when birthdate (YYYY-MM-DD) is at least 18 years before today. */
 export function isAdult(birthdate: string, today: Date = new Date()): boolean {
@@ -23,6 +29,10 @@ export function isAdult(birthdate: string, today: Date = new Date()): boolean {
 export function RegisterPage(): ReactNode {
   const { register } = useSession();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  // Preserve the login deep link (R1 B3); only same-origin paths survive.
+  const next = params.get("next");
+  const landing = next && next.startsWith("/") ? next : "/";
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -33,6 +43,10 @@ export function RegisterPage(): ReactNode {
   async function submit(): Promise<void> {
     if (!name.trim()) {
       setError("Укажите имя");
+      return;
+    }
+    if (!isEmailLike(email)) {
+      setError("Введите корректный email");
       return;
     }
     if (password.length < 8) {
@@ -52,9 +66,9 @@ export function RegisterPage(): ReactNode {
         full_name: name.trim(),
         birthdate,
       });
-      await navigate("/", { replace: true });
+      await navigate(landing, { replace: true });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Не удалось создать аккаунт");
+      setError(friendlyError(err, "Не удалось создать аккаунт"));
     } finally {
       setBusy(false);
     }

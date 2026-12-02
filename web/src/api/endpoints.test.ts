@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { http, HttpResponse } from "msw";
 import { type ApiClient, createClient } from "@/api/client";
 import {
-  addAddress,
   adminAssignRole,
   adminCreateProduct,
   adminGetProduct,
@@ -14,7 +13,6 @@ import {
   adminSetOrderStatus,
   cancelOrder,
   clearCart,
-  confirmUpload,
   createOrder,
   createUpload,
   deleteAddress,
@@ -49,7 +47,7 @@ function client(): ApiClient {
 }
 
 describe("endpoints", () => {
-  it("covers all 34 client ops against MSW fixtures", async () => {
+  it("covers all 32 client ops against MSW fixtures", async () => {
     const c = client();
     const reg = await register(c, {
       email: "n@example.com",
@@ -66,7 +64,6 @@ describe("endpoints", () => {
     const me = await getMe(c);
     expect(me.user.id).toBeTruthy();
     expect((await patchMe(c, { full_name: "Имя" })).full_name).toBe("Имя");
-    expect((await addAddress(c, { label: "Дом", line: "ул.1" })).id).toBeTruthy();
     await deleteAddress(c, "a-1");
     expect((await getUserPublic(c, "u-1")).id).toBe("u-1");
 
@@ -75,7 +72,6 @@ describe("endpoints", () => {
         .upload_id,
     ).toBeTruthy();
     await deleteUpload(c, "up-1");
-    expect((await confirmUpload(c, "up-1")).media_id).toBeTruthy();
 
     const catalog = await listCatalog(c, { kind: "wine", page: 1, page_size: 20 });
     expect(catalog.items.length).toBeGreaterThan(0);

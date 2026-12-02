@@ -30,7 +30,9 @@ if (typeof SEED_ADMIN_PASSWORD !== "string" || SEED_ADMIN_PASSWORD === "") {
 test("admin: role assign+revert, product create+patch, order status+refund", async ({ page }) => {
   const buyerEmail = uniqueEmail("rolebuyer");
   await page.goto("/register");
+  await page.getByTestId("register-name").fill("Role Buyer");
   await page.getByTestId("register-email").fill(buyerEmail);
+  await page.getByTestId("register-birthdate").fill("1990-01-01");
   await page.getByTestId("register-password").fill("password123");
   await page.getByTestId("register-submit").click();
   await expect(page).toHaveURL("/");
@@ -79,12 +81,17 @@ test("admin: role assign+revert, product create+patch, order status+refund", asy
   await page.goto("/");
   await page.getByTestId("product-card").first().getByRole("link").click();
   await page.getByTestId("add-to-cart").click();
+  // No shop picked yet: the shared picker opens, picking replays the add.
+  await expect(page.getByTestId("shop-picker")).toBeVisible();
+  await page
+    .getByTestId("shop-picker-list")
+    .getByRole("button", { name: "Выбрать" })
+    .first()
+    .click();
   await expect(page.getByRole("status")).toContainText("Добавлено");
   await page.goto("/checkout");
   await expect(page.getByTestId("checkout-form")).toBeVisible();
-  await page.getByRole("button", { name: "Новый адрес" }).click();
-  await page.getByLabel("Название").fill("Дом");
-  await page.getByLabel("Адрес").first().fill("ул. Админская, 1");
+  // Checkout carries no address inputs (pickup comes from the picked shop snapshot).
   await page.getByRole("button", { name: "Создать заказ" }).click();
   // The default slot may be occupied by an earlier suite run (slots are
   // global); if the busy banner appears, take the suggested slot and retry.

@@ -3,10 +3,11 @@ import { Link, useNavigate, useParams } from "react-router";
 import type { ReactNode } from "react";
 import type { ApiClient } from "@/api/client";
 import { ApiError, createClient } from "@/api/client";
+import { friendlyError } from "@/api/errors";
 import { getCart, getProduct, putCart } from "@/api/endpoints";
 import type { ProductDetail } from "@/api/types";
 import { getTestClient, useSession } from "@/auth/session";
-import { loadTokens } from "@/auth/storage";
+import { loadTokens, saveTokens } from "@/auth/storage";
 import { useShopPick } from "@/shop/ShopPickContext";
 import { loadPickedShop } from "@/shop/pickedShop";
 import { abv } from "@/ui/format";
@@ -29,6 +30,7 @@ function useApi(): ApiClient {
         baseUrl: "/v1",
         getAccess: () => loadTokens()?.access_token ?? null,
         getRefresh: () => loadTokens()?.refresh_token ?? null,
+        onRefreshed: (t) => saveTokens(t),
       }),
     [],
   );
@@ -45,6 +47,7 @@ export function ProductPage(): ReactNode {
   const [error, setError] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
   const [toast, setToast] = useState<string | null>(null);
+  const [cartError, setCartError] = useState<string | null>(null);
 
   const load = useCallback(async (): Promise<void> => {
     setProduct(null);
@@ -57,7 +60,7 @@ export function ProductPage(): ReactNode {
       setProduct(await getProduct(client, id, shopId ? { shop_id: shopId } : undefined));
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 404) setNotFound(true);
-      else setError(err instanceof ApiError ? err.message : "Не удалось загрузить товар");
+      else setError(friendlyError(err, "Не удалось загрузить товар"));
     }
   }, [client, id, picked?.id]);
 
@@ -81,17 +84,24 @@ export function ProductPage(): ReactNode {
       openPicker(() => void addToCart());
       return;
     }
-    const cart = await getCart(client);
-    const existing = cart.items.find((i) => i.product_id === id);
-    const merged = [
-      ...cart.items
-        .filter((i) => i.product_id !== id)
-        .map((i) => ({ product_id: i.product_id, qty: i.qty })),
-      { product_id: id, qty: (existing?.qty ?? 0) + qty },
-    ];
-    await putCart(client, { items: merged });
-    await refreshMe();
-    setToast("Добавлено");
+    setCartError(null);
+    try {
+      const cart = await getCart(client);
+      const existing = cart.items.find((i) => i.product_id === id);
+      const merged = [
+        ...cart.items
+          .filter((i) => i.product_id !== id)
+          .map((i) => ({ product_id: i.product_id, qty: i.qty })),
+        { product_id: id, qty: (existing?.qty ?? 0) + qty },
+      ];
+      await putCart(client, { items: merged });
+      await refreshMe();
+      setToast("Добавлено");
+    } catch (err: unknown) {
+      // Cart-write failures (409 StockConflict, 401, …) must surface (R1 C4),
+      // never vanish as unhandled rejections with a dead click.
+      setCartError(friendlyError(err, "Не удалось добавить в корзину"));
+    }
   }
 
   if (notFound) return <NotFoundPage />;
@@ -177,6 +187,11 @@ export function ProductPage(): ReactNode {
               >
                 В корзину
               </Button>
+              {cartError ? (
+                <p data-testid="product-cart-error" role="alert">
+                  {cartError}
+                </p>
+              ) : null}
             </div>
           </div>
         </div>

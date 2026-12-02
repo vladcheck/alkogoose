@@ -3,11 +3,12 @@ import { useNavigate, useSearchParams } from "react-router";
 import type { ReactNode } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
 import type { ApiClient } from "@/api/client";
-import { ApiError, createClient } from "@/api/client";
+import { createClient } from "@/api/client";
+import { friendlyError } from "@/api/errors";
 import { getCart, listCatalog, putCart } from "@/api/endpoints";
 import type { Cart, ProductCard } from "@/api/types";
 import { getTestClient, useSession } from "@/auth/session";
-import { loadTokens } from "@/auth/storage";
+import { loadTokens, saveTokens } from "@/auth/storage";
 import { Banner, Pagination, Skeleton } from "@/ui/components";
 import type { CatalogFilterValues } from "@/ui/catalog";
 import { CatalogFilters, KIND_OPTIONS, ProductCardGrid } from "@/ui/catalog";
@@ -52,6 +53,13 @@ const SKELETON_KEYS = [
   "catalog-skeleton-6",
 ];
 
+/** Non-numeric filter input never reaches the wire (R1 C9): NaN would 400 the query. */
+function finiteNumber(raw: string): number | undefined {
+  if (!raw) return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : undefined;
+}
+
 /** Catalog live-refresh interval (mid-range of 15–30s: fresh enough without hammering the API). */
 export const CATALOG_POLL_MS = 20_000;
 
@@ -63,6 +71,7 @@ function useApi(): ApiClient {
         baseUrl: "/v1",
         getAccess: () => loadTokens()?.access_token ?? null,
         getRefresh: () => loadTokens()?.refresh_token ?? null,
+        onRefreshed: (t) => saveTokens(t),
       }),
     [],
   );
@@ -151,6 +160,8 @@ export function CatalogPage(): ReactNode {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const [loading, setLoading] = useState(false);
+  const [writeError, setWriteError] = useState<string | null>(null);
   const [pendingIds, setPendingIds] = useState<Record<string, boolean>>({});
 
   const filters: CatalogFilterValues & { page: number } = useMemo(
@@ -176,7 +187,9 @@ export function CatalogPage(): ReactNode {
       const fetchId = fetchIdRef.current + 1;
       fetchIdRef.current = fetchId;
       if (!silent) {
-        setItems(null);
+        // Keep stale items on screen with an indicator (R1 B7) instead of
+        // blanking the grid: skeleton shows only before the first payload.
+        setLoading(true);
         setError(null);
       }
       const teaser = !picked?.id;
@@ -186,12 +199,18 @@ export function CatalogPage(): ReactNode {
       };
       if (filters.kind) query["kind"] = filters.kind;
       if (filters.brand) query["brand"] = filters.brand;
-      if (filters.min_price) query["min_price"] = Number(filters.min_price);
-      if (filters.max_price) query["max_price"] = Number(filters.max_price);
-      if (filters.min_abv) query["min_abv"] = Number(filters.min_abv);
-      if (filters.max_abv) query["max_abv"] = Number(filters.max_abv);
-      if (filters.min_vintage) query["min_vintage"] = Number(filters.min_vintage);
-      if (filters.max_vintage) query["max_vintage"] = Number(filters.max_vintage);
+      if (finiteNumber(filters.min_price) !== undefined)
+        query["min_price"] = finiteNumber(filters.min_price);
+      if (finiteNumber(filters.max_price) !== undefined)
+        query["max_price"] = finiteNumber(filters.max_price);
+      if (finiteNumber(filters.min_abv) !== undefined)
+        query["min_abv"] = finiteNumber(filters.min_abv);
+      if (finiteNumber(filters.max_abv) !== undefined)
+        query["max_abv"] = finiteNumber(filters.max_abv);
+      if (finiteNumber(filters.min_vintage) !== undefined)
+        query["min_vintage"] = finiteNumber(filters.min_vintage);
+      if (finiteNumber(filters.max_vintage) !== undefined)
+        query["max_vintage"] = finiteNumber(filters.max_vintage);
       if (filters.q) query["q"] = filters.q;
       if (picked?.id) query["shop_id"] = picked.id;
       try {
@@ -204,7 +223,9 @@ export function CatalogPage(): ReactNode {
         if (fetchIdRef.current !== fetchId) return;
         // Background refetches must not wipe good data with an error banner.
         if (silent) return;
-        setError(err instanceof ApiError ? err.message : "Не удалось загрузить каталог");
+        setError(friendlyError(err, "Не удалось загрузить каталог"));
+      } finally {
+        if (!silent && fetchIdRef.current === fetchId) setLoading(false);
       }
     },
     [client, filters, picked?.id],
@@ -270,6 +291,7 @@ export function CatalogPage(): ReactNode {
       return;
     }
     setPendingIds((prev) => ({ ...prev, [productId]: true }));
+    setWriteError(null);
     try {
       const cart = await getCart(client);
       const updated = await putCart(client, { items: compute(cart.items) });
@@ -277,8 +299,9 @@ export function CatalogPage(): ReactNode {
       for (const item of updated.items) next[item.product_id] = item.qty;
       setQuantities(next);
       await refreshMe();
-    } catch {
-      // failed write keeps the old count
+    } catch (err: unknown) {
+      // Failed write keeps the old count, but the failure is now visible (R1 C5).
+      setWriteError(friendlyError(err, "Не удалось обновить корзину"));
     } finally {
       setPendingIds((prev) => ({ ...prev, [productId]: false }));
     }
@@ -298,12 +321,11 @@ export function CatalogPage(): ReactNode {
 
   function changeQty(productId: string, delta: number): void {
     void writeCart(productId, (lines) =>
-      lines
-        .map((i) => ({
-          product_id: i.product_id,
-          qty: i.qty + (i.product_id === productId ? delta : 0),
-        }))
-        .filter((i) => i.qty >= 1),
+      lines.map((i) => ({
+        product_id: i.product_id,
+        // Decrement at qty 1 stays at 1: removal is removeLine's explicit job (R1 C11).
+        qty: Math.max(1, i.qty + (i.product_id === productId ? delta : 0)),
+      })),
     );
   }
 
@@ -378,6 +400,7 @@ export function CatalogPage(): ReactNode {
             <SlidersHorizontal size={16} aria-hidden="true" />
             Фильтры
           </button>
+          {writeError ? <Banner tone="error" message={writeError} /> : null}
           {error ? (
             <Banner tone="error" message={error} onRetry={() => void load(false)} />
           ) : displayItems === null ? (
@@ -386,6 +409,17 @@ export function CatalogPage(): ReactNode {
                 <Skeleton key={key} data-testid="skeleton-loading" />
               ))}
             </div>
+          ) : loading ? (
+            <>
+              <p data-testid="catalog-refreshing" role="status">
+                Обновление…
+              </p>
+              <div aria-busy="true">
+                {SKELETON_KEYS.map((key) => (
+                  <Skeleton key={key} data-testid="skeleton-loading" />
+                ))}
+              </div>
+            </>
           ) : displayItems.length === 0 ? (
             <ProductCardGrid
               items={[]}

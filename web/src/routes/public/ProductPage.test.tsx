@@ -77,7 +77,9 @@ describe("ProductPage", () => {
     );
     const user = userEvent.setup();
     renderProduct();
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("упало"));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Не удалось загрузить товар"),
+    );
     server.resetHandlers();
     await user.click(screen.getByTestId("banner-retry"));
     await waitFor(() => expect(screen.getByTestId("product-detail")).toBeInTheDocument());

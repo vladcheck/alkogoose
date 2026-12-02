@@ -104,7 +104,7 @@ describe("RegisterPage", () => {
     await waitFor(() => expect(post).toHaveBeenCalled());
   });
 
-  it("серверная ошибка показывается как есть", async () => {
+  it("серверная ошибка показывается общим сообщением", async () => {
     server.use(
       http.post("/v1/auth/register", () =>
         HttpResponse.json({ code: "conflict", message: "email занят" }, { status: 409 }),
@@ -118,7 +118,7 @@ describe("RegisterPage", () => {
     await user.type(screen.getByLabelText("Дата рождения"), "2000-01-01");
     await user.click(screen.getByRole("button", { name: "Создать аккаунт" }));
     await waitFor(() =>
-      expect(screen.getByTestId("register-error")).toHaveTextContent("email занят"),
+      expect(screen.getByTestId("register-error")).toHaveTextContent("Не удалось создать аккаунт"),
     );
   });
 

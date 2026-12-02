@@ -18,6 +18,8 @@ export interface ClientOptions {
   getAccess: () => string | null;
   getRefresh?: () => string | null;
   onUnauthorized?: () => void;
+  /** Persist rotated tokens after a successful refresh (B2: refresh was dropped). */
+  onRefreshed?: (tokens: RefreshTokens) => void;
 }
 
 export class ApiError extends Error implements ApiErrorType {
@@ -67,7 +69,7 @@ export interface ApiClient {
 }
 
 export function createClient(options: ClientOptions): ApiClient {
-  const { baseUrl, getAccess, getRefresh, onUnauthorized } = options;
+  const { baseUrl, getAccess, getRefresh, onUnauthorized, onRefreshed } = options;
   let refreshPromise: Promise<RefreshTokens> | null = null;
 
   async function refreshOnce(): Promise<void> {
@@ -92,7 +94,10 @@ export function createClient(options: ClientOptions): ApiClient {
       })();
       refreshPromise = p;
       try {
-        await p;
+        const tokens = await p;
+        // Rotation is server-side only unless the new pair is persisted:
+        // the retry below re-reads getAccess(), so persist first.
+        onRefreshed?.(tokens);
       } finally {
         if (refreshPromise === p) refreshPromise = null;
       }

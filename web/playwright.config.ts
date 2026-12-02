@@ -1,19 +1,42 @@
 import { defineConfig } from "@playwright/test";
 import { randomBytes } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isRecord } from "./src/api/guards";
 
 // The e2e gateway needs seed passwords shared with the specs, but no secret
 // may be committed: generate per-run values and share them via a temp file
 // (workers inherit E2E_SEED_FILE from the runner environment).
-const seedFile = join(tmpdir(), `alkogoose-e2e-seed-${process.pid}.json`);
-const seedPasswords = {
-  SEED_ADMIN_PASSWORD: randomBytes(16).toString("hex"),
-  SEED_BUYER_PASSWORD: randomBytes(16).toString("hex"),
-};
-writeFileSync(seedFile, JSON.stringify(seedPasswords));
-process.env.E2E_SEED_FILE = seedFile;
+// The config module can be evaluated twice in one run (runner + worker);
+// reuse a preset/existing file so both evaluations (and server + specs)
+// always agree on the same passwords instead of clobbering each other.
+const seedFile =
+  process.env["E2E_SEED_FILE"] ?? join(tmpdir(), `alkogoose-e2e-seed-${process.pid}.json`);
+let seedPasswords: { SEED_ADMIN_PASSWORD: string; SEED_BUYER_PASSWORD: string };
+try {
+  const parsed: unknown = JSON.parse(readFileSync(seedFile, "utf8"));
+  if (
+    !isRecord(parsed) ||
+    typeof parsed["SEED_ADMIN_PASSWORD"] !== "string" ||
+    typeof parsed["SEED_BUYER_PASSWORD"] !== "string" ||
+    !parsed["SEED_ADMIN_PASSWORD"] ||
+    !parsed["SEED_BUYER_PASSWORD"]
+  ) {
+    throw new Error("bad seed");
+  }
+  seedPasswords = {
+    SEED_ADMIN_PASSWORD: parsed["SEED_ADMIN_PASSWORD"],
+    SEED_BUYER_PASSWORD: parsed["SEED_BUYER_PASSWORD"],
+  };
+} catch {
+  seedPasswords = {
+    SEED_ADMIN_PASSWORD: randomBytes(16).toString("hex"),
+    SEED_BUYER_PASSWORD: randomBytes(16).toString("hex"),
+  };
+  writeFileSync(seedFile, JSON.stringify(seedPasswords));
+}
+process.env["E2E_SEED_FILE"] = seedFile;
 export default defineConfig({
   testDir: "./e2e",
   timeout: 60_000,

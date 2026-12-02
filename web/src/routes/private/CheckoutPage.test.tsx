@@ -56,6 +56,7 @@ function authed(): void {
 }
 
 beforeEach(() => {
+  sessionStorage.clear();
   localStorage.removeItem(PICKED_SHOP_KEY);
 });
 

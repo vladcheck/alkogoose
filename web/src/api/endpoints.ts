@@ -1,7 +1,5 @@
 import type { ApiClient } from "@/api/client";
 import type {
-  Address,
-  AddressBody,
   AuthTokens,
   Cart,
   CartPut,
@@ -52,6 +50,8 @@ export interface CatalogQuery {
   q?: string;
   page?: number;
   page_size?: number;
+  /** Shop scoping (swagger ShopQuery): flips on in_stock/stock_qty. */
+  shop_id?: string;
 }
 
 export async function register(client: ApiClient, body: RegisterBody): Promise<AuthTokens> {
@@ -85,10 +85,6 @@ export async function deleteMe(client: ApiClient): Promise<void> {
   await client.request<unknown>("DELETE", "/me");
 }
 
-export async function addAddress(client: ApiClient, body: AddressBody): Promise<Address> {
-  return client.request<Address>("POST", "/me/addresses", { body });
-}
-
 export async function deleteAddress(client: ApiClient, id: string): Promise<void> {
   await client.request<unknown>("DELETE", `/me/addresses/${encodeURIComponent(id)}`);
 }
@@ -105,17 +101,14 @@ export async function deleteUpload(client: ApiClient, id: string): Promise<void>
   await client.request<unknown>("DELETE", `/uploads/${encodeURIComponent(id)}`);
 }
 
-export async function confirmUpload(client: ApiClient, id: string): Promise<MediaConfirm> {
-  return client.request<MediaConfirm>("POST", `/uploads/${encodeURIComponent(id)}/confirm`);
-}
-
 export async function putUploadBlob(
   client: ApiClient,
   id: string,
   bytes: BodyInit,
   contentType: string,
-): Promise<void> {
-  await client.request<unknown>("PUT", `/uploads/${encodeURIComponent(id)}/blob`, {
+): Promise<MediaConfirm> {
+  // Live the blob PUT answers 200 + MediaConfirm (swagger 390-435), not 204.
+  return client.request<MediaConfirm>("PUT", `/uploads/${encodeURIComponent(id)}/blob`, {
     raw: bytes,
     contentType,
   });

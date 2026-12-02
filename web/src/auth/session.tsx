@@ -69,6 +69,7 @@ export function SessionProvider({ children }: { children: ReactNode }): ReactNod
         baseUrl: baseUrl(),
         getAccess: () => loadTokens()?.access_token ?? null,
         getRefresh: () => loadTokens()?.refresh_token ?? null,
+        onRefreshed: (t) => saveTokens(t),
         onUnauthorized: () => {
           clearTokens();
           if (mounted.current) {
