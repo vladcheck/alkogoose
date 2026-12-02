@@ -4,9 +4,25 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/vladcheck/alkogoose/internal/store"
 )
+
+// vibeTestProduct builds a fully-specified catalog row for scoring tests.
+// vibeNoConstraints is the zero vibeConstraints value, spelled out for
+// exhaustruct: constraints apply only when the query parses any.
+func vibeNoConstraints() vibeConstraints {
+	return vibeConstraints{MaxPrice: 0, MinAbv: 0, Vintage: 0, Excluded: nil}
+}
+
+func vibeTestProduct(kind, name, desc string, tags []string) store.Product {
+	return store.Product{
+		ID: "test-id", SKU: "TEST-001", Name: name, Description: desc, Kind: kind, Brand: "B",
+		AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 1000, Currency: "RUB",
+		Tags: tags, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+	}
+}
 
 func TestVibeNormalize(t *testing.T) {
 	t.Parallel()
@@ -108,13 +124,13 @@ func TestVibeExpandRomanticRedDry(t *testing.T) {
 
 func TestVibeScoreWeightsTagOverDescOverKind(t *testing.T) {
 	t.Parallel()
-	taggy := store.Product{Kind: "other", Name: "Plain", Description: "plain", Tags: []string{"dry"}}
-	descy := store.Product{Kind: "other", Name: "Plain", Description: "very dry taste", Tags: []string{}}
-	kindy := store.Product{Kind: "wine", Name: "Plain", Description: "plain", Tags: []string{}}
+	taggy := vibeTestProduct("other", "Plain", "plain", []string{"dry"})
+	descy := vibeTestProduct("other", "Plain", "very dry taste", []string{})
+	kindy := vibeTestProduct("wine", "Plain", "plain", []string{})
 	an := vibeAnalyzeWords(vibeTokenize("сухое вино"))
-	sTag, _ := scoreRecommendProduct(taggy, an, nil, vibeConstraints{})
-	sDesc, _ := scoreRecommendProduct(descy, an, nil, vibeConstraints{})
-	sKind, _ := scoreRecommendProduct(kindy, an, nil, vibeConstraints{})
+	sTag, _ := scoreRecommendProduct(taggy, an, nil, vibeNoConstraints())
+	sDesc, _ := scoreRecommendProduct(descy, an, nil, vibeNoConstraints())
+	sKind, _ := scoreRecommendProduct(kindy, an, nil, vibeNoConstraints())
 	if !(sTag > sDesc) {
 		t.Fatalf("tag hit (%v) must beat desc hit (%v)", sTag, sDesc)
 	}
@@ -125,11 +141,11 @@ func TestVibeScoreWeightsTagOverDescOverKind(t *testing.T) {
 
 func TestVibeOccasionImpliedBoost(t *testing.T) {
 	t.Parallel()
-	withParty := store.Product{Kind: "beer", Name: "L", Description: "", Tags: []string{"party"}}
-	without := store.Product{Kind: "beer", Name: "L", Description: "", Tags: []string{"plain"}}
+	withParty := vibeTestProduct("beer", "L", "", []string{"party"})
+	without := vibeTestProduct("beer", "L", "", []string{"plain"})
 	an := vibeAnalyzeWords(vibeTokenize("вечер с друзьями"))
-	sWith, _ := scoreRecommendProduct(withParty, an, nil, vibeConstraints{})
-	sWithout, _ := scoreRecommendProduct(without, an, nil, vibeConstraints{})
+	sWith, _ := scoreRecommendProduct(withParty, an, nil, vibeNoConstraints())
+	sWithout, _ := scoreRecommendProduct(without, an, nil, vibeNoConstraints())
 	if !(sWith > sWithout) {
 		t.Fatalf("occasion-implying text must boost matching product (%v vs %v)", sWith, sWithout)
 	}
@@ -137,11 +153,19 @@ func TestVibeOccasionImpliedBoost(t *testing.T) {
 
 func TestVibeReasonDeterministic(t *testing.T) {
 	t.Parallel()
-	p := store.Product{Kind: "wine", Name: "Dry Red", Description: "dry red", Tags: []string{"dry", "red"}}
+	p := vibeTestProduct("wine", "Dry Red", "dry red", []string{"dry", "red"})
 	an := vibeAnalyzeWords(vibeTokenize("красное сухое"))
-	s, hits := scoreRecommendProduct(p, an, nil, vibeConstraints{})
-	r1 := recommendReason(recommendScored{p: p, score: s, hits: hits, phrases: an.phrases}, nil, nil)
-	r2 := recommendReason(recommendScored{p: p, score: s, hits: hits, phrases: an.phrases}, nil, nil)
+	s, hits := scoreRecommendProduct(p, an, nil, vibeNoConstraints())
+	r1 := recommendReason(
+		recommendScored{p: p, score: s, hits: hits, phrases: an.phrases},
+		nil,
+		nil,
+	)
+	r2 := recommendReason(
+		recommendScored{p: p, score: s, hits: hits, phrases: an.phrases},
+		nil,
+		nil,
+	)
 	if r1 != r2 || r1 == "" || r1 == "popular pick" {
 		t.Fatalf("reason must be deterministic and specific, got %q / %q", r1, r2)
 	}

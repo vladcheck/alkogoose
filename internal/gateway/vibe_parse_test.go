@@ -21,6 +21,7 @@ func TestVibeParsePrice(t *testing.T) {
 		{"бюджет 1500 рублей", 150000},
 		{"не дороже 3000 рублей", 300000},
 		{"дешевле 800", 80000},
+		{"вино 1000 рублей", 100000},
 	}
 	for _, c := range cases {
 		words, vc := vibeParseQuery(c.query)
@@ -29,7 +30,17 @@ func TestVibeParsePrice(t *testing.T) {
 		}
 		for _, w := range words {
 			switch w {
-			case "1000", "500", "2000", "1500", "800", "3000", "рублей", "руб", "бюджет", "дороже", "дешевле":
+			case "1000",
+				"500",
+				"2000",
+				"1500",
+				"800",
+				"3000",
+				"рублей",
+				"руб",
+				"бюджет",
+				"дороже",
+				"дешевле":
 				t.Fatalf("query %q: constraint token %q leaked into words %v", c.query, w, words)
 			}
 		}
@@ -41,6 +52,9 @@ func TestVibeParseVintage(t *testing.T) {
 	words, vc := vibeParseQuery("бордо 2015")
 	if vc.Vintage != 2015 {
 		t.Fatalf("vintage=%d, want 2015", vc.Vintage)
+	}
+	if vc.MaxPrice != 0 {
+		t.Fatalf("year must not parse as price: maxPrice=%d", vc.MaxPrice)
 	}
 	if slices.Contains(words, "2015") {
 		t.Fatalf("year leaked into words %v", words)
@@ -92,8 +106,8 @@ func TestVibeParseNegation(t *testing.T) {
 
 func TestVibeNegationPenalty(t *testing.T) {
 	t.Parallel()
-	sweet := store.Product{Kind: "liqueur", Name: "Sweet", Description: "", Tags: []string{"sweet", "dessert"}}
-	dry := store.Product{Kind: "cider", Name: "Dry", Description: "", Tags: []string{"dry"}}
+	sweet := vibeTestProduct("liqueur", "Sweet", "", []string{"sweet", "dessert"})
+	dry := vibeTestProduct("cider", "Dry", "", []string{"dry"})
 	words, vc := vibeParseQuery("сухое не сладкое")
 	an := vibeAnalyzeWords(words)
 	sDry, _ := scoreRecommendProduct(dry, an, nil, vc)
@@ -134,14 +148,25 @@ func TestVibeFuzzyTypo(t *testing.T) {
 
 func TestVibePriceFilterRank(t *testing.T) {
 	t.Parallel()
-	pricey := store.Product{Kind: "wine", Name: "X", Description: "", Tags: []string{"dry", "red"}, PriceMinor: 500000}
-	cheap := store.Product{Kind: "wine", Name: "Y", Description: "", Tags: []string{"dry"}, PriceMinor: 50000}
+	pricey := vibeTestProduct("wine", "X", "", []string{"dry", "red"})
+	pricey.PriceMinor = 500000
+	cheap := vibeTestProduct("wine", "Y", "", []string{"dry"})
+	cheap.PriceMinor = 50000
 	words, vc := vibeParseQuery("сухое красное до 1000 рублей")
-	ranked := rankRecommendations([]store.Product{pricey, cheap}, words, nil, nil, 0, 10, vc)
+	ranked := rankRecommendations([]store.Product{pricey, cheap}, words, nil, nil, 0, 10, vc, nil)
 	if len(ranked) != 1 || ranked[0].p.Name != "Y" {
 		t.Fatalf("price cap must exclude the expensive match: %+v", ranked)
 	}
-	unfiltered := rankRecommendations([]store.Product{pricey, cheap}, words, nil, nil, 0, 10, vibeConstraints{})
+	unfiltered := rankRecommendations(
+		[]store.Product{pricey, cheap},
+		words,
+		nil,
+		nil,
+		0,
+		10,
+		vibeNoConstraints(),
+		nil,
+	)
 	if len(unfiltered) != 2 || unfiltered[0].p.Name != "X" {
 		t.Fatalf("without cap the richer match must win: %+v", unfiltered)
 	}
@@ -149,17 +174,18 @@ func TestVibePriceFilterRank(t *testing.T) {
 
 func TestVibeAbvUnknownPasses(t *testing.T) {
 	t.Parallel()
-	unknown := store.Product{Kind: "beer", Name: "U", Description: "", Tags: []string{"light"}}
+	unknown := vibeTestProduct("beer", "U", "", []string{"light"})
 	words, vc := vibeParseQuery("легкое крепче 40")
 	if vc.MinAbv != 4000 {
 		t.Fatalf("minAbv=%d, want 4000", vc.MinAbv)
 	}
-	ranked := rankRecommendations([]store.Product{unknown}, words, nil, nil, 0, 10, vc)
+	ranked := rankRecommendations([]store.Product{unknown}, words, nil, nil, 0, 10, vc, nil)
 	if len(ranked) != 1 {
 		t.Fatal("products with unknown ABV must pass the ABV filter (honest skip)")
 	}
-	weak := store.Product{Kind: "beer", Name: "W", Description: "", Tags: []string{"light"}, AbvBp: 500}
-	ranked = rankRecommendations([]store.Product{weak}, words, nil, nil, 0, 10, vc)
+	weak := vibeTestProduct("beer", "W", "", []string{"light"})
+	weak.AbvBp = 500
+	ranked = rankRecommendations([]store.Product{weak}, words, nil, nil, 0, 10, vc, nil)
 	if len(ranked) != 0 {
 		t.Fatalf("known-weak ABV must be filtered, got %+v", ranked)
 	}
@@ -167,8 +193,10 @@ func TestVibeAbvUnknownPasses(t *testing.T) {
 
 func TestVibeVintageBonus(t *testing.T) {
 	t.Parallel()
-	old := store.Product{Kind: "wine", Name: "A", Description: "", Tags: []string{"dry"}, VintageYear: 2015}
-	newer := store.Product{Kind: "wine", Name: "B", Description: "", Tags: []string{"dry"}, VintageYear: 2020}
+	old := vibeTestProduct("wine", "A", "", []string{"dry"})
+	old.VintageYear = 2015
+	newer := vibeTestProduct("wine", "B", "", []string{"dry"})
+	newer.VintageYear = 2020
 	words, vc := vibeParseQuery("сухое 2020")
 	an := vibeAnalyzeWords(words)
 	sOld, _ := scoreRecommendProduct(old, an, nil, vc)

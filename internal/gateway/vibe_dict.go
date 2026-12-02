@@ -27,6 +27,8 @@ type vibeDictEntry struct {
 // vibeDictEntries is the extensible RU/EN phrase table. Add new rows to
 // cover more queries; keep tags inside the catalog tag namespace so
 // they score as tag hits.
+//
+//nolint:goconst,exhaustruct_v5,gochecknoglobals // Data table: sparse rows and repeated tag strings are intentional.
 var vibeDictEntries = []vibeDictEntry{
 	// Taste and body, RU.
 	{phrase: "сухое", tags: []string{"dry"}},
@@ -73,8 +75,17 @@ var vibeDictEntries = []vibeDictEntry{
 	{phrase: "белое", tags: []string{"white"}},
 	{phrase: "розовое", tags: []string{"rose"}},
 	{phrase: "игристое", tags: []string{"sparkling"}, occasions: []string{"celebration"}},
-	{phrase: "шампанское", tags: []string{"sparkling"}, kinds: []string{"champagne"}, occasions: []string{"celebration"}},
-	{phrase: "розовое шампанское", tags: []string{"rose", "sparkling"}, kinds: []string{"champagne"}},
+	{
+		phrase:    "шампанское",
+		tags:      []string{"sparkling"},
+		kinds:     []string{"champagne"},
+		occasions: []string{"celebration"},
+	},
+	{
+		phrase: "розовое шампанское",
+		tags:   []string{"rose", "sparkling"},
+		kinds:  []string{"champagne"},
+	},
 	{phrase: "вино", kinds: []string{"wine"}},
 	{phrase: "красное вино", tags: []string{"red"}, kinds: []string{"wine"}},
 	{phrase: "белое вино", tags: []string{"white"}, kinds: []string{"wine"}},
@@ -156,17 +167,45 @@ var vibeDictEntries = []vibeDictEntry{
 	{phrase: "вечеринка", tags: []string{"party"}, occasions: []string{"party"}},
 	{phrase: "тусовка", tags: []string{"party"}, occasions: []string{"party"}},
 	{phrase: "веселье", tags: []string{"party", "festive"}, occasions: []string{"party"}},
-	{phrase: "день рождения", tags: []string{"celebration", "gift", "party"}, occasions: []string{"celebration", "gift", "party"}},
-	{phrase: "юбилей", tags: []string{"celebration", "gift", "premium"}, occasions: []string{"celebration"}},
-	{phrase: "свадьба", tags: []string{"wedding", "celebration"}, occasions: []string{"wedding", "celebration"}},
+	{
+		phrase:    "день рождения",
+		tags:      []string{"celebration", "gift", "party"},
+		occasions: []string{"celebration", "gift", "party"},
+	},
+	{
+		phrase:    "юбилей",
+		tags:      []string{"celebration", "gift", "premium"},
+		occasions: []string{"celebration"},
+	},
+	{
+		phrase:    "свадьба",
+		tags:      []string{"wedding", "celebration"},
+		occasions: []string{"wedding", "celebration"},
+	},
 	{phrase: "годовщина", tags: []string{"wedding", "celebration"}, occasions: []string{"wedding"}},
-	{phrase: "праздник", tags: []string{"celebration", "festive"}, occasions: []string{"celebration"}},
-	{phrase: "новый год", tags: []string{"holiday", "celebration", "sparkling"}, occasions: []string{"holiday", "celebration"}},
+	{
+		phrase:    "праздник",
+		tags:      []string{"celebration", "festive"},
+		occasions: []string{"celebration"},
+	},
+	{
+		phrase:    "новый год",
+		tags:      []string{"holiday", "celebration", "sparkling"},
+		occasions: []string{"holiday", "celebration"},
+	},
 	{phrase: "рождество", tags: []string{"holiday", "celebration"}, occasions: []string{"holiday"}},
-	{phrase: "романтический вечер", tags: []string{"evening", "dinner"}, occasions: []string{"evening", "dinner"}},
+	{
+		phrase:    "романтический вечер",
+		tags:      []string{"evening", "dinner"},
+		occasions: []string{"evening", "dinner"},
+	},
 	{phrase: "романтический", tags: []string{"evening", "dinner"}, occasions: []string{"evening"}},
 	{phrase: "романтика", tags: []string{"evening"}, occasions: []string{"evening"}},
-	{phrase: "свидание", tags: []string{"evening", "dinner"}, occasions: []string{"evening", "dinner"}},
+	{
+		phrase:    "свидание",
+		tags:      []string{"evening", "dinner"},
+		occasions: []string{"evening", "dinner"},
+	},
 	{phrase: "подарок", tags: []string{"gift", "premium"}, occasions: []string{"gift"}},
 	{phrase: "в подарок", tags: []string{"gift", "premium"}, occasions: []string{"gift"}},
 	{phrase: "подарочный", tags: []string{"gift", "premium"}, occasions: []string{"gift"}},
@@ -270,13 +309,23 @@ var vibeDictEntries = []vibeDictEntry{
 	{phrase: "fish", tags: []string{"fish", "white"}},
 	{phrase: "meat", tags: []string{"red", "dinner"}},
 	{phrase: "date", tags: []string{"evening", "dinner"}, occasions: []string{"evening", "dinner"}},
-	{phrase: "date night", tags: []string{"evening", "dinner"}, occasions: []string{"evening", "dinner"}},
-	{phrase: "birthday", tags: []string{"celebration", "gift", "party"}, occasions: []string{"celebration", "gift", "party"}},
+	{
+		phrase:    "date night",
+		tags:      []string{"evening", "dinner"},
+		occasions: []string{"evening", "dinner"},
+	},
+	{
+		phrase:    "birthday",
+		tags:      []string{"celebration", "gift", "party"},
+		occasions: []string{"celebration", "gift", "party"},
+	},
 	{phrase: "romantic", tags: []string{"evening", "dinner"}, occasions: []string{"evening"}},
 }
 
 // vibeStopWords drops noise tokens before token-level matching.
 // Phrase matching keeps them (e.g. "вечер с друзьями").
+//
+//nolint:gochecknoglobals // Lookup table, never mutated.
 var vibeStopWords = map[string]bool{
 	"к": true, "ко": true, "с": true, "со": true, "в": true, "во": true,
 	"на": true, "о": true, "об": true, "от": true, "до": true, "по": true,
@@ -328,6 +377,8 @@ func vibeTokenize(text string) []string {
 
 // vibeRuSuffixes are stripped (longest match wins) for cheap Russian
 // stemming without external dependencies.
+//
+//nolint:gochecknoglobals // Lookup table, never mutated.
 var vibeRuSuffixes = []string{
 	"иями", "ями", "ами", "ией",
 	"ого", "его", "ому", "ему", "ыми", "ими",
@@ -385,16 +436,22 @@ func vibeStemEN(w string) string {
 	lower := strings.ToLower(w)
 	switch {
 	case strings.HasSuffix(lower, "ies") && len(lower) > 5:
+
 		return lower[:len(lower)-3] + "y"
 	case strings.HasSuffix(lower, "ing") && len(lower) > 6:
+
 		return lower[:len(lower)-3]
 	case strings.HasSuffix(lower, "ed") && len(lower) > 5:
+
 		return lower[:len(lower)-2]
 	case strings.HasSuffix(lower, "es") && len(lower) > 5:
+
 		return lower[:len(lower)-2]
 	case strings.HasSuffix(lower, "s") && len(lower) > 4 && !strings.HasSuffix(lower, "ss"):
+
 		return lower[:len(lower)-1]
 	default:
+
 		return lower
 	}
 }
@@ -409,6 +466,8 @@ type vibeEntryIndex struct {
 }
 
 // vibeDictIndex holds every row in stemmed match form.
+//
+//nolint:gochecknoglobals // Read-only precomputed index.
 var vibeDictIndex = func() []vibeEntryIndex {
 	idx := make([]vibeEntryIndex, 0, len(vibeDictEntries))
 	for _, e := range vibeDictEntries {
@@ -437,25 +496,6 @@ type vibeExpanded struct {
 	phrases   []string
 }
 
-func (e *vibeExpanded) add(entry vibeDictEntry) {
-	for _, t := range entry.tags {
-		if !containsFold(e.tags, t) {
-			e.tags = append(e.tags, t)
-		}
-	}
-	for _, k := range entry.kinds {
-		if !containsFold(e.kinds, k) {
-			e.kinds = append(e.kinds, k)
-		}
-	}
-	for _, o := range entry.occasions {
-		if !containsFold(e.occasions, o) {
-			e.occasions = append(e.occasions, o)
-		}
-	}
-	e.phrases = append(e.phrases, entry.phrase)
-}
-
 func containsFold(list []string, s string) bool {
 	for _, v := range list {
 		if strings.EqualFold(v, s) {
@@ -478,7 +518,8 @@ func vibeTokenMatches(rawToken, stemToken, rawEntry, stemEntry string) bool {
 	if prefix >= 5 {
 		return true
 	}
-	if prefix >= 4 && (strings.Contains(rawToken, stemEntry) || strings.Contains(rawEntry, stemToken)) {
+	if prefix >= 4 &&
+		(strings.Contains(rawToken, stemEntry) || strings.Contains(rawEntry, stemToken)) {
 		return true
 	}
 
@@ -558,25 +599,26 @@ func vibeAnalyzeWords(words []string) vibeAnalyzed {
 		if w == "" || vibeIsStop(w) {
 			continue
 		}
-		var hits []int
-		for ei, idx := range vibeDictIndex {
-			if !idx.single {
-				continue
-			}
-			if vibeTokenMatches(w, stems[i], idx.tokens[0], idx.stems[0]) {
-				hits = append(hits, ei)
-			}
-		}
-		// Typo tolerance: only when nothing matched exactly, and never
-		// for short tokens (вино/пиво differ by one letter).
-		if len(hits) == 0 {
-			hits = vibeFuzzyEntries(w)
-		}
-		for _, ei := range hits {
+		for _, ei := range vibeMatchToken(w, stems[i]) {
 			addTags(i, vibeDictIndex[ei].entry.tags)
 			matched[ei] = true
 		}
 	}
+	vibeMatchPhrases(stems, addTags, matched)
+	vibeMergeMatched(&an, matched)
+	for i, w := range words {
+		if w == "" || vibeIsStop(w) {
+			continue
+		}
+		an.words = append(an.words, vibeWordExp{word: w, tags: tagsPerPos[i]})
+	}
+
+	return an
+}
+
+// vibeMatchPhrases attributes every multi-word dictionary phrase found as
+// a contiguous stem subsequence to the covered word positions.
+func vibeMatchPhrases(stems []string, addTags func(pos int, tags []string), matched map[int]bool) {
 	for ei, idx := range vibeDictIndex {
 		if idx.single || idx.joined == "" {
 			continue
@@ -592,6 +634,11 @@ func vibeAnalyzeWords(words []string) vibeAnalyzed {
 			}
 		}
 	}
+}
+
+// vibeMergeMatched folds every matched row's kinds, occasions and phrase
+// into the analysis, in dictionary order for determinism.
+func vibeMergeMatched(an *vibeAnalyzed, matched map[int]bool) {
 	for ei, idx := range vibeDictIndex {
 		if !matched[ei] {
 			continue
@@ -608,13 +655,26 @@ func vibeAnalyzeWords(words []string) vibeAnalyzed {
 		}
 		an.phrases = append(an.phrases, idx.entry.phrase)
 	}
-	for i, w := range words {
-		if w == "" || vibeIsStop(w) {
+}
+
+// vibeMatchToken returns single-word dictionary rows matching one query
+// token: exact/stem hits first, fuzzy typo tolerance when nothing matched
+// (never for short tokens: вино/пиво differ by one letter).
+func vibeMatchToken(word, stem string) []int {
+	var hits []int
+	for ei, idx := range vibeDictIndex {
+		if !idx.single {
 			continue
 		}
-		an.words = append(an.words, vibeWordExp{word: w, tags: tagsPerPos[i]})
+		if vibeTokenMatches(word, stem, idx.tokens[0], idx.stems[0]) {
+			hits = append(hits, ei)
+		}
 	}
-	return an
+	if len(hits) == 0 {
+		hits = vibeFuzzyEntries(word)
+	}
+
+	return hits
 }
 
 // findStemSubseq returns every start position where needle occurs as a
@@ -629,6 +689,7 @@ func findStemSubseq(haystack, needle []string) []int {
 		for k := range needle {
 			if haystack[s+k] != needle[k] {
 				ok = false
+
 				break
 			}
 		}

@@ -14,25 +14,38 @@ type vibeConstraints struct {
 	Excluded []string // catalog tags to penalize (parsed from "не X")
 }
 
-// vibeExcludePenalty is subtracted per excluded tag on the product.
-const vibeExcludePenalty = 0.3
+// vibeExcludePenalty is subtracted per excluded tag on the product;
+// vibeExcludeDescPenalty applies when the term only appears in the name or
+// description (half weight, mirroring tag 0.2 vs desc 0.1 scoring).
+const (
+	vibeExcludePenalty     = 0.3
+	vibeExcludeDescPenalty = 0.15
+)
 
 // vibePriceLeaders introduce a price cap.
+//
+//nolint:gochecknoglobals // Lookup table, never mutated.
 var vibePriceLeaders = map[string]bool{
 	"до": true, "бюджет": true, "бюджетом": true, "дешевле": true, "недорого": true,
 }
 
 // vibeCurrencyWords are consumed after a parsed price number.
+//
+//nolint:gochecknoglobals // Lookup table, never mutated.
 var vibeCurrencyWords = map[string]bool{
 	"рубль": true, "рубля": true, "рублей": true, "руб": true, "р": true,
 }
 
 // vibeThousandWords multiply a parsed price number.
+//
+//nolint:gochecknoglobals // Lookup table, never mutated.
 var vibeThousandWords = map[string]bool{
 	"тысяча": true, "тысячи": true, "тысяч": true, "тыс": true,
 }
 
 // vibeAbvUnits follow a parsed strength number.
+//
+//nolint:gochecknoglobals // Lookup table, never mutated.
 var vibeAbvUnits = map[string]bool{
 	"градус": true, "градуса": true, "градусов": true,
 	"процент": true, "процента": true, "процентов": true,
@@ -40,6 +53,8 @@ var vibeAbvUnits = map[string]bool{
 
 // vibeIntensifiers are transparent to negation ("не очень сладкое"
 // negates сладкое, not очень).
+//
+//nolint:gochecknoglobals // Lookup table, never mutated.
 var vibeIntensifiers = map[string]bool{
 	"очень": true, "весьма": true, "совсем": true, "слишком": true, "прямо": true,
 }
@@ -56,6 +71,7 @@ func vibeParseQuery(text string) ([]string, vibeConstraints) {
 	toks := vibeSplit(text)
 	consumed := make([]bool, len(toks))
 	parseVibePrices(toks, consumed, &vc)
+	parseVibeBareSums(toks, consumed, &vc)
 	parseVibeAbv(toks, consumed, &vc)
 	parseVibeVintage(toks, consumed, &vc)
 	parseVibeNegations(toks, consumed, &vc)
@@ -77,6 +93,7 @@ func vibeScanAbvSymbols(text string) int {
 	for i := 0; i < len(rs); {
 		if rs[i] < '0' || rs[i] > '9' {
 			i++
+
 			continue
 		}
 		j := i
@@ -88,12 +105,14 @@ func vibeScanAbvSymbols(text string) int {
 			k++
 		}
 		if k < len(rs) && (rs[k] == '%' || rs[k] == '°') {
-			if f, err := strconv.ParseFloat(strings.Replace(string(rs[i:j]), ",", ".", 1), 64); err == nil && f > 0 && f <= 100 {
+			f, ferr := strconv.ParseFloat(strings.Replace(string(rs[i:j]), ",", ".", 1), 64)
+			if ferr == nil && f > 0 && f <= 100 {
 				if bp := int(f*100 + 0.5); bp > best {
 					best = bp
 				}
 			}
 			i = k + 1
+
 			continue
 		}
 		i = j
@@ -129,12 +148,46 @@ func parseVibePrices(toks []string, consumed []bool, vc *vibeConstraints) {
 			consumed[next] = true
 		}
 		if rub := num * mult; rub > 0 && rub <= 100_000_000 {
-			cap := rub * 100
-			if vc.MaxPrice == 0 || cap < vc.MaxPrice {
-				vc.MaxPrice = cap
+			parsed := rub * 100
+			if vc.MaxPrice == 0 || parsed < vc.MaxPrice {
+				vc.MaxPrice = parsed
 			}
 			// Consume the whole span: leader, number, multiplier, currency.
 			for k := i; k < next && k < len(toks); k++ {
+				consumed[k] = true
+			}
+		}
+	}
+}
+
+// parseVibeBareSums handles a sum without a leader ("вино 1000 рублей").
+// A bare number with a currency word is always a price (never a vintage):
+// the year rule only fires for standalone 4-digit numbers.
+func parseVibeBareSums(toks []string, consumed []bool, vc *vibeConstraints) {
+	for i := range toks {
+		if consumed[i] {
+			continue
+		}
+		num, next := parseVibeNumber(toks, consumed, i)
+		if num <= 0 || next >= len(toks) || consumed[next] {
+			continue
+		}
+		mult := int64(1)
+		if vibeThousandWords[toks[next]] {
+			mult = 1000
+			consumed[next] = true
+			next++
+		}
+		if next >= len(toks) || consumed[next] || !vibeCurrencyWords[toks[next]] {
+			continue
+		}
+		consumed[next] = true
+		if rub := num * mult; rub > 0 && rub <= 100_000_000 {
+			parsed := rub * 100
+			if vc.MaxPrice == 0 || parsed < vc.MaxPrice {
+				vc.MaxPrice = parsed
+			}
+			for k := i; k <= next && k < len(toks); k++ {
 				consumed[k] = true
 			}
 		}
@@ -184,6 +237,7 @@ func parseVibeAbv(toks []string, consumed []bool, vc *vibeConstraints) {
 		if num, ok := vibeAbvSuffixNumber(toks[i]); ok {
 			vc.MinAbv = max(vc.MinAbv, num)
 			consumed[i] = true
+
 			continue
 		}
 		if toks[i] == "крепче" {
@@ -195,6 +249,7 @@ func parseVibeAbv(toks []string, consumed []bool, vc *vibeConstraints) {
 					consumed[k] = true
 				}
 			}
+
 			continue
 		}
 		if num, next := parseVibeNumber(toks, consumed, i); num > 0 &&

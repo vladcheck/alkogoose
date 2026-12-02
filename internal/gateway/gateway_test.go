@@ -25,10 +25,21 @@ func newTestServer() *Server {
 	)
 	st.SeedProduct(
 		store.Product{
-			ID: "", SKU: "B-1", Name: "Craft Lager", Description: "",
-			Kind: "beer", Brand: "B", AbvBp: 0, VolumeMl: 0, VintageYear: 0,
-			PriceMinor: 200, Currency: "RUB", Tags: []string{"crisp", "party", "свежее", "вечеринка"},
-			PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
+			ID:          "",
+			SKU:         "B-1",
+			Name:        "Craft Lager",
+			Description: "",
+			Kind:        "beer",
+			Brand:       "B",
+			AbvBp:       0,
+			VolumeMl:    0,
+			VintageYear: 0,
+			PriceMinor:  200,
+			Currency:    "RUB",
+			Tags:        []string{"crisp", "party", "свежее", "вечеринка"},
+			PhotoURLs:   nil,
+			InStock:     true,
+			CreatedAt:   time.Time{},
 		},
 	)
 	st.SeedProduct(
