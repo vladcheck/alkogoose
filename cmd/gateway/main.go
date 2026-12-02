@@ -20,6 +20,7 @@ import (
 	"github.com/vladcheck/alkogoose/internal/events"
 	"github.com/vladcheck/alkogoose/internal/gateway"
 	"github.com/vladcheck/alkogoose/internal/store"
+	"github.com/vladcheck/alkogoose/internal/vibe"
 )
 
 func main() {
@@ -100,6 +101,12 @@ func serveGateway(ctx context.Context, stop context.CancelFunc, st seeder,
 		port = "8080"
 	}
 	srv := gateway.New(st, auth.NewManager(jwtSecret), webhookSecret)
+	if teiURL := os.Getenv("VIBE_TEI_URL"); teiURL != "" {
+		srv.VibeEmbedder = vibe.NewTEI(teiURL)
+		log.Printf("vibe: vector search enabled (TEI %s)", teiURL)
+	} else {
+		log.Print("vibe: dict-only mode (VIBE_TEI_URL empty)")
+	}
 	mux := http.NewServeMux()
 	gateway.MountStatic(mux, gateway.StaticFS(), srv.Handler())
 	addr := ":" + port

@@ -8,6 +8,7 @@ import (
 
 	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/store"
+	"github.com/vladcheck/alkogoose/internal/vibe"
 )
 
 // Server wires the Store, auth Manager, and HTTP routes.
@@ -15,12 +16,22 @@ type Server struct {
 	Store         store.Store
 	Auth          *auth.Manager
 	WebhookSecret string
-	mux           *http.ServeMux
+	// VibeEmbedder enables vector-augmented recommendations. Nil means
+	// dict-only mode (tests, memory store, TEI down).
+	VibeEmbedder vibe.Embedder
+	mux          *http.ServeMux
 }
 
 // New builds a Server and registers all routes.
 func New(st store.Store, am *auth.Manager, webhookSecret string) *Server {
-	s := &Server{Store: st, Auth: am, WebhookSecret: webhookSecret, mux: http.NewServeMux()}
+	// VibeEmbedder stays nil here: cmd/gateway sets it when VIBE_TEI_URL is configured.
+	s := &Server{
+		Store:         st,
+		Auth:          am,
+		WebhookSecret: webhookSecret,
+		VibeEmbedder:  nil,
+		mux:           http.NewServeMux(),
+	}
 	s.routes()
 
 	return s
