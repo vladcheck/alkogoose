@@ -76,14 +76,15 @@ describe("AdminUsersPage", () => {
     expect(await screen.findByText("Нет пользователей")).toBeInTheDocument();
   });
 
-  it("показывает ошибку бэкенда дословно", async () => {
+  it("показывает ошибку бэкенда общим сообщением", async () => {
     server.use(
       http.get("/v1/admin/users", () =>
         HttpResponse.json({ code: "internal", message: "boom-users" }, { status: 500 }),
       ),
     );
     renderPage();
-    expect(await screen.findByText("boom-users")).toBeInTheDocument();
+    // Unknown server failures map to the generic message (R1 B1), never raw text.
+    expect(await screen.findByText("Что-то пошло не так. Попробуйте ещё раз.")).toBeInTheDocument();
   });
 
   it("редиректит покупателя на главную", async () => {

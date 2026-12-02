@@ -26,7 +26,6 @@ export interface DeadLine {
  */
 export function extractStockConflict(e: unknown): DeadLine[] | null {
   if (!(e instanceof ApiError) || e.status !== 409) return null;
-  if (!["insufficient_stock", "stock_conflict", "out_of_stock"].includes(e.code)) return null;
   if (!isRecord(e.detail)) return null;
   // ApiError keeps the whole body in `detail`; the lines live either
   // top-level or one `detail` nesting down.
@@ -48,6 +47,19 @@ export function extractStockConflict(e: unknown): DeadLine[] | null {
   }
   return out.length > 0 ? out : null;
 }
+
+/**
+ * Pull the suggested slot out of a 409 `slot_busy` response (`detail.suggested_slot`). Returns
+ * undefined when the error is not a slot conflict or carries no hint.
+ */
+export function extractSuggestedSlot(e: unknown): string | undefined {
+  if (!(e instanceof ApiError) || e.status !== 409 || e.code !== "slot_busy") return undefined;
+  const detail: unknown = e.detail;
+  if (typeof detail !== "object" || detail === null) return undefined;
+  if (!("suggested_slot" in detail)) return undefined;
+  const slot: unknown = detail.suggested_slot;
+  return typeof slot === "string" ? slot : undefined;
+}
 export function OrderPage(): ReactNode {
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -59,6 +71,7 @@ export function OrderPage(): ReactNode {
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [deadLines, setDeadLines] = useState<DeadLine[] | null>(null);
   const [unpayable, setUnpayable] = useState(false);
+  const [recreateSlot, setRecreateSlot] = useState<string | null>(null);
 
   const load = useCallback(
     async (orderId: string): Promise<void> => {
@@ -67,6 +80,7 @@ export function OrderPage(): ReactNode {
       // its pay button.
       setUnpayable(false);
       setDeadLines(null);
+      setRecreateSlot(null);
       setPaymentUrl(null);
       setError(null);
       try {
@@ -157,11 +171,25 @@ export function OrderPage(): ReactNode {
     if (!order) return;
     setBusy(true);
     setError(null);
+    setRecreateSlot(null);
     try {
       const fresh = await recreateOrder(client, id, { slot: order.slot });
       await navigate(`/orders/${fresh.id}`);
     } catch (e) {
-      setError(errorMessage(e));
+      // Same conflict surface as the create path: a lost race at recreate
+      // names the dead lines or offers the suggested slot instead of a flat
+      // generic banner.
+      const conflict = extractStockConflict(e);
+      const suggested = extractSuggestedSlot(e);
+      if (conflict) {
+        setDeadLines(conflict);
+        setError(null);
+      } else if (suggested) {
+        setRecreateSlot(suggested);
+        setError(null);
+      } else {
+        setError(errorMessage(e));
+      }
     } finally {
       setBusy(false);
     }
@@ -260,6 +288,11 @@ export function OrderPage(): ReactNode {
           <Button data-testid="order-recreate" loading={busy} onClick={() => void recreate()}>
             Создать заказ заново без недоступных
           </Button>
+          {recreateSlot ? (
+            <div data-testid="recreate-slot-busy" role="alert">
+              <p>Слот занят. Предлагаем: {recreateSlot}</p>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

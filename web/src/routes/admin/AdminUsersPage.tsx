@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { ApiError, createClient } from "@/api/client";
+import { createClient } from "@/api/client";
+import { friendlyError } from "@/api/errors";
 import type { ApiClient } from "@/api/client";
 import { adminAssignRole, adminGetUser, adminListUsers } from "@/api/endpoints";
 import type { Page, Profile, Role, User } from "@/api/types";
 import { getTestClient } from "@/auth/session";
-import { loadTokens } from "@/auth/storage";
+import { loadTokens, saveTokens } from "@/auth/storage";
 import { useToast } from "@/ui/components";
 import { Badge } from "@/ui/components";
 import { Banner } from "@/ui/components";
@@ -25,14 +26,13 @@ function client(): ApiClient {
       baseUrl: import.meta.env["VITE_API_BASE"] ?? "/v1",
       getAccess: () => loadTokens()?.access_token ?? null,
       getRefresh: () => loadTokens()?.refresh_token ?? null,
+      onRefreshed: (t) => saveTokens(t),
     })
   );
 }
 
 function apiMessage(err: unknown): string {
-  if (err instanceof ApiError) return err.message;
-  if (err instanceof Error) return err.message;
-  return "Неизвестная ошибка";
+  return friendlyError(err);
 }
 
 function isRole(value: string): value is Role {

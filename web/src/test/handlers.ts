@@ -3,7 +3,6 @@ import { http, HttpResponse } from "msw";
 import type { HttpHandler } from "msw";
 import { setupServer } from "msw/node";
 import type {
-  Address,
   Cart,
   MeAggregate,
   Occasion,
@@ -161,22 +160,13 @@ export function buildHandlers(state: ServerState): HttpHandler[] {
         ...(fullName ? { full_name: fullName } : {}),
       });
     }),
-    http.post("/v1/me/addresses", async ({ request }) => {
-      const body: unknown = await request.json();
-      const addr: Address = makeAddress("a-new", {
-        label: stringField(body, "label"),
-        line: stringField(body, "line"),
-      });
-      return HttpResponse.json(addr, { status: 201 });
-    }),
     http.delete("/v1/me/addresses/:id", () => new HttpResponse(null, { status: 204 })),
     http.get("/v1/users/:id", ({ params }) =>
       HttpResponse.json(makeUserPublic(String(params["id"]))),
     ),
     http.post("/v1/uploads", () => HttpResponse.json(makeUpload(), { status: 201 })),
     http.delete("/v1/uploads/:id", () => new HttpResponse(null, { status: 204 })),
-    http.put("/v1/uploads/:id/blob", () => new HttpResponse(null, { status: 204 })),
-    http.post("/v1/uploads/:id/confirm", ({ params }) =>
+    http.put("/v1/uploads/:id/blob", ({ params }) =>
       HttpResponse.json(makeMediaConfirm(String(params["id"]))),
     ),
     http.get("/v1/catalog", () =>
@@ -191,16 +181,35 @@ export function buildHandlers(state: ServerState): HttpHandler[] {
     http.get("/v1/cart", () => HttpResponse.json(state.cart)),
     http.put("/v1/cart", async ({ request }) => {
       const body: unknown = await request.json();
-      const rawItems: unknown = isRecord(body) ? body["items"] : undefined;
+      if (!isRecord(body) || !Array.isArray(body["items"])) {
+        return HttpResponse.json(
+          { code: "bad_request", message: "items must be an array" },
+          { status: 400 },
+        );
+      }
+      const rawItems: unknown = body["items"];
       const items: { product_id: string; qty: number }[] = [];
       if (Array.isArray(rawItems)) {
         for (const rawItem of rawItems) {
           const item: unknown = rawItem;
-          if (isCartItem(item)) items.push(item);
+          // Live rejects malformed lines and unknown products with 400
+          // instead of silently dropping them.
+          if (!isCartItem(item)) {
+            return HttpResponse.json(
+              { code: "bad_request", message: "invalid cart line" },
+              { status: 400 },
+            );
+          }
+          if (item.product_id.startsWith("unknown-")) {
+            return HttpResponse.json(
+              { code: "unknown_product", message: `unknown product: ${item.product_id}` },
+              { status: 400 },
+            );
+          }
+          items.push(item);
         }
       }
-      const shopId =
-        isRecord(body) && typeof body["shop_id"] === "string" ? body["shop_id"] : undefined;
+      const shopId = typeof body["shop_id"] === "string" ? body["shop_id"] : undefined;
       state.cart = makeCart(
         items.map((i) => ({ ...i, card: makeProductCard(i.product_id) })),
         shopId ?? state.cart.shop_id ?? undefined,
@@ -244,10 +253,33 @@ export function buildHandlers(state: ServerState): HttpHandler[] {
     http.get("/v1/vibe/occasions", () => HttpResponse.json({ occasions: state.occasions })),
     http.post("/v1/orders", async ({ request }) => {
       const body: unknown = await request.json();
+      const slot = stringField(body, "slot");
+      // Conflict sentinels mirror the live 409 shapes so the create-path
+      // conflict UI has default-MSW coverage (no per-test server.use needed).
+      if (slot === "slot-busy-sentinel") {
+        return HttpResponse.json(
+          {
+            code: "slot_busy",
+            message: "slot is busy",
+            suggested_slot: "18:00–20:00",
+          },
+          { status: 409 },
+        );
+      }
+      if (slot === "stock-conflict-sentinel") {
+        return HttpResponse.json(
+          {
+            code: "stock_conflict",
+            message: "insufficient stock",
+            dead_lines: [{ product_id: "p-1", name: "Виски", want: 2, have: 0 }],
+          },
+          { status: 409 },
+        );
+      }
       return HttpResponse.json(
         makeOrder("o-new", {
           address_line: stringField(body, "address_line"),
-          slot: stringField(body, "slot"),
+          slot,
         }),
         { status: 201 },
       );
@@ -262,12 +294,38 @@ export function buildHandlers(state: ServerState): HttpHandler[] {
       HttpResponse.json(makeOrder(String(params["id"]), undefined, "cancelled")),
     ),
     http.post("/v1/orders/:id/pay", ({ params }) => {
+      if (params["id"] === "o-pay-stock") {
+        return HttpResponse.json(
+          {
+            code: "stock_conflict",
+            message: "insufficient stock",
+            dead_lines: [{ product_id: "p-1", name: "Виски", want: 2, have: 0 }],
+          },
+          { status: 409 },
+        );
+      }
       const p = makePayment("pay-1", String(params["id"]));
       return HttpResponse.json({ payment: p, payment_url: "https://pay.example/p/pay-1" });
     }),
-    http.post("/v1/orders/:id/recreate", () =>
-      HttpResponse.json(makeOrder("o-recreated"), { status: 201 }),
-    ),
+    http.post("/v1/orders/:id/recreate", ({ params }) => {
+      if (params["id"] === "o-recreate-busy") {
+        return HttpResponse.json(
+          { code: "slot_busy", message: "slot is busy", suggested_slot: "18:00–20:00" },
+          { status: 409 },
+        );
+      }
+      if (params["id"] === "o-recreate-stock") {
+        return HttpResponse.json(
+          {
+            code: "stock_conflict",
+            message: "insufficient stock",
+            dead_lines: [{ product_id: "p-9", name: "Коньяк", want: 2, have: 0 }],
+          },
+          { status: 409 },
+        );
+      }
+      return HttpResponse.json(makeOrder("o-recreated"), { status: 201 });
+    }),
     http.get("/v1/admin/users", () =>
       HttpResponse.json({ users: state.users, page: makePage(1, 20, state.users.length) }),
     ),

@@ -74,6 +74,8 @@ export interface CartItem {
 export interface Cart {
   /** Shop the cart is bound to; absent until the buyer picks a shop. */
   shop_id?: string | null;
+  /** Server snapshot of the bound shop (swagger Cart.shop); may be absent. */
+  shop?: Shop | null;
   items: CartItem[];
   total: Money;
 }

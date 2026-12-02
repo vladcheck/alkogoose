@@ -56,7 +56,7 @@ describe("LoginPage", () => {
     await user.type(screen.getByLabelText("Пароль"), "wrong");
     await user.click(screen.getByRole("button", { name: "Войти" }));
     await waitFor(() =>
-      expect(screen.getByTestId("login-error")).toHaveTextContent("bad credentials"),
+      expect(screen.getByTestId("login-error")).toHaveTextContent("Неверный email или пароль"),
     );
     expect(screen.queryByTestId("home")).not.toBeInTheDocument();
   });

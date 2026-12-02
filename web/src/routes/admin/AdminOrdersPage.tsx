@@ -1,11 +1,12 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { ApiError, createClient } from "@/api/client";
+import { createClient } from "@/api/client";
+import { friendlyError } from "@/api/errors";
 import type { ApiClient } from "@/api/client";
 import { adminRefund, adminSetOrderStatus } from "@/api/endpoints";
 import type { Order, OrderStatus, Payment } from "@/api/types";
 import { getTestClient } from "@/auth/session";
-import { loadTokens } from "@/auth/storage";
+import { loadTokens, saveTokens } from "@/auth/storage";
 import { useToast } from "@/ui/components";
 import { Banner } from "@/ui/components";
 import { Button } from "@/ui/components";
@@ -20,14 +21,13 @@ function client(): ApiClient {
       baseUrl: import.meta.env["VITE_API_BASE"] ?? "/v1",
       getAccess: () => loadTokens()?.access_token ?? null,
       getRefresh: () => loadTokens()?.refresh_token ?? null,
+      onRefreshed: (t) => saveTokens(t),
     })
   );
 }
 
 function apiMessage(err: unknown): string {
-  if (err instanceof ApiError) return err.message;
-  if (err instanceof Error) return err.message;
-  return "Неизвестная ошибка";
+  return friendlyError(err);
 }
 
 const STATUSES: OrderStatus[] = [
@@ -79,14 +79,21 @@ export function AdminOrdersPage(): ReactNode {
       setError("введите id заказа");
       return;
     }
+    const raw = refundAmount.trim();
+    if (raw !== "" && !/^\d+$/.test(raw)) {
+      setError(
+        "Введите корректную сумму в копейках (целое число) или оставьте пусто для полного возврата",
+      );
+      return;
+    }
     setError("");
     setRefundBusy(true);
     try {
-      const amount = refundAmount.trim() === "" ? undefined : Number(refundAmount);
+      const amount = raw === "" ? undefined : Number(raw);
       const payment = await adminRefund(
         client(),
         orderId.trim(),
-        amount !== undefined && Number.isFinite(amount) ? { amount_minor: amount } : undefined,
+        amount === undefined ? undefined : { amount_minor: amount },
       );
       setRefundResult(payment);
       setRefundConfirm(false);
@@ -132,7 +139,24 @@ export function AdminOrdersPage(): ReactNode {
           inputMode="numeric"
           onChange={(e) => setRefundAmount(e.target.value)}
         />
-        <Button variant="danger" data-testid="refund-submit" onClick={() => setRefundConfirm(true)}>
+        <Button
+          variant="danger"
+          data-testid="refund-submit"
+          onClick={() => {
+            if (!orderId.trim()) {
+              setError("введите id заказа");
+              return;
+            }
+            if (refundAmount.trim() !== "" && !/^\d+$/.test(refundAmount.trim())) {
+              setError(
+                "Введите корректную сумму в копейках (целое число) или оставьте пусто для полного возврата",
+              );
+              return;
+            }
+            setError("");
+            setRefundConfirm(true);
+          }}
+        >
           Вернуть деньги
         </Button>
       </form>

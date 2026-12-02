@@ -119,7 +119,10 @@ describe("CatalogPage", () => {
     expect(await screen.findByTestId("cart-count-p-1")).toHaveTextContent("2");
     await user.click(screen.getByTestId("card-decr-p-1"));
     await waitFor(() => expect(screen.getByTestId("cart-count-p-1")).toHaveTextContent("1"));
+    // Decrement at qty 1 clamps (R1 C11): removal is the explicit remove button.
     await user.click(screen.getByTestId("card-decr-p-1"));
+    expect(screen.getByTestId("cart-count-p-1")).toHaveTextContent("1");
+    await user.click(screen.getByTestId("card-remove-p-1"));
     await waitFor(() => expect(screen.queryByTestId("cart-count-p-1")).not.toBeInTheDocument());
     expect(screen.getByTestId("add-to-cart-p-1")).toBeInTheDocument();
   });
@@ -183,7 +186,10 @@ describe("CatalogPage", () => {
     );
     const user = userEvent.setup();
     renderCatalog();
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("упало"));
+    // Unknown server failures map to the generic message (R1 B1), never raw text.
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Не удалось загрузить каталог"),
+    );
     server.resetHandlers();
     await user.click(screen.getByTestId("banner-retry"));
     await waitFor(() => expect(screen.getByTestId("catalog-grid")).toBeInTheDocument());

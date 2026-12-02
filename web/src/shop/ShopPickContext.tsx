@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { Shop } from "@/api/types";
-import { ApiError } from "@/api/client";
 import { setCartShop } from "@/api/endpoints";
+import { friendlyError, GENERIC_ERROR } from "@/api/errors";
 import { usePrivateClient } from "@/routes/private/client";
 import { useSession } from "@/auth/session";
 import { Banner } from "@/ui/components";
@@ -54,7 +54,8 @@ export function ShopPickProvider({ children }: { children: ReactNode }): ReactNo
         afterPickRef.current = null;
         after?.();
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : "Не удалось сменить магазин");
+        // Never render raw server/DB text (R1 B1): unknown failures map to generic.
+        setError(friendlyError(e, GENERIC_ERROR));
       } finally {
         setBusy(false);
       }

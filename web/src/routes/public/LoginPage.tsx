@@ -2,8 +2,16 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import type { ReactNode } from "react";
 
+import { friendlyError } from "@/api/errors";
 import { useSession } from "@/auth/session";
 import { Button, TextInput } from "@/ui/components";
+import { isEmailLike } from "@/routes/public/RegisterPage";
+
+/** Register URL preserving the login deep link (R1 B3); only same-origin paths survive. */
+export function registerHref(next: string | null): string {
+  if (next && next.startsWith("/")) return `/register?next=${encodeURIComponent(next)}`;
+  return "/register";
+}
 
 export function LoginPage(): ReactNode {
   const { login } = useSession();
@@ -19,13 +27,17 @@ export function LoginPage(): ReactNode {
       setError("Заполните email и пароль");
       return;
     }
+    if (!isEmailLike(email)) {
+      setError("Введите корректный email");
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
       await login(email.trim(), password);
       await navigate(params.get("next") ?? "/", { replace: true });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Не удалось войти");
+      setError(friendlyError(err, "Не удалось войти"));
     } finally {
       setBusy(false);
     }
@@ -64,7 +76,7 @@ export function LoginPage(): ReactNode {
         </Button>
       </form>
       <p>
-        Нет аккаунта? <Link to="/register">Создать аккаунт</Link>
+        Нет аккаунта? <Link to={registerHref(params.get("next"))}>Создать аккаунт</Link>
       </p>
     </div>
   );

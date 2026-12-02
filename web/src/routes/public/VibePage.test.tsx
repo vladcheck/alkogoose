@@ -60,7 +60,10 @@ describe("VibePage", () => {
     renderVibe();
     await user.type(screen.getByTestId("vibe-text"), "вечер");
     await user.click(screen.getByRole("button", { name: "Подобрать" }));
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("вайб сломался"));
+    // Unknown server codes map to the generic message (R1 B1): never raw text.
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Не удалось подобрать"),
+    );
   });
 
   it("валидация пустого запроса", async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { createOrder, getCart, getOrder, payOrder, setCartShop } from "@/api/endpoints";
@@ -10,25 +10,13 @@ import "./CheckoutPage.css";
 import { usePrivateClient, errorMessage } from "@/routes/private/client";
 import { useShopPick } from "@/shop/ShopPickContext";
 import type { DeadLine } from "@/routes/private/OrderPage";
-import { extractStockConflict } from "@/routes/private/OrderPage";
+import { extractStockConflict, extractSuggestedSlot } from "@/routes/private/OrderPage";
 const SLOTS = ["10:00–12:00", "12:00–14:00", "14:00–16:00", "16:00–18:00", "18:00–20:00"];
 
 async function sleep(ms: number): Promise<unknown> {
   const { promise, resolve } = Promise.withResolvers<unknown>();
   setTimeout(() => resolve(undefined), ms);
   return promise;
-}
-
-/**
- * Slot hint from a 409 `slot_busy` response (`detail.suggested_slot`). Reads one documented field
- * through a type guard instead of asserting.
- */
-function extractSuggestedSlot(e: ApiError): string | undefined {
-  const detail: unknown = e.detail;
-  if (typeof detail !== "object" || detail === null) return undefined;
-  if (!("suggested_slot" in detail)) return undefined;
-  const slot: unknown = detail.suggested_slot;
-  return typeof slot === "string" ? slot : undefined;
 }
 function namesList(conflict: { name: string }[]): string {
   return `Нет в наличии: ${conflict.map((d) => d.name).join(", ")}`;
@@ -39,6 +27,8 @@ function namesList(conflict: { name: string }[]): string {
  * read-only and there is no address step on the order path — only the pickup window (slot) is
  * chosen.
  */
+const PENDING_ORDER_KEY = "checkout:pending-order-id";
+
 export function CheckoutPage(): ReactNode {
   const client = usePrivateClient();
   const navigate = useNavigate();
@@ -47,13 +37,14 @@ export function CheckoutPage(): ReactNode {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [slot, setSlot] = useState(SLOTS[0]);
-  const [orderId, setOrderId] = useState<string | null>(null);
+  const [orderId, setOrderId] = useState<string | null>(() =>
+    sessionStorage.getItem(PENDING_ORDER_KEY),
+  );
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [suggestedSlot, setSuggestedSlot] = useState<string | null>(null);
   const [payConflict, setPayConflict] = useState<DeadLine[] | null>(null);
-
   useEffect(() => {
     let alive = true;
     async function loadCart(): Promise<void> {
@@ -73,12 +64,42 @@ export function CheckoutPage(): ReactNode {
       alive = false;
     };
   }, [client]);
+  // A reload (or nav-away-back) wipes mount-scoped orderId and would invite a
+  // duplicate create. Recover the pending created order only when the mount
+  // itself carries one (restored from storage below): if it is still payable,
+  // point at it; otherwise drop the stale pointer so the form (with its own
+  // guards) renders again. In-session creates skip this fetch — the pay block
+  // is already showing.
+  const initialOrderId = useRef(orderId);
+  useEffect(() => {
+    let alive = true;
+    async function recover(id: string | null): Promise<void> {
+      if (id === null) return;
+      try {
+        const o = await getOrder(client, id);
+        if (!alive) return;
+        if (o.status !== "created" && o.status !== "payment_pending") {
+          sessionStorage.removeItem(PENDING_ORDER_KEY);
+          setOrderId(null);
+        }
+      } catch {
+        if (!alive) return;
+        sessionStorage.removeItem(PENDING_ORDER_KEY);
+        setOrderId(null);
+      }
+    }
+    void recover(initialOrderId.current);
+    return (): void => {
+      alive = false;
+    };
+  }, [client]);
 
   if (loading) return <Skeleton />;
   if (!cart) return <Banner tone="error" message={error ?? "Неизвестная ошибка"} />;
   if (cart.items.length === 0) return <Navigate to="/cart" replace />;
 
   async function create(): Promise<void> {
+    if (busy) return;
     if (!picked) {
       setError("Выберите магазин для самовывоза");
       return;
@@ -99,13 +120,18 @@ export function CheckoutPage(): ReactNode {
       // server cart cannot 422.
       if (cartShopId !== picked.id) await setCartShop(client, picked.id);
       const order = await createOrder(client, { slot });
+      sessionStorage.setItem(PENDING_ORDER_KEY, order.id);
       setOrderId(order.id);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409 && e.code === "slot_busy") {
+        // One banner for one condition: the suggested-slot block carries the
+        // recovery action, so the generic error banner stays out of the way.
         setSuggestedSlot(extractSuggestedSlot(e) ?? null);
+        setError(null);
+      } else {
+        const conflict = extractStockConflict(e);
+        setError(conflict ? namesList(conflict) : errorMessage(e));
       }
-      const conflict = extractStockConflict(e);
-      setError(conflict ? namesList(conflict) : errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -142,6 +168,7 @@ export function CheckoutPage(): ReactNode {
       async function poll(attempt: number): Promise<boolean> {
         const o = await getOrder(client, pendingOrderId);
         if (o.status === "paid") {
+          sessionStorage.removeItem(PENDING_ORDER_KEY);
           await navigate(`/orders/${pendingOrderId}`);
           return true;
         }
@@ -219,7 +246,7 @@ export function CheckoutPage(): ReactNode {
             <div data-testid="checkout-summary" className="checkout-section">
               {lines}
             </div>
-            <Button type="submit" loading={busy} className="checkout-submit">
+            <Button type="submit" loading={busy} disabled={busy} className="checkout-submit">
               Создать заказ
             </Button>
           </form>
@@ -236,7 +263,10 @@ export function CheckoutPage(): ReactNode {
         <div data-testid="checkout-pay" className="order-summary">
           <div className="checkout-section">{lines}</div>
           <p className="checkout-order-number">
-            Номер заказа: <span className="checkout-order-id">{orderId}</span>
+            Номер заказа: <span className="checkout-order-id">{orderId}</span>{" "}
+            <Link to={`/orders/${orderId}`} data-testid="checkout-order-link">
+              Перейти к заказу
+            </Link>
           </p>
           <div className="checkout-pay-row">
             <Button loading={paying} onClick={() => void pay()} className="checkout-pay-button">

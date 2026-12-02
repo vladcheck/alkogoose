@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import { createClient } from "@/api/client";
 import type { ApiClient } from "@/api/client";
+import { friendlyError } from "@/api/errors";
 import { getTestClient } from "@/auth/session";
-import { loadTokens } from "@/auth/storage";
+import { loadTokens, saveTokens } from "@/auth/storage";
 
 /** Test seam first, production client fallback (mirrors SessionProvider). */
 export function usePrivateClient(): ApiClient {
@@ -13,10 +14,12 @@ export function usePrivateClient(): ApiClient {
       baseUrl: import.meta.env["VITE_API_BASE"] ?? "/v1",
       getAccess: () => loadTokens()?.access_token ?? null,
       getRefresh: () => loadTokens()?.refresh_token ?? null,
+      onRefreshed: (t) => saveTokens(t),
     });
   }, []);
 }
 
+/** Never surface raw server/DB text: unknown failures map to a generic message. */
 export function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : "Неизвестная ошибка";
+  return friendlyError(e);
 }

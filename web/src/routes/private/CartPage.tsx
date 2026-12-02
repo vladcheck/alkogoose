@@ -69,12 +69,11 @@ export function CartPage(): ReactNode {
 
   function changeQty(productId: string, delta: number): void {
     if (!cart) return;
-    const items = cart.items
-      .map((i) => ({
-        product_id: i.product_id,
-        qty: i.qty + (i.product_id === productId ? delta : 0),
-      }))
-      .filter((i) => i.qty >= 1);
+    // Decrement at qty 1 stays at 1: removal is removeLine's explicit job (R1 C11).
+    const items = cart.items.map((i) => ({
+      product_id: i.product_id,
+      qty: Math.max(1, i.qty + (i.product_id === productId ? delta : 0)),
+    }));
     void putItems(items);
   }
 

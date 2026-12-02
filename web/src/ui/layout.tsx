@@ -111,7 +111,7 @@ export function SiteLayout(): ReactNode {
 }
 
 function SiteFrame(): ReactNode {
-  const { cart, profile, status } = useSession();
+  const { cart, logout, profile, status } = useSession();
   const count = cart?.items.reduce((n, i) => n + i.qty, 0) ?? 0;
   return (
     <div data-testid="site-layout">
@@ -141,25 +141,30 @@ function SiteFrame(): ReactNode {
               Войти
             </Link>
           ) : (
-            <Link to="/profile" data-testid="nav-profile" aria-label="Мои данные">
-              {profile?.avatar_url ? (
-                <img
-                  src={profile.avatar_url}
-                  alt=""
-                  width={32}
-                  height={32}
-                  style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover" }}
-                />
-              ) : (
-                <img
-                  src="/img/avatar-placeholder.svg"
-                  alt="аватар"
-                  width={32}
-                  height={32}
-                  style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover" }}
-                />
-              )}
-            </Link>
+            <>
+              <Link to="/profile" data-testid="nav-profile" aria-label="Мои данные">
+                {profile?.avatar_url ? (
+                  <img
+                    src={profile.avatar_url}
+                    alt=""
+                    width={32}
+                    height={32}
+                    style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover" }}
+                  />
+                ) : (
+                  <img
+                    src="/img/avatar-placeholder.svg"
+                    alt="аватар"
+                    width={32}
+                    height={32}
+                    style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover" }}
+                  />
+                )}
+              </Link>
+              <Button variant="ghost" data-testid="nav-logout" onClick={() => void logout()}>
+                Выйти
+              </Button>
+            </>
           )}
         </nav>
       </header>
