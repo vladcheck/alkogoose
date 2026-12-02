@@ -29,7 +29,7 @@ const (
 // are logged and marked published so poison never loops; publish failures
 // leave the row (and the rest of the batch) unmarked for the next round.
 // Mark failures mean the next claim returns the same rows, so a row can be
-// published twice (at-least-once; the audit key collapses the duplicate).
+// published twice (at-least-once; the duplicate lands as a second audit row, tolerated per spec).
 // Empty claims and store errors back off exponentially (base 200ms, cap 30s,
 // ±20% jitter) instead of hot-spinning.
 func RunRelay(ctx context.Context, src OutboxSource, pub Publisher, logger *log.Logger) error {
