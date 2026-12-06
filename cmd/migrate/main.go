@@ -24,6 +24,7 @@ import (
 	"strconv"
 
 	"github.com/vladcheck/alkogoose/db"
+	"github.com/vladcheck/alkogoose/internal/svcboot"
 )
 
 func main() {
@@ -47,14 +48,8 @@ var (
 )
 
 func dsnFromEnv() (string, error) {
-	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
+	if dsn := svcboot.DSNFromEnv(); dsn != "" {
 		return dsn, nil
-	}
-	for _, k := range []string{"PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE"} {
-		if os.Getenv(k) != "" {
-			// Empty DSN: the pgx driver picks up the PG* environment itself.
-			return "", nil
-		}
 	}
 
 	return "", errEmptyDSN

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Kafka outbox e2e (Task 5): compose db+kafka+gateway, buyer flow covering all
-# 5 publish points, console-consumer + event_audit checks, consumer restart,
-# broker-down survival. Prints PASS:/FAIL: per check, exit 0 only if all pass.
+# Kafka outbox e2e (Task 5): isolated compose project (db+kafka+gateway),
+# buyer flow covering all 5 publish points, console-consumer + event_audit
+# checks, consumer restart, broker-down survival. The gateway runs embedded
+# (IDENTITY_URL empty): relay+consumer logic is shared with the split
+# services, topology is covered by microservices-e2e.sh.
+# Prints PASS:/FAIL: per check, exit 0 only if all pass.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 
-BASE="${BASE:-http://localhost:8080}"
+BASE="${BASE:-http://localhost:29080}"
 PASS=0; FAIL=0
 pass() { echo "PASS: $1"; PASS=$((PASS + 1)); }
 fail() { echo "FAIL: $1"; FAIL=$((FAIL + 1)); }
@@ -16,23 +19,38 @@ done
 : "${POSTGRES_USER:=alkogoose}"
 : "${POSTGRES_DB:=alkogoose}"
 export WEBHOOK_SECRET="${WEBHOOK_SECRET:-$(python3 -c 'import secrets; print(secrets.token_hex(16))')}"
-# Host :8080 is taken by an unrelated stand: publish the e2e gateway on
-# :18080 via a temp override file (kept out of the repo). The override also
-# carries DATABASE_URL (the compose file's explicit mapping wins over an
-# exported variable) and WEBHOOK_SECRET (absent from compose entirely).
+# Own compose project: never touches the dev stack's containers, volumes or
+# consumer offsets. Host :8080/:18080 are taken by unrelated stands, so the
+# e2e gateway publishes on :29080 via a temp override file (kept out of the
+# repo). The override also carries DATABASE_URL (the compose file's explicit
+# mapping wins over an exported variable), WEBHOOK_SECRET (orders-only in
+# split mode), IDENTITY_URL="" (force embedded gateway) and a per-run
+# consumer group (fresh offsets every run).
 # Assumes dev-only secrets have no double-quote/backslash.
+TS=$(date +%s)
+export COMPOSE_PROJECT_NAME="e2e-outbox-stand"
 OVR=/tmp/kafka-outbox-e2e.override.yml
 {
 echo 'services:'
+echo '  db:'
+echo '    ports: !override'
+echo '      - "55433:5432"'
+echo '  kafka:'
+echo '    ports: !override'
+echo '      - "19094:9094"'
 echo '  gateway:'
 echo '    ports: !override'
-echo '      - "18080:8080"'
+echo '      - "29080:8080"'
 echo '    environment:'
 echo "      DATABASE_URL: \"postgres://$POSTGRES_USER:$POSTGRES_PASSWORD@db:5432/${E2E_DB:-alkogoose_e2e}?sslmode=disable\""
 echo "      WEBHOOK_SECRET: \"$WEBHOOK_SECRET\""
+echo '      IDENTITY_URL: ""'
+echo "      KAFKA_GROUP_ID: \"e2e-audit-$TS\""
+echo '      KAFKA_BROKERS: "kafka:9092"'
 } > "$OVR"
 export COMPOSE_FILE="$PWD/docker-compose.yml:$OVR"
-export BASE="http://localhost:18080"
+export COMPOSE_PROFILES=frontend
+export BASE="http://localhost:29080"
 
 PSQLA="docker compose exec -T -e PGPASSFILE=/tmp/e2e-pgpass db psql -h localhost -U $POSTGRES_USER -d postgres -tAX -c"
 PSQL="docker compose exec -T -e PGPASSFILE=/tmp/e2e-pgpass db psql -h localhost -U $POSTGRES_USER -d ${E2E_DB:-alkogoose_e2e} -tAX -c"
@@ -58,7 +76,7 @@ $PSQLA "DROP DATABASE IF EXISTS ${E2E_DB:-alkogoose_e2e} WITH (FORCE);" >/dev/nu
 $PSQLA "CREATE DATABASE ${E2E_DB:-alkogoose_e2e};" >/dev/null || { echo "FAIL: create e2e db"; exit 1; }
 # Always recreate: the image may be rebuilt above and the database is fresh,
 # so a reused container would serve stale code or a dropped database.
-if ! docker compose up -d --force-recreate gateway > /tmp/e2e-up.log 2>&1; then tail -5 /tmp/e2e-up.log; echo "FAIL: compose up gateway"; exit 1; fi
+if ! docker compose up -d --no-deps --force-recreate gateway > /tmp/e2e-up.log 2>&1; then tail -5 /tmp/e2e-up.log; echo "FAIL: compose up gateway"; exit 1; fi
 for _ in $(seq 1 45); do
   [ "$($CURL -o /dev/null -w '%{http_code}' "$BASE/v1/catalog")" = "200" ] && break
   sleep 2
@@ -70,7 +88,6 @@ sleep 8
 
 jget() { python3 -c "import sys,json; print(json.load(sys.stdin)$1)"; }
 
-TS=$(date +%s)
 EMAIL="e2e-$TS@x.t"
 E2E_PW=$(python3 -c "import secrets; print(secrets.token_hex(16))")
 REG=$($CURL -X POST "$BASE/v1/auth/register" -H 'Content-Type: application/json' \

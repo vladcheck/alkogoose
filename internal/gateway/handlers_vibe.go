@@ -303,17 +303,19 @@ func (s *Server) EnsureVibeIndexed(
 	return 0, err
 }
 
-// refreshVibeEmbedding re-indexes one product after a write. Best effort:
-// failures never fail the admin request (dict-only mode keeps serving).
-func (s *Server) refreshVibeEmbedding(ctx context.Context, productID string) {
+// refreshVibeEmbedding re-indexes one product after a write. Callers
+// decide the failure policy: admin writes ignore the error (dict-only
+// mode keeps serving), the catalog consumer retries via redelivery.
+func (s *Server) refreshVibeEmbedding(ctx context.Context, productID string) error {
 	if s.VibeEmbedder == nil {
-		return
+		return nil
 	}
 	st, ok := s.Store.(vibe.ProductStore)
 	if !ok {
-		return
+		return nil
 	}
-	_ = vibe.RefreshProduct(ctx, s.VibeEmbedder, st, productID)
+
+	return vibe.RefreshProduct(ctx, s.VibeEmbedder, st, productID)
 }
 
 type recommendScored struct {

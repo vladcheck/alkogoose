@@ -67,28 +67,158 @@ services:
       interval: 10s
       timeout: 5s
       retries: 30
+  # ADR-0005: one-shot schema migration; every Go service waits for it.
+  migrate:
+    profiles: ["frontend"]
+    build: .
+    command: ["/app/bin/migrate", "up"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: [.env]
+    environment:
+      PGHOST: db
+
+  identity:
+    profiles: ["frontend"]
+    build: .
+    command: ["/app/bin/identity"]
+    ports:
+      - "8081:8081"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    env_file: [.env]
+    environment:
+      PGHOST: db
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      SEED_ADMIN: ${SEED_ADMIN:-1}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_BUYER_PASSWORD: ${SEED_BUYER_PASSWORD:-}
+      PORT: "8081"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8081/telemetry-config || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  catalog:
+    profiles: ["frontend"]
+    build: .
+    command: ["/app/bin/catalog"]
+    ports:
+      - "8082:8082"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+    env_file: [.env]
+    environment:
+      PGHOST: db
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:9092}
+      KAFKA_CATALOG_TOPIC: ${KAFKA_CATALOG_TOPIC:-alkogoose.catalog}
+      PORT: "8082"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8082/telemetry-config || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  orders:
+    profiles: ["frontend"]
+    build: .
+    command: ["/app/bin/orders"]
+    ports:
+      - "8083:8083"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+    env_file: [.env]
+    environment:
+      PGHOST: db
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:9092}
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-alkogoose.orders}
+      PORT: "8083"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8083/telemetry-config || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  vibe:
+    profiles: ["frontend"]
+    build: .
+    command: ["/app/bin/vibe"]
+    ports:
+      - "8084:8084"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+      tei:
+        condition: service_healthy
+    env_file: [.env]
+    environment:
+      PGHOST: db
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:9092}
+      KAFKA_CATALOG_TOPIC: ${KAFKA_CATALOG_TOPIC:-alkogoose.catalog}
+      VIBE_TEI_URL: http://tei:80
+      VIBE_LLM_BASE_URL: ${VIBE_LLM_BASE_URL:-}
+      VIBE_LLM_MODEL: ${VIBE_LLM_MODEL:-}
+      VIBE_LLM_API_KEY: ${VIBE_LLM_API_KEY:-}
+      PORT: "8084"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8084/telemetry-config || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  audit:
+    profiles: ["frontend"]
+    build: .
+    command: ["/app/bin/audit"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      kafka:
+        condition: service_healthy
+    env_file: [.env]
+    environment:
+      PGHOST: db
+      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:9092}
+      KAFKA_TOPIC: ${KAFKA_TOPIC:-alkogoose.orders}
+      KAFKA_GROUP_ID: ${KAFKA_GROUP_ID:-gateway-audit}
+
   gateway:
-    # gateway image: embeds web/ SPA (embedweb build) and serves it with the Go BFF API
+    # Thin BFF (ADR-0005): embeds web/ SPA and proxies /v1/* to the
+    # services. No DATABASE_URL/JWT_SECRET: it neither stores nor signs.
     profiles: ["frontend"]
     build: .
     ports:
       - "8080:8080"
     depends_on:
-      db:
+      identity:
         condition: service_healthy
-      kafka:
+      catalog:
         condition: service_healthy
-      tei:
+      orders:
+        condition: service_healthy
+      vibe:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-alkogoose}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-alkogoose}?sslmode=disable
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-      SEED_ADMIN: ${SEED_ADMIN:-1}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
-      SEED_BUYER_PASSWORD: ${SEED_BUYER_PASSWORD:-}
-      KAFKA_BROKERS: ${KAFKA_BROKERS:-kafka:9092}
-      KAFKA_TOPIC: ${KAFKA_TOPIC:-alkogoose.orders}
-      KAFKA_GROUP_ID: ${KAFKA_GROUP_ID:-gateway-audit}
+      IDENTITY_URL: http://identity:8081
+      CATALOG_URL: http://catalog:8082
+      ORDERS_URL: http://orders:8083
+      VIBE_URL: http://vibe:8084
       # Telemetry opt-in (ADR-0004): empty endpoint = telemetry fully off.
       # In compose the collector is http://otel-collector:4318 (obs profile).
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
@@ -101,11 +231,8 @@ services:
       # (ticket #72): empty (default) = frontend error reporting off —
       # the SPA skips Sentry init entirely.
       SENTRY_DSN: ${SENTRY_DSN:-}
-      VIBE_TEI_URL: http://tei:80
-      VIBE_LLM_BASE_URL: ${VIBE_LLM_BASE_URL:-}
-      VIBE_LLM_MODEL: ${VIBE_LLM_MODEL:-}
-      VIBE_LLM_API_KEY: ${VIBE_LLM_API_KEY:-}
       PORT: "8080"
+
 
   storybook:
     profiles: ["frontend"]

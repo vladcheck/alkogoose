@@ -1,4 +1,4 @@
-.PHONY: proto gen-check swagger lint test build migrate-up migrate-down run dev redeploy ci web-install web-lint web-test web-build web-e2e ci-web
+.PHONY: proto gen-check swagger format lint test build migrate-up migrate-down run dev redeploy ci web-install web-format web-typecheck web-lint web-test web-build web-e2e ci-web split-up split-up-alt split-down split-e2e
 
 # Mirrors CI jobs.
 
@@ -38,6 +38,21 @@ dev:
 
 redeploy:
 	./scripts/redeploy.sh
+
+# Split microservices stack (ADR-0005): thin gateway :8080 + services :8081-8084.
+split-up:
+	docker compose --profile frontend up -d --build
+
+# Same stack on :28080-28084 for machines with busy default ports.
+split-up-alt:
+	docker compose -f docker-compose.yml -f docker-compose.alt-ports.yml --profile frontend up -d --build
+
+split-down:
+	docker compose --profile frontend down
+
+# End-to-end flows against the split stack (override BASE for alt ports).
+split-e2e:
+	./scripts/microservices-e2e.sh
 
 web-install:
 	cd web && pnpm install --frozen-lockfile

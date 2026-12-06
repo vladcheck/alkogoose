@@ -17,6 +17,14 @@ type Publisher interface {
 	Close() error
 }
 
+// CatalogPublisher publishes validated CatalogEvents. Like Publisher, it
+// must be safe for concurrent use; catalog-service calls it best-effort
+// after commit (a missed event self-heals via the vibe boot backfill).
+type CatalogPublisher interface {
+	PublishCatalog(ctx context.Context, ev CatalogEvent) error
+	Close() error
+}
+
 // KafkaPublisher is a kafka-go based Publisher.
 type KafkaPublisher struct {
 	w     *kafka.Writer
@@ -66,6 +74,32 @@ func (p *KafkaPublisher) Publish(ctx context.Context, ev OrderEvent) error {
 	return nil
 }
 
+// PublishCatalog validates, marshals and produces one message keyed by
+// product_id (same product lands on the same partition, in order).
+func (p *KafkaPublisher) PublishCatalog(ctx context.Context, ev CatalogEvent) error {
+	err := ev.Validate()
+	if err != nil {
+		return err
+	}
+
+	raw, err := json.Marshal(ev)
+	if err != nil {
+		return fmt.Errorf("events: marshal: %w", err)
+	}
+	//nolint:exhaustruct_v5 // third-party client: only keyed-by-product payload is set, the rest intentionally keep kafka-go defaults.
+	msg := kafka.Message{
+		Key:   []byte(ev.ProductID),
+		Value: raw,
+		Time:  time.Now().UTC(),
+	}
+	err = p.w.WriteMessages(ctx, msg)
+	if err != nil {
+		return fmt.Errorf("events: publish to %s: %w", p.topic, err)
+	}
+
+	return nil
+}
+
 // Close flushes and releases the writer.
 func (p *KafkaPublisher) Close() error { return p.w.Close() }
 
@@ -75,6 +109,12 @@ type NoopPublisher struct{}
 
 func (NoopPublisher) Publish(_ context.Context, _ OrderEvent) error { return nil }
 func (NoopPublisher) Close() error                                  { return nil }
+
+// NoopCatalogPublisher drops everything. Used when KAFKA_BROKERS is empty.
+type NoopCatalogPublisher struct{}
+
+func (NoopCatalogPublisher) PublishCatalog(_ context.Context, _ CatalogEvent) error { return nil }
+func (NoopCatalogPublisher) Close() error                                           { return nil }
 
 // PublishBestEffort publishes and, on failure, logs and continues —
 // a broker outage must never fail an HTTP request.
@@ -87,5 +127,22 @@ func PublishBestEffort(
 	err := pub.Publish(ctx, ev)
 	if err != nil && logf != nil {
 		logf("events: publish failed (continuing): %v", err)
+	}
+}
+
+// PublishCatalogBestEffort publishes and, on failure, logs and continues —
+// a broker outage must never fail an HTTP request.
+func PublishCatalogBestEffort(
+	ctx context.Context,
+	pub CatalogPublisher,
+	ev CatalogEvent,
+	logf func(string, ...any),
+) {
+	if pub == nil {
+		return
+	}
+	err := pub.PublishCatalog(ctx, ev)
+	if err != nil && logf != nil {
+		logf("events: catalog publish failed (continuing): %v", err)
 	}
 }

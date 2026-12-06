@@ -1,0 +1,20 @@
+# Alt host ports for the split stack (ADR-0005): use when the default
+# 8080-8084 are taken by other stands.
+#   make split-up-alt            # boot on 28080-28084
+#   BASE=http://localhost:28080 make split-e2e
+services:
+  gateway:
+    ports: !override
+      - "28080:8080"
+  identity:
+    ports: !override
+      - "28081:8081"
+  catalog:
+    ports: !override
+      - "28082:8082"
+  orders:
+    ports: !override
+      - "28083:8083"
+  vibe:
+    ports: !override
+      - "28084:8084"

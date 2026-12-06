@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -11,16 +9,16 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/vladcheck/alkogoose/db"
 	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/events"
 	"github.com/vladcheck/alkogoose/internal/gateway"
-	"github.com/vladcheck/alkogoose/internal/store"
+	"github.com/vladcheck/alkogoose/internal/svcboot"
 	"github.com/vladcheck/alkogoose/internal/vibe"
 )
 
@@ -40,19 +38,17 @@ func main() {
 	}
 }
 
-// errEmptyJWTSecret is returned when no JWT secret is configured.
-var errEmptyJWTSecret = errors.New("JWT_SECRET is empty; set it or ALLOW_INSECURE_DEV=1 for dev")
+// errProxyMissingUpstreams wraps the proxy-mode missing-env error.
+var errProxyMissingUpstreams = errors.New("proxy mode: missing upstream URLs")
 
-//nolint:gosec
 func run() error {
 	logger := slog.Default()
-	jwtSecret := os.Getenv("JWT_SECRET")
-	if jwtSecret == "" {
-		if os.Getenv("ALLOW_INSECURE_DEV") != "1" {
-			return errEmptyJWTSecret
-		}
-		jwtSecret = "dev-insecure-secret"
-		logger.Warn("using insecure dev JWT secret", "reason", "ALLOW_INSECURE_DEV=1")
+	if os.Getenv("IDENTITY_URL") != "" {
+		return runProxyMode(logger)
+	}
+	jwtSecret, err := svcboot.JWTSecret()
+	if err != nil {
+		return err
 	}
 	webhookSecret := os.Getenv("WEBHOOK_SECRET")
 	port := os.Getenv("PORT")
@@ -66,30 +62,24 @@ func run() error {
 	otelShutdown := bootTelemetry(logger)
 	defer shutdownTelemetry(logger, otelShutdown)
 
-	dsn := os.Getenv("DATABASE_URL")
-	var st seeder
+	dsn := svcboot.DSNFromEnv()
 	if dsn != "" {
 		// Embedded goose migrations run before connect: a fresh volume
 		// migrates itself, re-running on a current DB is a no-op.
 		// Fail-hard: serving an unmigrated schema is worse than not serving.
+		// (Split mode migrates via the compose migrate one-shot instead.)
 		err := db.MigrateUp(dsn)
 		if err != nil {
 			return fmt.Errorf("postgres migrate (DATABASE_URL set): %w", err)
 		}
-		dialCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		pg, err := store.NewPostgres(dialCtx, dsn)
-		cancel()
-		if err != nil {
-			return fmt.Errorf("postgres store (DATABASE_URL set): %w", err)
-		}
-		defer pg.Close()
-		logger.Info("store ready", "mode", "postgres")
-		st = pg
-	} else {
-		logger.Info("store ready", "mode", "memory")
-		st = store.NewMemory()
 	}
-	seedStore(st)
+	st, closeStore, err := svcboot.OpenStore(ctx, dsn, logger)
+	if err != nil {
+		return err
+	}
+	defer closeStore()
+	svcboot.SeedCatalogDomain(st)
+	svcboot.SeedIdentityDomain(st)
 
 	// Kafka backbone: publisher for order events, consumer archiving into
 	// event_audit. No brokers = NoopPublisher (dev memory mode).
@@ -111,7 +101,7 @@ func run() error {
 
 // serveGateway builds the HTTP handler and serves until ctx ends,
 // shutting down gracefully on cancellation.
-func serveGateway(ctx context.Context, stop context.CancelFunc, st seeder,
+func serveGateway(ctx context.Context, stop context.CancelFunc, st svcboot.Seeder,
 	jwtSecret, webhookSecret, port string,
 ) error {
 	if port == "" {
@@ -167,7 +157,7 @@ func serveGateway(ctx context.Context, stop context.CancelFunc, st seeder,
 // relay (every mode) until ctx ends. Consumer failure stops the gateway via
 // stop; relay failures are retried inside RunRelay and never stop serving.
 func startEventBackbone(
-	ctx context.Context, stop context.CancelFunc, st seeder, pub events.Publisher,
+	ctx context.Context, stop context.CancelFunc, st svcboot.Seeder, pub events.Publisher,
 	dsn string, brokers []string, topic, groupID string,
 ) {
 	// Component attrs keep the relay/consumer distinction queryable in
@@ -215,7 +205,7 @@ func runAuditConsumer(ctx context.Context, dsn string, brokers []string, topic, 
 	} else {
 		logger.Info("topic ready")
 	}
-	auditPool, err := openAuditPool(ctx, dsn)
+	auditPool, err := svcboot.OpenAuditPool(ctx, dsn)
 	if err != nil {
 		return fmt.Errorf("events audit pool: %w", err)
 	}
@@ -323,144 +313,56 @@ func splitCSV(s string) []string {
 	return out
 }
 
-// openAuditPool is the consumer's own small pool (max 2 conns): it must not
-// starve the store pool, and it closes independently on shutdown.
-func openAuditPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
-	cfg, err := pgxpool.ParseConfig(dsn)
+// runProxyMode serves the SPA and proxies /v1/* to the service binaries
+// (ADR-0005). Enabled by IDENTITY_URL; all four upstream URLs are required.
+func runProxyMode(logger *slog.Logger) error {
+	identity := os.Getenv("IDENTITY_URL")
+	catalog := os.Getenv("CATALOG_URL")
+	orders := os.Getenv("ORDERS_URL")
+	vibeURL := os.Getenv("VIBE_URL")
+	upstreams := map[string]string{
+		"/v1/auth": identity, "/v1/me": identity,
+		"/v1/users": identity, "/v1/admin/users": identity,
+		"/v1/catalog": catalog, "/v1/shops": catalog,
+		"/v1/uploads": catalog, "/v1/admin/products": catalog,
+		"/v1/cart": orders, "/v1/orders": orders,
+		"/v1/webhooks": orders, "/v1/admin/orders": orders,
+		"/v1/vibe": vibeURL,
+	}
+	var missing []string
+	for name, v := range map[string]string{
+		"IDENTITY_URL": identity,
+		"CATALOG_URL":  catalog,
+		"ORDERS_URL":   orders,
+		"VIBE_URL":     vibeURL,
+	} {
+		if v == "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		slices.Sort(missing)
+
+		return fmt.Errorf("%w: %s", errProxyMissingUpstreams, strings.Join(missing, ", "))
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	otelShutdown := bootTelemetry(logger)
+	defer shutdownTelemetry(logger, otelShutdown)
+	// Empty secret: the proxy never signs or verifies; downstream services
+	// verify JWT with the shared JWT_SECRET.
+	srv := gateway.NewWithGroups(nil, auth.NewManager(""), "", 0)
+	err := srv.MountProxy(upstreams)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	cfg.MaxConns = 2
-	dialCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-
-	return pgxpool.NewWithConfig(dialCtx, cfg)
-}
-
-// seeder is the seed surface both backends provide; the Store interface itself
-// is unchanged, so internal/gateway needs no modifications.
-type seeder interface {
-	store.Store
-	SeedCatalog() int
-	SeedUsers(adminHash, buyerHash string) int
-	SeedShops() int
-}
-
-func seedStore(st seeder) {
-	const rub = "RUB"
-
-	seedDemoProducts(st, rub)
-	seedDemoUsers(st)
-}
-
-// seedDemoProducts loads the three demo products plus catalog and shops.
-func seedDemoProducts(st seeder, rub string) {
-	st.SeedProduct(store.Product{
-		ID:           "",
-		SKU:          "WINE-001",
-		Name:         "Dry Red Wine",
-		Description:  "A dry red wine for a cozy date",
-		Kind:         "wine",
-		Brand:        "Torres",
-		AbvBp:        1300,
-		AbvMode:      store.AbvModeExact,
-		VolumeMl:     750,
-		VintageYear:  2021,
-		PriceMinor:   129900,
-		Currency:     rub,
-		NonAlcoholic: false,
-		InStock:      true,
-		Tags:         []string{"dry", "red", "date"},
-		PhotoURLs:    []string{"/img/wine.jpg"},
-		CreatedAt:    time.Time{},
-	})
-	st.SeedProduct(store.Product{
-		ID:           "",
-		SKU:          "BEER-001",
-		Name:         "Craft Lager",
-		Description:  "Crisp lager for a party with friends",
-		Kind:         "beer",
-		Brand:        "Baltika",
-		AbvBp:        500,
-		AbvMode:      store.AbvModeExact,
-		VolumeMl:     500,
-		VintageYear:  0,
-		PriceMinor:   19900,
-		NonAlcoholic: false,
-		Currency:     rub,
-		InStock:      true,
-		Tags:         []string{"crisp", "lager", "party"},
-		PhotoURLs:    []string{"/img/beer.jpg"},
-		CreatedAt:    time.Time{},
-	})
-	st.SeedProduct(store.Product{
-		ID:           "",
-		SKU:          "SPIRIT-001",
-		Name:         "Oak Whiskey",
-		Description:  "Aged whiskey, a perfect gift",
-		Kind:         "spirits",
-		Brand:        "Macallan",
-		AbvBp:        4000,
-		AbvMode:      store.AbvModeExact,
-		VolumeMl:     700,
-		VintageYear:  2018,
-		PriceMinor:   349900,
-		Currency:     rub,
-		NonAlcoholic: false,
-		InStock:      true,
-		Tags:         []string{"oak", "aged", "gift"},
-		PhotoURLs:    []string{"/img/whiskey.jpg"},
-		CreatedAt:    time.Time{},
-	})
-	st.SeedCatalog()
-	st.SeedShops()
-}
-
-// seedDemoUsers creates the admin and buyer seed accounts unless disabled.
-func seedDemoUsers(st seeder) {
-	if os.Getenv("SEED_ADMIN") == "0" {
-		return
+	mux := http.NewServeMux()
+	gateway.MountStatic(mux, gateway.StaticFS(), srv.Handler())
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8080"
 	}
-	adminPassword := seedPassword("SEED_ADMIN_PASSWORD")
-	buyerPassword := seedPassword("SEED_BUYER_PASSWORD")
-	if adminPassword == "" || buyerPassword == "" {
-		slog.Warn("seed users skipped",
-			"reason", "SEED_ADMIN_PASSWORD/SEED_BUYER_PASSWORD not set; "+
-				"set them or SEED_ADMIN=0 to silence")
+	logger.Info("gateway proxy mode", "port", port)
 
-		return
-	}
-	hash, err := auth.HashPassword(adminPassword)
-	if err != nil {
-		return
-	}
-	st.SeedAdmin("admin@alkogoose.local", hash)
-	buyerHash, err := auth.HashPassword(buyerPassword)
-	if err != nil {
-		return
-	}
-	st.SeedUsers(hash, buyerHash)
-}
-
-// seedPassword sources a dev seed credential from the environment. When unset,
-// a dev session (ALLOW_INSECURE_DEV=1) gets a generated random password
-// (logged as JSON); otherwise it returns "" so the caller skips user
-// seeding instead of falling back to a committed secret.
-func seedPassword(env string) string {
-	if pw := os.Getenv(env); pw != "" {
-		return pw
-	}
-	if os.Getenv("ALLOW_INSECURE_DEV") != "1" {
-		return ""
-	}
-	var b [16]byte
-	_, err := rand.Read(b[:])
-	if err != nil {
-		return ""
-	}
-	pw := hex.EncodeToString(b[:])
-	slog.Warn("generated dev-only seed password",
-		"env", env, "password", pw, "reason", "ALLOW_INSECURE_DEV=1")
-
-	return pw
+	return svcboot.Serve(ctx, mux, port, logger)
 }
