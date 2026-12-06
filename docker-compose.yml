@@ -95,6 +95,10 @@ services:
       # GET /telemetry-config (ticket #71): the obs profile exposes the
       # collector on host port 4318, CORS-allowed for http://localhost:8080.
       OTEL_EXPORTER_OTLP_ENDPOINT_PUBLIC: ${OTEL_EXPORTER_OTLP_ENDPOINT_PUBLIC:-http://localhost:4318}
+      # Sentry SaaS DSN served to the SPA via GET /telemetry-config
+      # (ticket #72): empty (default) = frontend error reporting off —
+      # the SPA skips Sentry init entirely.
+      SENTRY_DSN: ${SENTRY_DSN:-}
       VIBE_TEI_URL: http://tei:80
       PORT: "8080"
 
