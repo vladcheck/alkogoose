@@ -52,6 +52,12 @@ func singleLogLine(t *testing.T, buf *bytes.Buffer) map[string]any {
 
 func TestRequestLogOneJSONLine(t *testing.T) {
 	t.Parallel()
+	// Asserts trace_id == "" under the default noop tracer provider: the
+	// OTel tests swap the global hooks, so this expectation must not run
+	// inside their mutation window (otel_test.go's otelGlobalMu).
+	otelGlobalMu.Lock()
+	t.Cleanup(otelGlobalMu.Unlock)
+
 	s, buf := newLoggedTestServer(t)
 
 	req := newReq(t, http.MethodGet, "/v1/catalog", nil)
