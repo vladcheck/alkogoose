@@ -1,0 +1,151 @@
+/* Cellar Shelf layout shells (layout.tsx): the storefront frame
+   (div[data-testid="site-layout"]) and the admin console frame. Page styles
+   live next to their pages; kit styles live in ui/components/*. */
+
+/* ---- Page box: highest stretchable ancestor — bound it, shrink below ---- */
+div[data-testid="site-layout"] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 100dvh;
+  margin: 0 auto;
+}
+
+/* ---- Header / nav (site layout) ---- */
+div[data-testid="site-layout"] > header {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  background: var(--bg);
+  border-bottom: var(--bw-line) solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  padding: var(--sp-3) var(--sp-6);
+  max-width: 100%;
+  min-width: 0;
+}
+div[data-testid="site-layout"] > header nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6); /* 24px between header links */
+  min-width: 0;
+  flex: 1;
+}
+div[data-testid="site-layout"] > header nav a {
+  /* --muted on --bg ≈ 5.9:1 (≥4.5:1), so no extra --nav-dim token needed. */
+  color: var(--muted);
+  text-decoration: none;
+  min-height: var(--hit-min);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--sp-2);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+div[data-testid="site-layout"] > header nav a:hover {
+  color: var(--fg);
+}
+/* ---- Header cart icon button: scoped to the nav-cart hook only. The badge
+   reuses the kit primary pair (gold --accent fill, dark --accent-fg text) —
+   the same contrast the primary button relies on, readable on the dark --bg
+   header. Round for 1–2 digits, pill for 3 («999» cap). */
+div[data-testid="site-layout"] > header nav a[data-testid="nav-cart"] {
+  position: relative;
+  min-width: var(--hit-min);
+  justify-content: center;
+}
+span[data-testid="nav-cart-badge"] {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: var(--step-tiny);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-solid);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---- Page content container: bounded, centered, full-bleed on phones ---- */
+div[data-testid="site-layout"] > main {
+  width: 100%;
+  /* DESIGN.md grid: max 1200px — content measure never grows past the catalog cap. */
+  max-width: min(var(--w-catalog), 100%);
+  margin: 0 auto;
+  padding: 0 var(--sp-6);
+  min-width: 0;
+}
+@media (max-width: 639px) {
+  div[data-testid="site-layout"] > main {
+    max-width: 100%;
+    padding: 0;
+  }
+}
+div[data-testid="site-layout"] > footer {
+  max-width: 100%;
+  min-width: 0;
+  margin-top: var(--sp-16); /* 64px air above the footer. */
+  border-top: var(--bw-line) solid var(--border);
+  padding: var(--sp-6);
+  padding-top: var(--sp-6); /* 24px per spec §7 (was 40px). */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4) var(--sp-6);
+}
+div[data-testid="site-footer"] > nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6); /* 24px per spec §7: socials and legal rows share the rhythm. */
+  min-width: 0;
+}
+div[data-testid="site-footer"] > nav a {
+  /* Restore the muted treatment the old generic `site-layout nav a` rule gave
+     footer anchors; without it they fall through to `a { color: var(--accent) }`. */
+  color: var(--muted);
+  text-decoration: none;
+  min-height: var(--hit-min);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--sp-2);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+div[data-testid="site-footer"] > nav a:hover {
+  color: var(--fg);
+}
+
+/* ---- Admin shell: same cap and nav grammar as the site header ---- */
+div[data-testid="admin-layout"] {
+  width: 100%;
+  max-width: min(var(--w-catalog), 100%);
+  min-width: 0;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: var(--sp-6);
+}
+div[data-testid="admin-layout"] > nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  border-bottom: var(--bw-line) solid var(--border);
+  margin-bottom: var(--sp-8);
+}
+div[data-testid="admin-layout"] > nav a {
+  color: var(--muted);
+  text-decoration: none;
+  min-height: var(--hit-min);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--sp-2);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+div[data-testid="admin-layout"] > nav a:hover {
+  color: var(--fg);
+}

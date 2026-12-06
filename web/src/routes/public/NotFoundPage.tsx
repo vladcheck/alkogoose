@@ -1,6 +1,8 @@
 import { Link } from "react-router";
 import type { ReactNode } from "react";
 import { WineOff } from "lucide-react";
+// oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies page-scoped not-found styles
+import "./NotFoundPage.css";
 
 export function NotFoundPage(): ReactNode {
   return (

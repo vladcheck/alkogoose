@@ -5,6 +5,8 @@ import type { Address, MeAggregate, Profile, User } from "@/api/types";
 import { Badge, Banner, Empty, Skeleton } from "@/ui/components";
 import { formatAccountDate } from "@/ui/format";
 import { errorMessage, usePrivateClient } from "@/routes/private/client";
+// oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies page-scoped profile styles
+import "./UserProfilePage.css";
 
 /**
  * Read-only view of the current user's data (everything except secrets).

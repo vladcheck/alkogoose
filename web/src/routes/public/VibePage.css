@@ -1,0 +1,92 @@
+/* Vibe page (VibePage.tsx): page-scoped layout only — container, section
+   rhythm, option rows, price sizing, submit placement and the custom
+   checkbox. Fields, labels, legend and the CTA use the kit/global treatments
+   with token colors — no page-scoped repaint. */
+
+div[data-testid="vibe-page"] {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 40px;
+  background: var(--surface);
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-card);
+}
+div[data-testid="vibe-page"] p[data-testid="vibe-lang-hint"] {
+  font-size: var(--step-small);
+  color: var(--muted);
+}
+div[data-testid="vibe-page"] fieldset[data-testid="vibe-occasion"],
+div[data-testid="vibe-page"] div[data-testid="vibe-budget-field"],
+div[data-testid="vibe-page"] fieldset[data-testid="vibe-kinds"],
+div[data-testid="vibe-page"] div[data-testid="vibe-price-field"] {
+  margin-top: var(--sp-6);
+}
+div[data-testid="vibe-page"] fieldset[data-testid="vibe-occasion"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+div[data-testid="vibe-page"] fieldset[data-testid="vibe-kinds"] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-2);
+}
+div[data-testid="vibe-page"] label.vibe-check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+}
+div[data-testid="vibe-page"] input[data-testid="vibe-max-price"] {
+  width: 50%;
+  max-width: 280px;
+}
+div[data-testid="vibe-page"] button[data-testid="vibe-submit"] {
+  display: block;
+  width: 100%;
+  margin-top: var(--sp-12);
+}
+/* Custom checkbox: the one drawn control in the kit, in token colors. The row
+   hook (.vibe-check-row, label-wrapped input + span) is the sibling's markup;
+   the native input stays visually hidden but focusable and submittable. */
+form[data-testid="vibe-form"] label.vibe-check-row {
+  position: relative; /* Anchors the ::after checkmark. */
+  color: var(--fg);
+  font-size: var(--step-body);
+  cursor: pointer;
+}
+form[data-testid="vibe-form"] label.vibe-check-row input[type="checkbox"] {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  opacity: 0;
+}
+form[data-testid="vibe-form"] label.vibe-check-row::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-sharp);
+}
+form[data-testid="vibe-form"] label.vibe-check-row:has(input[type="checkbox"]:checked)::before {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+/* CSS-drawn checkmark in the tag-ink color (--accent-fg). */
+form[data-testid="vibe-form"] label.vibe-check-row:has(input[type="checkbox"]:checked)::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  width: 5px;
+  height: 9px;
+  border-right: var(--bw-strong) solid var(--accent-fg);
+  border-bottom: var(--bw-strong) solid var(--accent-fg);
+  transform: translateY(-65%) rotate(45deg);
+}
+form[data-testid="vibe-form"]
+  label.vibe-check-row:has(input[type="checkbox"]:focus-visible)::before {
+  border-color: var(--accent);
+}

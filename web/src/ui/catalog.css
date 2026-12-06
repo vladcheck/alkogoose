@@ -1,0 +1,76 @@
+/* Shared catalog UI components (catalog.tsx): CatalogFilters rail layout and
+   the ProductCardGrid responsive grid. Filter fields, labels and buttons
+   inherit the kit/global treatments — layout only here. Page container styles
+   live in routes/public/CatalogPage.css. */
+
+/* ---- CatalogFilters: sticky rail, group rhythm, action row ---- */
+[data-testid="catalog-filters"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+[data-testid="catalog-filters"] .filter-field {
+  margin-bottom: var(--sp-5);
+}
+[data-testid="catalog-filters"] .filter-group {
+  margin-bottom: var(--sp-6);
+  border-bottom: var(--bw-line) solid var(--border);
+  padding-bottom: var(--sp-6);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+[data-testid="catalog-filters"] .filter-group > .filter-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+[data-testid="catalog-filters"] .filter-group > .filter-row > input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+[data-testid="catalog-filters"] .filter-actions {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  margin-top: 32px;
+}
+[data-testid="catalog-filters"] .filter-actions > button {
+  flex: 1;
+  height: 48px;
+  box-sizing: border-box;
+  padding: var(--sp-3) var(--sp-5);
+  font-size: var(--step-body);
+  border-radius: var(--r-sharp);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---- ProductCardGrid: 1 / 2 / 3 / 4 columns by viewport ---- */
+div[data-testid="catalog-grid"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-4);
+  width: 100%;
+  min-width: 0;
+  max-width: min(var(--w-catalog), 100%);
+  margin: 0 auto;
+}
+@media (min-width: 640px) {
+  div[data-testid="catalog-grid"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 960px) {
+  div[data-testid="catalog-grid"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1280px) {
+  div[data-testid="catalog-grid"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

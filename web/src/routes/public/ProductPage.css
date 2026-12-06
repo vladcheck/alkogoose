@@ -1,0 +1,124 @@
+/* Product detail page (ProductPage.tsx): two-column detail layout. Scoped to
+   product-detail/product-* testid hooks; colors and type come from the kit
+   and tokens only. */
+
+div[data-testid="product-layout"] {
+  max-width: var(--w-catalog);
+  margin: 0 auto;
+  padding: 0 var(--sp-6);
+}
+/* Back link sits above the grid. No color rule: it inherits the global link
+   accent (≈#e49e22), measured at 8.4:1 against the page bg — passes 4.5:1. */
+div[data-testid="product-layout"] > a:first-child {
+  display: inline-block;
+  margin-bottom: var(--sp-6);
+  font-size: var(--step-small);
+  text-decoration: none;
+}
+/* Hero grid: the plain wrapper around the gallery + summary columns. */
+div[data-testid="product-layout"] > div:has(> div[data-testid="product-gallery"]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-16);
+  align-items: start;
+}
+div[data-testid="product-gallery"] {
+  width: 100%;
+  border-radius: var(--r-product-gallery);
+  overflow: hidden;
+}
+div[data-testid="product-gallery"] img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+}
+div[data-testid="product-thumbs"] {
+  display: flex;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+}
+p[data-testid="product-meta"] {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  font-size: var(--step-small);
+  color: var(--muted);
+  margin: 0 0 var(--sp-6);
+}
+p[data-testid="product-tags"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-6);
+}
+div[data-testid="product-price-block"] {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-8);
+}
+/* The hero price keeps the PriceTag look at display size — the signature
+   brass tag, scaled up for the detail page. */
+div[data-testid="product-price-block"] > span[data-testid="product-price"] {
+  font-size: var(--step-product-price);
+}
+div[data-testid="product-purchase"] {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+div[data-testid="product-purchase"] div[data-testid="qty-stepper"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-sharp);
+  height: 56px;
+  width: 140px;
+  padding: 0 var(--sp-2);
+}
+div[data-testid="product-purchase"] div[data-testid="qty-stepper"] > button,
+div[data-testid="product-purchase"] span[data-testid="qty"] {
+  min-width: var(--hit-min);
+  min-height: var(--hit-min);
+}
+div[data-testid="product-purchase"] span[data-testid="qty"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+/* Layout only: the kit primary Button supplies paint, type and radius. */
+div[data-testid="product-purchase"] button[data-testid="add-to-cart"] {
+  height: 56px;
+  flex-grow: 1;
+  max-width: 320px;
+}
+div[data-testid="product-divider"] {
+  border-top: var(--bw-line) solid var(--border);
+  margin: var(--sp-16) 0;
+}
+div[data-testid="product-details"] {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: var(--sp-12);
+}
+div[data-testid="product-specs"] > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-2) 0;
+  border-bottom: var(--bw-line) solid var(--border);
+}
+div[data-testid="product-specs"] > div > span:first-child {
+  color: var(--muted);
+}
+@media (max-width: 768px) {
+  div[data-testid="product-layout"] > div:has(> div[data-testid="product-gallery"]) {
+    grid-template-columns: 1fr;
+    gap: var(--sp-8);
+  }
+  div[data-testid="product-details"] {
+    grid-template-columns: 1fr;
+  }
+}

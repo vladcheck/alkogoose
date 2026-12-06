@@ -1,0 +1,20 @@
+/* Skeleton kit styles (Skeleton.tsx). */
+
+@keyframes ui-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+div[data-testid="skeleton"],
+div[data-testid="skeleton-loading"] {
+  background: var(--surface-2);
+  border-radius: var(--r-sharp);
+  min-height: var(--sp-6);
+  /* Opacity pulse per DESIGN.md — no gradient sweep (motion: transform/opacity only). */
+  animation: ui-skeleton-pulse var(--dur-shimmer) ease-in-out infinite;
+}

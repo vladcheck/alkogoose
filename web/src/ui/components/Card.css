@@ -1,0 +1,99 @@
+/* Card kit styles (Card.tsx) + the product card composition (catalog.tsx):
+   Card.tsx renders div[data-testid="card"]; ProductCardGrid composes
+   div[data-testid="product-card"] from it. Overrides of Badge/PriceTag base
+   styles (chip pinning, card price shrink) live here, after those files. */
+
+div[data-testid="card"],
+div[data-testid="product-card"] {
+  background: var(--surface);
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-card);
+  padding: var(--sp-4) var(--sp-6);
+  min-width: 0;
+}
+div[data-testid="product-card"] {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+div[data-testid="product-card"] img {
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  border-radius: var(--r-card);
+}
+
+div[data-testid="product-card"] h3 {
+  font-size: var(--step-h3);
+  line-height: var(--lh-h3);
+  margin: var(--sp-3) 0 var(--sp-1);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+/* Two-div card: content (image + text) on top, actions row pinned to the
+   bottom via space-between. */
+div[data-testid^="product-card-content-"] {
+  position: relative;
+  min-width: 0;
+}
+/* Stock chip pins to the image's top-right corner, fully inside the photo
+   (8px insets clear the card padding on phones and keep it off the viewport
+   edge / neighbor images). Box: 8px bold + 4px/8px padding -> ~21px tall,
+   ~55px wide. z-index: 1 is local to the card: it beats the non-positioned
+   image (auto) while staying far below the page layers (header 10, modal 50,
+   toast 60). Background bakes the 15% success wash opaque over --surface:
+   same hue, zero transparency. */
+div[data-testid="product-card"] span[data-testid="badge"] {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-2);
+  z-index: 1;
+  transform: none;
+  font-size: calc(var(--step-tiny) * 2 / 3);
+  padding: calc(var(--sp-1-5) * 2 / 3) calc(var(--sp-3) * 2 / 3);
+  background: color-mix(in srgb, var(--success) 15%, var(--surface));
+}
+/* Card price shrinks 1.5x (x2/3 of body 16px -> ~10.7px); card-scoped only. */
+div[data-testid="product-card"] span[data-testid="price-tag"] {
+  font-size: calc(var(--step-body) * 2 / 3);
+  padding: var(--sp-1) var(--sp-2);
+  white-space: nowrap;
+}
+
+/* ---- Card link + actions row (grid composition, catalog.tsx) ---- */
+div[data-testid="product-card"] > a[data-testid="product-card-link"] {
+  display: block;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+div[data-testid="product-card"] > a[data-testid="product-card-link"]:hover {
+  text-decoration: none;
+}
+div[data-testid="product-card-actions"] {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+div[data-testid="product-card-actions"] > div {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+div[data-testid="product-card-actions"] > div[data-testid^="cart-controls-"] {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+div[data-testid="product-card-actions"]
+  > div[data-testid^="cart-controls-"]
+  > button[data-icon="true"] {
+  min-width: calc(var(--hit-min) * 2 / 3);
+  min-height: calc(var(--hit-min) * 2 / 3);
+}

@@ -1,0 +1,25 @@
+/* Banner kit styles (Banner.tsx). */
+
+div[data-testid^="banner-"] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-sharp);
+  padding: var(--sp-3) var(--sp-4);
+  background: color-mix(in oklch, var(--muted) 10%, transparent);
+}
+div[data-testid^="banner-"] p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--step-h3);
+  line-height: var(--lh-h3);
+}
+div[data-testid="banner-error"] {
+  border-color: var(--error);
+  background: color-mix(in oklch, var(--error) 10%, transparent);
+}
+div[data-testid^="banner-"] button[data-testid="banner-retry"] {
+  margin-left: auto;
+}

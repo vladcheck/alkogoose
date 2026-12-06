@@ -36,7 +36,7 @@ function renderFilters(): { apply: HTMLElement; reset: HTMLElement } {
 // setup, and jsdom cannot evaluate the cascade anyway, so assert structure
 // (one shared sizing block, no per-button overrides) rather than computed layout.
 const uiDir = join(import.meta.dirname);
-const componentCss = readFileSync(join(uiDir, "components.css"), "utf8").replace(
+const catalogCss = readFileSync(join(uiDir, "catalog.css"), "utf8").replace(
   /\/\*[\s\S]*?\*\//g,
   "",
 );
@@ -64,14 +64,14 @@ describe("catalog filter action buttons share one sizing path", () => {
   });
 
   it("sizes both buttons from a single shared page-scoped rule", () => {
-    const sheets = [componentCss, responsiveCss];
+    const sheets = [catalogCss, responsiveCss];
     // No per-button or per-variant sizing escape hatches anywhere.
     for (const css of sheets) {
       expect(css).not.toContain("filter-apply");
       expect(css).not.toContain("filter-reset");
     }
     const blocks =
-      componentCss.match(
+      catalogCss.match(
         /\[data-testid="catalog-filters"\]\s*\.filter-actions\s*>\s*button\s*\{[^}]*\}/g,
       ) ?? [];
     expect(blocks).toHaveLength(1);

@@ -1,0 +1,24 @@
+/* Pagination kit styles (Pagination.tsx). */
+
+nav[data-testid="pagination"] {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+nav[data-testid="pagination"] span[data-testid="pagination-info"] {
+  color: var(--muted);
+  font-size: var(--step-small);
+}
+nav[data-testid="pagination"] button {
+  background: transparent;
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-sharp);
+  color: var(--fg);
+  font-size: var(--step-small);
+  padding: var(--sp-2) var(--sp-3);
+  cursor: pointer;
+}
+nav[data-testid="pagination"] button:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}

@@ -1,3 +1,7 @@
+/* Catalog page (CatalogPage.tsx): top pagination + page container. Filter
+   rail and product grid styles live in ui/catalog.css (imported by the
+   catalog module that renders them). */
+
 /* Top catalog pagination: same visuals as the bottom nav (page-scoped). */
 nav[data-testid="pagination-top"] {
   display: flex;
@@ -21,4 +25,14 @@ nav[data-testid="pagination-top"] button {
 nav[data-testid="pagination-top"] button:disabled {
   opacity: var(--opacity-disabled);
   cursor: not-allowed;
+}
+
+/* ---- Page container ---- */
+div[data-testid="catalog-page"] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+div[data-testid="catalog-page"] > h1 {
+  margin-bottom: var(--sp-6);
 }
