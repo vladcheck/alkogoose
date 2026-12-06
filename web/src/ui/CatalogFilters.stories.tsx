@@ -70,8 +70,10 @@ export const Filled: Story = {
 export const ChangeKind: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
+    // The filters hold a draft; onChange fires on Apply, not on every keystroke.
     await userEvent.selectOptions(canvas.getByTestId("filter-kind"), "wine");
-    await expect(args.onChange).toHaveBeenCalledWith({ kind: "wine" });
     await expect(canvas.getByTestId("filter-kind")).toHaveValue("wine");
+    await userEvent.click(canvas.getByTestId("filter-apply"));
+    await expect(args.onChange).toHaveBeenCalledWith(expect.objectContaining({ kind: "wine" }));
   },
 };

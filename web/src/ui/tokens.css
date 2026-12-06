@@ -6,12 +6,7 @@
   --step-h1: 34px;
   --step-h2: 26px;
   --step-h3: 20px;
-
-  /* Spec §user-profile headings: exact 24px title — no existing step equals 24px (h2 = 26px, h3 = 20px). */
-  --step-profile-title: 24px;
-  /* Spec §product-detail title: mandates 36px — no step equals it (--step-h1 is 34px). */
-  --step-product-title: 36px;
-  /* Spec §product-detail price: mandates 40px — nothing close in the type scale. */
+  /* Hero price (product detail, cart/checkout totals): the one display-price step. */
   --step-product-price: 40px;
   --step-body: 16px;
   --step-small: 14px;
@@ -42,10 +37,7 @@
   --r-sharp: 2px;
   --r-card: 10px;
   --r-round: 50%;
-
-  /* Spec §user-profile CTA radius 8px: sits between --r-sharp (2px) and --r-card (10px). */
-  --r-cta: 8px;
-  /* Pill radius for the success Badge (spec: 16px). */
+  /* Pill radius: cart badge, quantity stepper, round chips. */
   --r-pill: 16px;
   /* Spec §product-detail gallery radius 16px: between --r-card (10px) and --r-round. */
   --r-product-gallery: 16px;
@@ -54,7 +46,6 @@
   --underline-offset: 3px;
   --hit-min: 44px;
   --w-modal: 480px;
-  --w-page: 80dvw;
   --w-catalog: 1200px;
   --h-hero: 70vh;
   --size-hero-icon: clamp(var(--sp-12), 18vw, 80px);
@@ -63,7 +54,6 @@
   --z-modal: 50;
   --z-toast: 60;
   --scrim: oklch(0 0 0 / 60%);
-  --shadow-toast: 0 var(--sp-2) var(--sp-6) color-mix(in oklch, oklch(0 0 0) 40%, transparent);
   --bg: oklch(0.17 0.02 160);
   --surface: oklch(0.22 0.025 160);
   --surface-2: oklch(0.26 0.03 160);
@@ -73,31 +63,7 @@
   --border: oklch(0.32 0.02 160);
   --accent: oklch(0.75 0.15 75);
   --accent-fg: oklch(0.22 0.03 75);
-
-  /* Spec §user-profile CTA gold: mandates #E5B34C. Closest token --accent renders
-   ≈#e49e22 (darker, more saturated), so the exact spec hex gets its own token. */
-  --cta-bg: #e5b34c;
-  /* Spec §user-profile CTA text: mandates black (differs from --accent-fg ≈#23190a). */
-  --cta-fg: #000;
-  /* Spec §vibe form field fill: mandates #000 (nothing close: --surface is ≈#2a3630). */
-  --vibe-field-bg: #000;
-  /* Spec §vibe form field border: mandates #333 (differs from --border; the footer
-     rule already documents --border is not equivalent). */
-  --vibe-field-border: #333;
-  /* Spec §vibe form section labels: mandates #CCC (differs from --muted). */
-  --vibe-label: #ccc;
-  /* Spec §vibe form unchecked box border: mandates #555 (no token matches). */
-  --vibe-check-border: #555;
-  /* Spec §vibe form CTA hover: mandates #D19B36 (no token matches; --accent
-     renders ≈#e49e22 and also drives focus/brand, so it can't shift here). */
-  --vibe-cta-hover: #d19b36;
   --success: oklch(0.65 0.12 150);
-
-  /* Spec §age-badge: success-pill wash + text. Closest token --success renders
-   ≈#53a367 (darker, less saturated); spec mandates #4CAF50 / rgba(76,175,80,.15).
-   The wash has no oklch equivalent worth coining, so it stays a literal rgba. */
-  --pill-success-bg: rgba(76, 175, 80, 0.15);
-  --pill-success-fg: #4caf50;
   --warning: oklch(0.72 0.13 80);
   --error: oklch(0.62 0.16 25);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);

@@ -107,8 +107,8 @@ export function CatalogFilters({ values, onChange, onReset }: CatalogFiltersProp
           onChange={(e) => set("brand", e.target.value)}
         />
       </div>
-      <div className="filter-group" data-testid="filter-group-price">
-        <span className="filter-group-label">Цена (₽)</span>
+      <fieldset className="filter-group" data-testid="filter-group-price">
+        <legend>Цена (₽)</legend>
         <div className="filter-row" data-testid="filter-row-price">
           <input
             id="filter-min-price"
@@ -130,9 +130,9 @@ export function CatalogFilters({ values, onChange, onReset }: CatalogFiltersProp
             onChange={(e) => set("max_price", e.target.value)}
           />
         </div>
-      </div>
-      <div className="filter-group" data-testid="filter-group-abv">
-        <span className="filter-group-label">Крепость</span>
+      </fieldset>
+      <fieldset className="filter-group" data-testid="filter-group-abv">
+        <legend>Крепость</legend>
         <div className="filter-row" data-testid="filter-row-abv">
           <input
             id="filter-min-abv"
@@ -154,9 +154,9 @@ export function CatalogFilters({ values, onChange, onReset }: CatalogFiltersProp
             onChange={(e) => set("max_abv", e.target.value)}
           />
         </div>
-      </div>
-      <div className="filter-group" data-testid="filter-group-vintage">
-        <span className="filter-group-label">Год</span>
+      </fieldset>
+      <fieldset className="filter-group" data-testid="filter-group-vintage">
+        <legend>Год</legend>
         <div className="filter-row" data-testid="filter-row-vintage">
           <input
             id="filter-min-vintage"
@@ -178,7 +178,7 @@ export function CatalogFilters({ values, onChange, onReset }: CatalogFiltersProp
             onChange={(e) => set("max_vintage", e.target.value)}
           />
         </div>
-      </div>
+      </fieldset>
       <div className="filter-actions">
         <Button variant="primary" data-testid="filter-apply" onClick={apply}>
           Применить

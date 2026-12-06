@@ -18,6 +18,7 @@
 - References: admire Vivino (плотная винная карточка, факты рядом с ценой), Monocle shop (сдержанный editorial-commerce); avoid generic purple-gradient SaaS, Inter-default dashboards
 - Mode: dark only | Density: balanced (catalog), dense (admin tables)
 - Constraints: React 19 + Vite 6 + TS strict, plain CSS custom properties, WCAG 2.2 AA, RU locale, цены RUB minor
+- System law (2026-12-06): no page-scoped repaints. The same component renders identically on every page; page-scoped CSS may only do layout (position, size, rhythm, responsive). Paint (color, type, radius, borders) comes from the kit and tokens only. Per-page spec color overlays (vibe/profile/catalog-filters/product) existed until this date and were retired by user decision.
 
 ## Aesthetic
 
@@ -63,8 +64,8 @@
 ## Spacing, radius, shadow
 
 - Spacing base: 4px, scale: 1,2,3,4,6,8,12,16 (4..64px)
-- Radius: 2px (tables, inputs, tags) and 10px (product cards, modals)
-- Shadow approach: defined edge only -> 1px var(--border), no diffuse shadows anywhere
+- Radius: 2px (controls, tables, tags — inputs, checkboxes, buttons, badges, steppers) and 10px (product cards, modals, form cards); 16px pill reserved for round chips (cart badge, quantity stepper) and the product gallery
+- Shadow approach: defined edge only -> 1px var(--border), no diffuse shadows anywhere (toasts included)
 
 ## Layout and composition
 
@@ -76,11 +77,15 @@
 
 ## Components and states
 
-- Button hierarchy: primary filled amber / secondary outline / danger outline-red / ghost text; states hover (brightness +8%), active (translateY 1px), focus (ring), disabled (40% opacity), loading (spinner + aria-busy)
-- Inputs: visible label above, 2px radius, border default, amber border on focus, error red border + message below; validation on submit + inline after touch
+- Button hierarchy: primary filled amber / secondary outline / danger outline-red / ghost text; states hover (brightness +8%), active (translateY 1px), focus (ring), disabled (40% opacity), loading (spinner + aria-busy). The cart-checkout link and all page CTAs reuse this exact primary recipe — no page-specific button paints.
+- Fields: ONE treatment everywhere (kit `input/textarea/select` rule) — surface fill, 2px radius, amber focus border; labels/legends uppercase tiny muted with +0.06em tracking; placeholders muted. Catalog filters, vibe form, checkout and admin share it.
+- Headings: every page title is the global h1 (Fraunces 34) and section headings the global h2/h3 — no page-scoped heading overrides.
+- Badges: cellar-tag shape constant across tones (border, clip-path corner, Fraunces tiny uppercase); tone changes only text/border color (success/warning/error/info).
+- PriceTag: the brass clip-path tag everywhere it renders; only size scales — card 2/3 body, cart/checkout totals --step-h2, product hero --step-product-price (40px).
+- Product tag chips render as Badge (info tone), not bespoke spans.
 - Tables: left text, right tabular-nums money, hairline row separators, sticky header in admin, row hover surface-2
 - Overlays: modal for confirm destructive + product quick view; focus trap + return; esc closes
-- Empty / loading / error: empty — centered muted text + primary CTA; loading — skeleton shimmer (opacity pulse, no gradient sweep); error — banner with retry button
+- Empty / loading / error: empty — centered muted text + primary CTA; loading — skeleton opacity pulse; error — banner with retry button
 - Focus ring: 2px solid var(--accent), offset 2px
 
 ## Motion
@@ -92,7 +97,9 @@
 
 ## Iconography
 
-- Set: Tabler (outline) via inline SVG, hand-picked per usage | grid: 24px | stroke: 1.8px | caps/joins: round | radius match: yes (2px)
+- Set: lucide-react (outline), one set across the app | grid: 24px | stroke: 2px (library default, never mixed) | caps/joins: round
+- Original pick was Tabler inline SVG; lucide kept for tree-shaking and prop API. Visual delta at 13-20px usage sizes is negligible; the icons do not carry the look (type + amber + price tags do).
+- Sizes in use: 13 (card steppers), 18 (footer socials), 20 (header cart) — no emoji icons, no scaling far beyond design size.
 
 ## Imagery and illustration
 
@@ -169,6 +176,7 @@
 ## Changelog
 
 - 2026-11-03: initial system (Cellar Shelf), dark-only, amber accent
+- 2026-12-06: post-build slop audit + unification pass. System law added: no page-scoped repaints — page CSS does layout only, kit/tokens decide paint. Per-page spec color/type overlays retired; kit field/label/heading/badge/price-tag treatments are the single source. Skeleton = opacity pulse; toast = border only; content capped at 1200px; admin shell styled; icons reconciled to lucide-react (24px grid, 2px stroke) instead of Tabler.
 
 ```
 

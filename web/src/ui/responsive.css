@@ -13,9 +13,7 @@
     --step-h1: 26px;
     --step-h2: 22px;
     --step-h3: 18px;
-    --step-product-title: 28px;
     --step-product-price: 30px;
-    --step-profile-title: 20px;
     /* Large airy gaps collapse; small gaps (tap-target padding) are kept. */
     --sp-6: 16px;
     --sp-8: 24px;
@@ -289,9 +287,6 @@
   /* ---- Checkout (800px container): address + pay rows stack ---- */
   div[data-testid="site-layout"] div.checkout-page {
     padding: var(--sp-6) var(--sp-4);
-  }
-  div[data-testid="site-layout"] div.checkout-page h1.checkout-title {
-    font-size: 26px;
   }
   div[data-testid="site-layout"] div.checkout-page .checkout-form,
   div[data-testid="site-layout"] div.checkout-page .order-summary {
