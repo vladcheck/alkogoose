@@ -46,6 +46,9 @@ export default defineConfig({
     command:
       "PORT=18180 JWT_SECRET=e2e-test-secret WEBHOOK_SECRET=e2e SEED_ADMIN=1 go run ./cmd/gateway",
     cwd: "..",
+    // Probe a real route: with no url Playwright starts tests as soon as
+    // `go run` spawns, and the first goto races the compile step.
+    url: "http://localhost:18180/telemetry-config",
     reuseExistingServer: !process.env["CI"],
     timeout: 120_000,
     env: {
