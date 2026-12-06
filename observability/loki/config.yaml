@@ -5,6 +5,10 @@
 server:
   http_listen_port: 3100
 
+# Single tenant (upstream getting-started default): without this flag,
+# auth_enabled defaults to true and every push/query 401s with "no org id".
+auth_enabled: false
+
 common:
   path_prefix: /loki
   replication_factor: 1
