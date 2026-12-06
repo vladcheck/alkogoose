@@ -10,6 +10,7 @@
 #   OTEL_EXPORTER_OTLP_ENDPOINT  OTLP/HTTP base URL for traces+metrics; empty = telemetry off (default)
 #   OTEL_SAMPLE_RATE             head-sampling ratio, parentbased_traceidratio (default 1.0)
 #   OTEL_EXPORTER_OTLP_ENDPOINT_PUBLIC  browser-reachable collector URL served via GET /telemetry-config (default http://localhost:4318)
+#   SENTRY_DSN                   Sentry SaaS DSN served via GET /telemetry-config; empty = frontend error reporting off (default)
 #   GF_SECURITY_ADMIN_PASSWORD   Grafana admin password for the obs compose profile (see .env.example)
 
 FROM node:26-alpine AS webbuild
