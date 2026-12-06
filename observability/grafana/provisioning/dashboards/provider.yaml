@@ -1,0 +1,11 @@
+# Dashboard file provider (ticket #69): picks up every JSON under
+# /var/lib/grafana/dashboards (mounted from observability/grafana/dashboards).
+apiVersion: 1
+
+providers:
+  - name: obs
+    type: file
+    updateIntervalSeconds: 10
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

@@ -1,0 +1,56 @@
+# OTel collector for AlkoGoose (ticket #69, ADR-0004): the single OTLP
+# ingest for the gateway's traces + metrics and, from ticket #74, the
+# browser SPA (hence CORS for the SPA origin on the HTTP protocol).
+# Logs are NOT wired here yet — Loki lands in ticket #70.
+#
+# Image is FROM scratch (no shell): the compose service cannot healthcheck
+# this file's collector; smoke-test ingest with telemetrygen instead.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+        # SPA origin (ADR-0004): the browser SDK posts its spans here from
+        # http://localhost:8080, so the OTLP/HTTP receiver must answer its
+        # CORS preflight.
+        cors:
+          allowed_origins:
+            - http://localhost:8080
+      grpc:
+        endpoint: 0.0.0.0:4317
+
+processors:
+  # Default batch: smooths exporter load and keeps collector->Tempo
+  # traffic off the per-span path.
+  batch: {}
+
+exporters:
+  # Prometheus scrapes this port (see observability/prometheus).
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    # Promote resource attributes (service.name → service_name) to metric
+    # labels so dashboards can filter by service. Needs the compose service's
+    # --feature-gates=-exporter.prometheus.DisableResourceToTelemetryConversion
+    # (0.166 ships the conversion disabled by default).
+    resource_to_telemetry_conversion:
+      enabled: true
+  # Tempo's OTLP/HTTP distributor receiver (configured in
+  # observability/tempo/config.yaml). NOT :3200 — that port is Tempo's query
+  # API and answers 404 to /v1/traces.
+  otlphttp/tempo:
+    endpoint: http://tempo:4318
+
+extensions:
+  health_check: {}
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlphttp/tempo]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [prometheus]

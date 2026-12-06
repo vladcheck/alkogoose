@@ -1,0 +1,31 @@
+# Tempo 3.x single binary (ticket #69, ADR-0004): local filesystem backend,
+# OTLP receivers for the collector's trace export. Readiness: GET /ready.
+server:
+  http_listen_port: 3200
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: "0.0.0.0:4317"
+        http:
+          endpoint: "0.0.0.0:4318"
+
+live_store:
+  # Dev-sized cadence: blocks leave the live store 30s after being flushed
+  # and the querier polls for new blocks every 5s (blocklist_poll below), so
+  # TraceQL search is near-realtime — the defaults keep blocks live 20m.
+  complete_block_timeout: 30s
+
+storage:
+  trace:
+    backend: local
+    wal:
+      path: /var/tempo/wal
+    local:
+      path: /var/tempo/blocks
+    blocklist_poll: 5s
+
+usage_report:
+  reporting_enabled: false
