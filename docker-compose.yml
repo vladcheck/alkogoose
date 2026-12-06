@@ -213,6 +213,32 @@ services:
       retries: 12
       start_period: 20s
 
+  # --- Infra exporters (ticket #73, ADR-0004): internal-only Prometheus
+  # targets for the app's postgres and kafka. They join the same compose
+  # network, so prometheus scrapes them across profiles (T69 precedent).
+  # Startup ordering only (service_started): the db healthcheck belongs to
+  # the default profile and the exporters retry on their own anyway.
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1
+    profiles: ["obs"]
+    depends_on:
+      db:
+        condition: service_started
+    environment:
+      # Same POSTGRES_* values the db service uses (env interpolation, no
+      # new secrets); keep the defaults in sync with the db service.
+      DATA_SOURCE_NAME: postgresql://${POSTGRES_USER:-alkogoose}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-alkogoose}?sslmode=disable
+
+  kafka-exporter:
+    # Consumer-group lag (kafka_consumergroup_lag) is collected by default;
+    # no TLS/SASL on the local single-node KRaft broker.
+    image: docker.io/danielqsj/kafka-exporter:v1.12.0
+    profiles: ["obs"]
+    command: ["--kafka.server=kafka:9092"]
+    depends_on:
+      kafka:
+        condition: service_started
+
   alloy:
     # Ships every container's stdout to Loki by tailing the docker socket.
     # Read-only mount is sufficient on OrbStack (the daemon is the Linux
