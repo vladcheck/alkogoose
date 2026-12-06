@@ -44,3 +44,5 @@ storybook-static
 
 # omp agent-local state
 .omp/
+
+.DS_Store
