@@ -24,6 +24,8 @@ export const InvalidCredentials: Story = {
     await userEvent.type(canvas.getByTestId("login-email"), "bad@example.com");
     await userEvent.type(canvas.getByTestId("login-password"), "wrong");
     await userEvent.click(canvas.getByTestId("login-submit"));
-    await expect(await canvas.findByTestId("login-error")).toHaveTextContent("bad credentials");
+    await expect(await canvas.findByTestId("login-error")).toHaveTextContent(
+      "Неверный email или пароль",
+    );
   },
 };

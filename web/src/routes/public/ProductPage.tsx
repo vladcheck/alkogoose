@@ -145,7 +145,9 @@ export function ProductPage(): ReactNode {
             {product.tags?.length ? (
               <p data-testid="product-tags">
                 {product.tags.map((tag) => (
-                  <span key={tag}>{tag}</span>
+                  <Badge key={tag} tone="info">
+                    {tag}
+                  </Badge>
                 ))}
               </p>
             ) : null}

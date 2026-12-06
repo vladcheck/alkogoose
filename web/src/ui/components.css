@@ -7,12 +7,13 @@
   }
 }
 
-@keyframes ui-skeleton-shimmer {
-  from {
-    background-position: 180% 0;
+@keyframes ui-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
   }
-  to {
-    background-position: -80% 0;
+  50% {
+    opacity: 0.55;
   }
 }
 
@@ -133,8 +134,15 @@ button [data-testid="button-spinner"] {
   animation: ui-spin var(--dur-slow) linear infinite;
 }
 
-/* ---- Inputs ---- */
-div > label {
+/* ---- Inputs: ONE field treatment everywhere (catalog filters, vibe form,
+   checkout and kit share it; page-scoped repaints are banned per DESIGN.md) ---- */
+fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+div > label,
+legend {
   display: block;
   font-size: var(--step-tiny);
   letter-spacing: var(--tracking-label);
@@ -154,6 +162,23 @@ select {
   font-family: var(--font-body);
   font-size: var(--step-body);
   width: 100%;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+/* One select look: native chevron replaced by the kit arrow (data-URI can't
+   take var(), so the stroke is the --fg hex literal). */
+select {
+  appearance: none;
+  padding-right: var(--sp-8);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ece7db' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--sp-3) center;
+}
+textarea {
+  resize: vertical;
 }
 input:focus,
 textarea:focus,
@@ -236,25 +261,10 @@ span[data-tone] {
     0 100%
   );
 }
-/* Spec §age-badge: the success tone is a green pill (global rule — the usage
-   audit in the report found every success Badge is a positive-state pill where
-   this look fits). Base tag styles above are fully overridden: no border,
-   no clip-path, no uppercase. */
+/* Tones differ only in text/border color — the tag shape is constant. */
 span[data-tone="success"] {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--pill-success-bg);
-  color: var(--pill-success-fg);
-  border: none;
-  border-radius: var(--r-pill);
-  padding: var(--sp-1-5) var(--sp-3);
-  font-family: var(--font-body);
-  font-size: var(--step-tiny);
-  font-weight: var(--fw-bold);
-  letter-spacing: normal;
-  text-transform: none;
-  clip-path: none;
+  color: var(--success);
+  border-color: color-mix(in oklch, var(--success) 45%, var(--border));
 }
 span[data-tone="warning"] {
   color: var(--warning);
@@ -290,16 +300,11 @@ span[data-testid="price-tag"] {
 /* ---- Skeleton ---- */
 div[data-testid="skeleton"],
 div[data-testid="skeleton-loading"] {
-  background: linear-gradient(
-    100deg,
-    var(--surface-2) 40%,
-    color-mix(in oklch, var(--fg) 12%, var(--surface-2)) 50%,
-    var(--surface-2) 60%
-  );
-  background-size: 200% 100%;
+  background: var(--surface-2);
   border-radius: var(--r-sharp);
   min-height: var(--sp-6);
-  animation: ui-skeleton-shimmer var(--dur-shimmer) var(--ease-out) infinite;
+  /* Opacity pulse per DESIGN.md — no gradient sweep (motion: transform/opacity only). */
+  animation: ui-skeleton-pulse var(--dur-shimmer) ease-in-out infinite;
 }
 
 /* ---- Banner ---- */
@@ -346,7 +351,6 @@ li[data-testid="toast-item"] {
   border-radius: var(--r-card);
   color: var(--fg);
   padding: var(--sp-3) var(--sp-4);
-  box-shadow: var(--shadow-toast);
 }
 
 /* ---- Modal ---- */
@@ -474,7 +478,7 @@ div[data-testid="product-card"] span[data-testid="badge"] {
   transform: none;
   font-size: calc(var(--step-tiny) * 2 / 3);
   padding: calc(var(--sp-1-5) * 2 / 3) calc(var(--sp-3) * 2 / 3);
-  background: color-mix(in srgb, var(--pill-success-fg) 15%, var(--surface));
+  background: color-mix(in srgb, var(--success) 15%, var(--surface));
 }
 /* Card price shrinks 1.5x (x2/3 of body 16px -> ~10.7px); card-scoped only. */
 div[data-testid="product-card"] span[data-testid="price-tag"] {
@@ -563,7 +567,7 @@ span[data-testid="nav-cart-badge"] {
   min-width: 20px;
   height: 20px;
   padding: 0 var(--sp-1);
-  border-radius: 9999px;
+  border-radius: var(--r-pill);
   background: var(--accent);
   color: var(--accent-fg);
   font-size: var(--step-tiny);
@@ -577,7 +581,8 @@ span[data-testid="nav-cart-badge"] {
 /* ---- Page content container: bounded, centered, full-bleed on phones ---- */
 div[data-testid="site-layout"] > main {
   width: 100%;
-  max-width: var(--w-page);
+  /* DESIGN.md grid: max 1200px — content measure never grows past the catalog cap. */
+  max-width: min(var(--w-catalog), 100%);
   margin: 0 auto;
   padding: 0 var(--sp-6);
   min-width: 0;
@@ -591,9 +596,8 @@ div[data-testid="site-layout"] > main {
 div[data-testid="site-layout"] > footer {
   max-width: 100%;
   min-width: 0;
-  margin-top: var(--sp-16); /* 64px air above the footer per spec §7. */
-  /* #333 per spec: --border (≈#2a3630) is not equivalent. */
-  border-top: var(--bw-line) solid #333;
+  margin-top: var(--sp-16); /* 64px air above the footer. */
+  border-top: var(--bw-line) solid var(--border);
   padding: var(--sp-6);
   padding-top: var(--sp-6); /* 24px per spec §7 (was 40px). */
   display: flex;
@@ -653,19 +657,7 @@ h3 {
   line-height: var(--lh-h3);
 }
 
-/* ---- Profile (spec §user-profile): scoped to user-profile-* hooks.
-   Headings use option (b) — page-scoped rules here; the global h1/h2/h3 scale
-   above is untouched (see report for the blast-radius list behind this choice). */
-h1[data-testid="user-profile-title"],
-h2[data-testid^="user-profile-"],
-[data-testid^="user-profile-"] h2 {
-  font-family: var(--font-body);
-  font-size: var(--step-profile-title);
-  font-weight: var(--fw-semibold);
-  line-height: var(--lh-h2);
-  color: var(--fg);
-  margin: 0 0 var(--sp-6);
-}
+/* ---- Profile: headings use the global scale (no page-scoped repaint). ---- */
 div[data-testid="user-profile-page"] {
   max-width: 800px;
   margin: 0 auto;
@@ -741,6 +733,35 @@ section[data-testid="not-found"] p {
   color: var(--muted);
 }
 
+/* ---- Admin shell: same cap and nav grammar as the site header ---- */
+div[data-testid="admin-layout"] {
+  width: 100%;
+  max-width: min(var(--w-catalog), 100%);
+  min-width: 0;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: var(--sp-6);
+}
+div[data-testid="admin-layout"] > nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  border-bottom: var(--bw-line) solid var(--border);
+  margin-bottom: var(--sp-8);
+}
+div[data-testid="admin-layout"] > nav a {
+  color: var(--muted);
+  text-decoration: none;
+  min-height: var(--hit-min);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--sp-2);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+div[data-testid="admin-layout"] > nav a:hover {
+  color: var(--fg);
+}
+
 /* ---- Catalog: filters + grid ---- */
 div[data-testid="catalog-page"] {
   width: 100%;
@@ -753,51 +774,17 @@ div[data-testid="catalog-page"] {
   gap: var(--sp-2);
   min-width: 0;
 }
-/* ---- Catalog filters redesign: page-scoped to catalog-page/catalog-filters hooks.
-   Kit/global rules untouched: no kit button/input restyle, no global h1 change. */
+/* ---- Catalog filters: fields, labels and h1 inherit the kit/global rules;
+   only the layout (sticky rail, group rhythm, action row) is page-scoped. ---- */
 div[data-testid="catalog-page"] > h1 {
-  font-family: var(--font-body);
-  font-size: 28px; /* No 28px type step (h1 34px, h2 26px). */
-  font-weight: var(--fw-bold);
-  color: #fff;
   margin-bottom: var(--sp-6);
-}
-/* Unified fields: all filter inputs + the kind select. Fill uses the spec #1A1A1A
-   hex — no token matches (--surface ≈ #2a3630 is greenish, --vibe-field-bg is #000).
-   Border reuses --vibe-field-border (#333, exact match). Focus uses --accent gold. */
-[data-testid="catalog-filters"] input,
-[data-testid="catalog-filters"] select {
-  width: 100%;
-  background: #1a1a1a;
-  border: 1px solid var(--vibe-field-border);
-  border-radius: 6px; /* No 6px radius token (r-sharp 2px, r-cta 8px). */
-  color: #fff;
-  font-size: var(--step-small);
-  padding: 10px 12px;
-  box-sizing: border-box;
-  transition: border-color var(--dur-normal);
-}
-[data-testid="catalog-filters"] input:focus,
-[data-testid="catalog-filters"] select:focus {
-  border-color: var(--accent);
-  outline: none;
-}
-[data-testid="catalog-filters"] label,
-[data-testid="catalog-filters"] .filter-group-label {
-  display: block;
-  font-size: 13px; /* No 13px type step (tiny 12px, small 14px). */
-  font-weight: 500;
-  color: #a0a0a0; /* No token matches (--muted is oklch gray, --vibe-label is #ccc). */
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-bottom: 6px;
 }
 [data-testid="catalog-filters"] .filter-field {
   margin-bottom: var(--sp-5);
 }
 [data-testid="catalog-filters"] .filter-group {
   margin-bottom: var(--sp-6);
-  border-bottom: 1px solid #2a2a2a; /* No token matches (--border is oklch greenish). */
+  border-bottom: var(--bw-line) solid var(--border);
   padding-bottom: var(--sp-6);
   display: flex;
   flex-direction: column;
@@ -812,24 +799,6 @@ div[data-testid="catalog-page"] > h1 {
   flex: 1;
   width: 100%;
   min-width: 0;
-}
-[data-testid="catalog-filters"] .filter-group > .filter-row > span {
-  color: #fff;
-}
-/* Placeholder must pass 4.5:1 on the #1A1A1A field fill: #a0a0a0 measures 6.7:1.
-   The UA default (~#757575, 3.8:1) fails, so it is overridden explicitly. */
-[data-testid="catalog-filters"] input::placeholder {
-  color: #a0a0a0;
-  opacity: 1;
-}
-/* Custom select arrow, same technique as the vibe budget select: currentColor
-   cannot propagate into a data-URI image, so the chevron uses fixed #fff. */
-[data-testid="catalog-filters"] select[data-testid="filter-kind"] {
-  appearance: none;
-  padding-right: 40px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
 }
 [data-testid="catalog-filters"] .filter-actions {
   display: flex;
@@ -936,7 +905,7 @@ div[data-testid^="cart-line-"] {
   column-gap: var(--sp-4);
   row-gap: var(--sp-2);
   align-items: center;
-  border-bottom: 1px solid #333;
+  border-bottom: var(--bw-line) solid var(--border);
   padding: 16px 0;
 }
 div[data-testid^="cart-line-"] > img {
@@ -945,7 +914,7 @@ div[data-testid^="cart-line-"] > img {
   align-self: center;
   width: 80px;
   height: 80px;
-  border-radius: 8px;
+  border-radius: var(--r-card);
   object-fit: cover;
 }
 div[data-testid^="cart-line-"] > span[data-testid^="cart-name-"] {
@@ -954,7 +923,7 @@ div[data-testid^="cart-line-"] > span[data-testid^="cart-name-"] {
   align-self: end;
   color: var(--fg);
   font-size: 16px;
-  font-weight: 500;
+  font-weight: var(--fw-semibold);
   background: none;
 }
 div[data-testid^="cart-line-"] > span[data-testid^="cart-name-"] + span[data-testid="price-tag"] {
@@ -963,21 +932,14 @@ div[data-testid^="cart-line-"] > span[data-testid^="cart-name-"] + span[data-tes
   align-self: start;
   justify-self: start;
 }
-div[data-testid^="cart-"] span[data-testid="price-tag"] {
-  background: none;
-  clip-path: none;
-  padding: 0;
-  color: var(--fg);
-  font-weight: var(--fw-bold);
-}
 div[data-testid^="cart-stepper-"] {
   grid-column: 3;
   grid-row: 1 / span 2;
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
-  background: #222222;
-  border-radius: 20px;
+  background: var(--surface-2);
+  border-radius: var(--r-pill);
   padding: 4px 12px;
 }
 div[data-testid^="cart-stepper-"] > button {
@@ -1009,17 +971,18 @@ div[data-testid^="cart-line-"] > button[data-variant="ghost"] {
   background: none;
   border: none;
   padding: 0;
-  color: #ff4d4d;
+  color: var(--error);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--fw-semibold);
 }
 div[data-testid^="cart-line-"] > button[data-variant="ghost"]:hover:not(:disabled) {
-  color: #ff4d4d;
+  color: var(--error);
   text-decoration: underline;
 }
 div[data-testid="cart-summary"] {
   background: var(--surface);
-  border-radius: 12px;
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-card);
   padding: 24px;
   display: flex;
   flex-direction: column;
@@ -1031,13 +994,10 @@ div[data-testid="cart-summary"] > p {
   color: var(--muted);
   align-self: stretch;
 }
-div[data-testid="cart-total"] {
-  font-size: 24px;
-  font-weight: var(--fw-bold);
-  color: var(--fg);
-}
+/* Cart total: the brass tag at display size (same treatment as the checkout
+   order total). */
 div[data-testid="cart-total"] span[data-testid="price-tag"] {
-  font-size: 24px;
+  font-size: var(--step-h2);
 }
 div[data-testid="cart-actions"] {
   display: flex;
@@ -1053,18 +1013,29 @@ div[data-testid="cart-actions"] > button[data-testid="cart-clear"] {
   font-size: var(--step-small);
   padding: var(--sp-2) var(--sp-4);
 }
+/* Cart checkout link styled as the kit primary button (same paint, radius,
+   type and hover/active behavior) — one primary recipe for the whole app. */
 a[data-testid="cart-checkout"] {
-  display: inline-block;
-  background: #f5a623;
-  color: #000;
-  padding: 16px 32px;
-  border-radius: 8px;
-  font-weight: var(--fw-bold);
+  display: inline-flex;
+  align-items: center;
+  background: var(--accent);
+  color: var(--accent-fg);
+  padding: var(--sp-3) var(--sp-5);
+  border-radius: var(--r-sharp);
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--step-body);
   text-decoration: none;
+  transition:
+    opacity var(--dur-normal) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
 }
 a[data-testid="cart-checkout"]:hover {
   text-decoration: none;
   filter: brightness(1.08);
+}
+a[data-testid="cart-checkout"]:active {
+  transform: translateY(1px);
 }
 @media (max-width: 639px) {
   div[data-testid="cart-page"] {
@@ -1094,13 +1065,14 @@ a[data-testid="cart-checkout"]:hover {
 
 /* ---- Vibe ---- */
 /* Page-scoped layout: container, section rhythm, option rows, price sizing,
-   submit placement. Paint (fields, boxes, labels, CTA colors) is below. */
+   submit placement. Fields, labels, legend, checkboxes and the CTA use the
+   kit/global treatments with token colors — no page-scoped repaint. */
 div[data-testid="vibe-page"] {
   max-width: 800px;
   margin: 0 auto;
   padding: 40px;
-  /* --surface is the closest token to the spec card fill, so no spec hex. */
   background: var(--surface);
+  border: var(--bw-line) solid var(--border);
   border-radius: var(--r-card);
 }
 div[data-testid="vibe-page"] p[data-testid="vibe-lang-hint"] {
@@ -1136,68 +1108,14 @@ div[data-testid="vibe-page"] input[data-testid="vibe-max-price"] {
 div[data-testid="vibe-page"] button[data-testid="vibe-submit"] {
   display: block;
   width: 100%;
-  margin-top: 40px;
+  margin-top: var(--sp-12);
 }
-
-/* ---- Vibe form visuals (spec §§2-5): color/type/field/box/CTA paint only,
-   scoped to vibe-page/vibe-form hooks. Sizing and placement live in the layout
-   block above. Kit primary, global h1/legend, cart/profile selectors untouched. */
-div[data-testid="vibe-page"] > h1 {
-  font-family: var(--font-body); /* Spec wants the sans body face, not display. */
-  font-size: var(--step-profile-title); /* 24px per spec; token coined for the profile title. */
-  font-weight: var(--fw-bold);
-  color: #fff;
-  margin-bottom: var(--sp-6);
-}
-/* Section labels: legends + field labels, but never the checkbox rows (those
-   are white 16px, non-uppercase — see the checkbox block below). The follow-up
-   label in vibe-refine sits outside the form, so it is unaffected. */
-form[data-testid="vibe-form"] legend,
-form[data-testid="vibe-form"] label:not(.vibe-check-row) {
-  font-size: var(--step-small);
-  font-weight: var(--fw-semibold);
-  color: var(--vibe-label);
-  text-transform: uppercase;
-}
-/* Unified fields: kit Textarea (vibe-text), raw select#vibe-budget, raw inputs.
-   Checkboxes are excluded — they get the custom box below. */
-form[data-testid="vibe-form"] input:not([type="checkbox"]),
-form[data-testid="vibe-form"] textarea,
-form[data-testid="vibe-form"] select {
-  width: 100%;
-  background: var(--vibe-field-bg);
-  border: var(--bw-line) solid var(--vibe-field-border);
-  border-radius: var(--r-cta);
-  padding: var(--sp-4);
-  color: #fff;
-  font-size: var(--step-body);
-}
-form[data-testid="vibe-form"] input:not([type="checkbox"]):focus,
-form[data-testid="vibe-form"] textarea:focus,
-form[data-testid="vibe-form"] select:focus {
-  border-color: var(--cta-bg);
-  outline: none;
-}
-form[data-testid="vibe-form"] textarea {
-  height: 100px;
-  resize: vertical;
-}
-/* Custom select arrow. currentColor cannot propagate into a data-URI image
-   document, so the chevron uses a fixed #fff stroke matching the field text. */
-form[data-testid="vibe-form"] select[data-testid="vibe-budget"] {
-  appearance: none;
-  padding-right: 40px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right var(--sp-4) center;
-}
-/* Custom checkboxes. The row hook (.vibe-check-row, label-wrapped input + span)
-   is the sibling's markup; the box is drawn here so no extra span is needed.
-   The native input is only visually hidden (NOT display:none): it stays
-   focusable, clickable, and submittable. Row flex lives in the layout block. */
+/* Custom checkbox: the one drawn control in the kit, in token colors. The row
+   hook (.vibe-check-row, label-wrapped input + span) is the sibling's markup;
+   the native input stays visually hidden but focusable and submittable. */
 form[data-testid="vibe-form"] label.vibe-check-row {
   position: relative; /* Anchors the ::after checkmark. */
-  color: #fff;
+  color: var(--fg);
   font-size: var(--step-body);
   cursor: pointer;
 }
@@ -1213,15 +1131,14 @@ form[data-testid="vibe-form"] label.vibe-check-row::before {
   flex: 0 0 auto;
   width: 20px;
   height: 20px;
-  border: var(--bw-line) solid var(--vibe-check-border);
-  border-radius: 4px; /* No 4px radius token (r-sharp 2px, r-cta 8px). */
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-sharp);
 }
 form[data-testid="vibe-form"] label.vibe-check-row:has(input[type="checkbox"]:checked)::before {
-  background: var(--cta-bg);
-  border-color: var(--cta-bg);
+  background: var(--accent);
+  border-color: var(--accent);
 }
-/* CSS-drawn black checkmark (spec §4 operative rule wins over the #4CAF48/#FFF
-   token-list note — see report). */
+/* CSS-drawn checkmark in the tag-ink color (--accent-fg). */
 form[data-testid="vibe-form"] label.vibe-check-row:has(input[type="checkbox"]:checked)::after {
   content: "";
   position: absolute;
@@ -1229,43 +1146,26 @@ form[data-testid="vibe-form"] label.vibe-check-row:has(input[type="checkbox"]:ch
   top: 50%;
   width: 5px;
   height: 9px;
-  border-right: var(--bw-strong) solid #000;
-  border-bottom: var(--bw-strong) solid #000;
+  border-right: var(--bw-strong) solid var(--accent-fg);
+  border-bottom: var(--bw-strong) solid var(--accent-fg);
   transform: translateY(-65%) rotate(45deg);
 }
 form[data-testid="vibe-form"]
   label.vibe-check-row:has(input[type="checkbox"]:focus-visible)::before {
-  border-color: var(--cta-bg);
-}
-/* CTA: page-scoped to the vibe submit button — NOT a kit primary restyle. The
-   kit brightness filter on primary hover is cancelled so the hover hex is exact. */
-form[data-testid="vibe-form"] button[type="submit"] {
-  background: var(--cta-bg);
-  color: var(--cta-fg);
-  font-weight: var(--fw-bold);
-  font-size: 18px; /* No 18px type step (body 16px, h3 20px). */
-  padding: var(--sp-4);
-  border: none;
-  border-radius: var(--r-cta);
-  cursor: pointer;
-}
-form[data-testid="vibe-form"] button[type="submit"]:hover:not(:disabled) {
-  background: var(--vibe-cta-hover);
-  filter: none;
+  border-color: var(--accent);
 }
 
 /* ---- Product ---- */
 /* Page-scoped two-column detail layout. Every selector below is scoped to a
-   product-detail/product-* testid hook — kit components, global rules, and
-   header/footer/cart/profile/vibe selectors are untouched. */
+   product-detail/product-* testid hook — kit components and global rules are
+   untouched; colors and type come from tokens only. */
 div[data-testid="product-layout"] {
   max-width: var(--w-catalog);
   margin: 0 auto;
   padding: 0 var(--sp-6);
 }
 /* Back link sits above the grid. No color rule: it inherits the global link
-   accent (≈#e49e22), measured at 8.4:1 against the page bg — passes 4.5:1, so
-   no lightness adjustment was needed. */
+   accent (≈#e49e22), measured at 8.4:1 against the page bg — passes 4.5:1. */
 div[data-testid="product-layout"] > a:first-child {
   display: inline-block;
   margin-bottom: var(--sp-6);
@@ -1295,22 +1195,12 @@ div[data-testid="product-thumbs"] {
   gap: var(--sp-3);
   margin-top: var(--sp-4);
 }
-/* Scoped to the page hook so the global h1 is untouched. */
-div[data-testid="product-layout"] h1 {
-  font-family: var(--font-body);
-  font-size: var(--step-product-title);
-  font-weight: var(--fw-bold);
-  margin: 0 0 var(--sp-4);
-  line-height: 1.2;
-}
 p[data-testid="product-meta"] {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
-  /* One-off 15px: no type step equals it (small 14px, body 16px). */
-  font-size: 15px;
-  /* No token match (--muted is an oklch gray, not #ccc); stays literal. */
-  color: #ccc;
+  font-size: var(--step-small);
+  color: var(--muted);
   margin: 0 0 var(--sp-6);
 }
 p[data-testid="product-tags"] {
@@ -1319,25 +1209,16 @@ p[data-testid="product-tags"] {
   gap: var(--sp-2);
   margin: 0 0 var(--sp-6);
 }
-p[data-testid="product-tags"] > span {
-  padding: var(--sp-1) var(--sp-3);
-  /* No token match (--surface is an oklch green-gray, not #222); stays literal. */
-  background: #222;
-  border-radius: var(--r-pill);
-  /* One-off 13px: no type step equals it (tiny 12px, small 14px). */
-  font-size: 13px;
-}
 div[data-testid="product-price-block"] {
   display: flex;
   align-items: baseline;
   gap: var(--sp-4);
   margin-bottom: var(--sp-8);
 }
-/* PriceTag override scoped to this block only — the kit component is untouched. */
+/* The hero price keeps the PriceTag look at display size — the signature
+   brass tag, scaled up for the detail page. */
 div[data-testid="product-price-block"] > span[data-testid="product-price"] {
   font-size: var(--step-product-price);
-  font-weight: var(--fw-bold);
-  color: #fff;
 }
 div[data-testid="product-purchase"] {
   display: flex;
@@ -1348,9 +1229,8 @@ div[data-testid="product-purchase"] div[data-testid="qty-stepper"] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  /* No token match (--border is an oklch gray-green, not #444); stays literal. */
-  border: var(--bw-line) solid #444;
-  border-radius: var(--r-cta);
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-sharp);
   height: 56px;
   width: 140px;
   padding: 0 var(--sp-2);
@@ -1365,22 +1245,14 @@ div[data-testid="product-purchase"] span[data-testid="qty"] {
   align-items: center;
   justify-content: center;
 }
-/* Kit Button exposes only variant/size/loading props (no height/padding), so
-   CTA sizing goes through this page-scoped selector — not a kit change. */
+/* Layout only: the kit primary Button supplies paint, type and radius. */
 div[data-testid="product-purchase"] button[data-testid="add-to-cart"] {
   height: 56px;
-  padding: 0 40px;
-  border: none;
-  border-radius: var(--r-cta);
-  font-weight: var(--fw-bold);
-  /* One-off 18px: no type step equals it (body 16px, h3 20px). */
-  font-size: 18px;
   flex-grow: 1;
   max-width: 320px;
 }
 div[data-testid="product-divider"] {
-  /* No token match (--border is an oklch gray-green, not #333); stays literal. */
-  border-top: var(--bw-line) solid #333;
+  border-top: var(--bw-line) solid var(--border);
   margin: var(--sp-16) 0;
 }
 div[data-testid="product-details"] {
@@ -1393,7 +1265,7 @@ div[data-testid="product-specs"] > div {
   justify-content: space-between;
   gap: var(--sp-4);
   padding: var(--sp-2) 0;
-  border-bottom: var(--bw-line) solid #333;
+  border-bottom: var(--bw-line) solid var(--border);
 }
 div[data-testid="product-specs"] > div > span:first-child {
   color: var(--muted);

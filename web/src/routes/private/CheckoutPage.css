@@ -1,4 +1,5 @@
-/* Page-scoped checkout layout. Kit components are untouched. */
+/* Page-scoped checkout layout. Kit components are untouched; colors, type and
+   radii come from the Cellar Shelf tokens (DESIGN.md is the source of truth). */
 
 .checkout-page {
   max-width: 800px;
@@ -6,47 +7,24 @@
   padding: 40px 24px;
 }
 
-.checkout-title {
-  font-family: system-ui, -apple-system, sans-serif;
-  font-size: 32px;
-  font-weight: 700;
-  margin: 0 0 32px;
-}
-
 .checkout-section {
-  margin-bottom: 32px;
+  margin-bottom: var(--sp-8);
 }
 
 .checkout-form,
 .order-summary {
-  background: #111;
-  border-radius: 12px;
-  padding: 24px;
-  margin-bottom: 32px;
-}
-
-.checkout-page label {
-  display: block;
-  margin-bottom: 8px;
-  font-size: 13px;
-  text-transform: uppercase;
-  color: #cfcfcf;
-}
-
-.checkout-page select,
-.checkout-page input {
-  width: 100%;
-  height: 48px;
-  padding: 0 16px;
-  border-radius: 8px;
-  box-sizing: border-box;
+  background: var(--surface);
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-card);
+  padding: var(--sp-6);
+  margin-bottom: var(--sp-8);
 }
 
 .checkout-address-row {
   display: flex;
-  gap: 12px;
+  gap: var(--sp-3);
   align-items: flex-end;
-  margin-bottom: 32px;
+  margin-bottom: var(--sp-8);
 }
 
 .checkout-address-field {
@@ -56,60 +34,46 @@
 
 .checkout-address-toggle {
   flex-shrink: 0;
-  height: 48px;
 }
 
 .checkout-new-address {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--sp-3);
 }
 
 .checkout-line {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #333;
-  padding-bottom: 16px;
-  margin-bottom: 16px;
+  border-bottom: var(--bw-line) solid var(--border);
+  padding-bottom: var(--sp-4);
+  margin-bottom: var(--sp-4);
 }
 
+/* The order total keeps the PriceTag brass look at display size (same as the
+   cart total): one total treatment everywhere. */
 .checkout-page .checkout-total {
-  background: none;
-  clip-path: none;
-  padding: 0;
-  font-size: 24px;
-  font-weight: bold;
-  color: #fff;
+  font-size: var(--step-h2);
 }
 
 .checkout-order-number {
-  margin: 0 0 16px;
+  margin: 0 0 var(--sp-4);
 }
 
 .checkout-order-id {
-  font-family: monospace;
-  font-size: 13px;
-  color: #a0a0a0;
-}
-
-.checkout-submit {
-  width: 100%;
-  height: 48px;
-  font-weight: bold;
-  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: var(--step-tiny);
+  color: var(--muted);
 }
 
 .checkout-pay-row {
   display: flex;
-  gap: 16px;
+  gap: var(--sp-4);
   width: 100%;
-  margin-top: 16px;
+  margin-top: var(--sp-4);
 }
 
 .checkout-pay-row .checkout-pay-button {
   flex: 1;
-  height: 48px;
-  border-radius: 8px;
-  text-align: center;
 }
