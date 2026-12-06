@@ -18,6 +18,8 @@ import { Table } from "@/ui/components";
 import { TextInput } from "@/ui/components";
 import { Select } from "@/ui/components";
 import { formatMoney } from "@/ui/format";
+import { KIND_OPTIONS } from "@/ui/catalog";
+import { IMAGE_UPLOAD_ACCEPT, uploadImage } from "@/api/imageUpload";
 
 function client(): ApiClient {
   return (
@@ -35,6 +37,10 @@ function apiMessage(err: unknown): string {
   return friendlyError(err);
 }
 
+function isAbvMode(value: string): value is FormState["abv_mode"] {
+  return value === "unknown" || value === "exact" || value === "max";
+}
+
 interface FormState {
   sku: string;
   name: string;
@@ -42,6 +48,8 @@ interface FormState {
   kind: string;
   brand: string;
   abv_bp: string;
+  abv_mode: "unknown" | "exact" | "max";
+  non_alcoholic: boolean;
   volume_ml: string;
   vintage_year: string;
   price_minor: string;
@@ -58,6 +66,8 @@ const emptyForm: FormState = {
   kind: "wine",
   brand: "",
   abv_bp: "",
+  abv_mode: "unknown",
+  non_alcoholic: false,
   volume_ml: "",
   vintage_year: "",
   price_minor: "",
@@ -75,6 +85,8 @@ function toForm(p: Product): FormState {
     kind: p.kind,
     brand: p.brand ?? "",
     abv_bp: p.abv_bp !== undefined ? String(p.abv_bp) : "",
+    abv_mode: p.abv_mode ?? (p.abv_bp === undefined ? "unknown" : "exact"),
+    non_alcoholic: p.non_alcoholic ?? false,
     volume_ml: p.volume_ml !== undefined ? String(p.volume_ml) : "",
     vintage_year: p.vintage_year !== undefined ? String(p.vintage_year) : "",
     price_minor: String(p.price.amount_minor),
@@ -84,8 +96,6 @@ function toForm(p: Product): FormState {
     in_stock: p.in_stock,
   };
 }
-
-const KINDS = ["wine", "beer", "spirits", "liqueur", "champagne", "cider"];
 
 function num(v: string): number | undefined {
   if (v.trim() === "") return undefined;
@@ -104,6 +114,8 @@ export function AdminProductsPage(): ReactNode {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [formError, setFormError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [photosChanged, setPhotosChanged] = useState(false);
+  const [photos, setPhotos] = useState<{ url: string; mediaId?: string }[]>([]);
   const { push } = useToast();
 
   const load = useCallback(async (p: number) => {
@@ -131,6 +143,8 @@ export function AdminProductsPage(): ReactNode {
   function openNew(): void {
     setEditing(null);
     setForm(emptyForm);
+    setPhotos([]);
+    setPhotosChanged(false);
     setFormError("");
     setFormOpen(true);
   }
@@ -138,6 +152,13 @@ export function AdminProductsPage(): ReactNode {
   function openEdit(p: Product): void {
     setEditing(p);
     setForm(toForm(p));
+    setPhotos(
+      (p.photo_urls ?? []).map((url) => ({
+        url,
+        mediaId: /^\/v1\/uploads\/([^/]+)\/blob$/.exec(url)?.[1],
+      })),
+    );
+    setPhotosChanged(false);
     setFormError("");
     setFormOpen(true);
   }
@@ -179,11 +200,26 @@ export function AdminProductsPage(): ReactNode {
           description: form.description || undefined,
           brand: form.brand || undefined,
           abv_bp: num(form.abv_bp),
+          abv_mode:
+            form.abv_bp.trim() === ""
+              ? "unknown"
+              : form.abv_mode === "unknown"
+                ? "exact"
+                : form.abv_mode,
+          non_alcoholic: form.non_alcoholic,
           volume_ml: num(form.volume_ml),
           vintage_year: num(form.vintage_year),
           price: { amount_minor: priceMinor, currency: form.currency || "RUB" },
           tags,
-          photo_media_ids,
+          ...(photosChanged || photo_media_ids.length
+            ? {
+                photo_media_ids: [
+                  ...photos.map((p) => p.mediaId).filter((id): id is string => !!id),
+                  ...photo_media_ids,
+                ],
+                retain_photo_urls: photos.filter((p) => !p.mediaId).map((p) => p.url),
+              }
+            : {}),
           in_stock: form.in_stock,
         });
         setProducts((prev) => prev.map((x) => (x.id === updated.id ? updated : x)));
@@ -195,11 +231,21 @@ export function AdminProductsPage(): ReactNode {
           kind: form.kind,
           brand: form.brand || undefined,
           abv_bp: num(form.abv_bp),
+          abv_mode:
+            form.abv_bp.trim() === ""
+              ? "unknown"
+              : form.abv_mode === "unknown"
+                ? "exact"
+                : form.abv_mode,
+          non_alcoholic: form.non_alcoholic,
           volume_ml: num(form.volume_ml),
           vintage_year: num(form.vintage_year),
           price: { amount_minor: priceMinor, currency: form.currency || "RUB" },
           tags,
-          photo_media_ids,
+          photo_media_ids: [
+            ...photos.map((p) => p.mediaId).filter((id): id is string => !!id),
+            ...photo_media_ids,
+          ],
         });
         setProducts((prev) => [created, ...prev]);
       }
@@ -255,7 +301,7 @@ export function AdminProductsPage(): ReactNode {
               },
               {
                 key: "stock",
-                header: "В наличии",
+                header: "Активен для продажи",
                 render: (p) => (
                   <Button
                     variant="ghost"
@@ -320,7 +366,8 @@ export function AdminProductsPage(): ReactNode {
             data-testid="product-kind"
             value={form.kind}
             onChange={(e) => set("kind", e.target.value)}
-            options={KINDS.map((k) => ({ value: k, label: k }))}
+            options={KIND_OPTIONS.filter((k) => k.value !== "")}
+            disabled={editing !== null}
           />
           <TextInput
             label="Бренд"
@@ -335,6 +382,29 @@ export function AdminProductsPage(): ReactNode {
             inputMode="numeric"
             onChange={(e) => set("abv_bp", e.target.value)}
           />
+          <Select
+            label="Подтверждение крепости"
+            data-testid="product-abv-mode"
+            value={form.abv_mode}
+            onChange={(e) => {
+              const value = e.target.value;
+              if (isAbvMode(value)) set("abv_mode", value);
+            }}
+            options={[
+              { value: "unknown", label: "Неизвестно" },
+              { value: "exact", label: "Точное значение" },
+              { value: "max", label: "Максимальное значение" },
+            ]}
+          />
+          <label>
+            <input
+              type="checkbox"
+              data-testid="product-non-alcoholic"
+              checked={form.non_alcoholic}
+              onChange={(e) => set("non_alcoholic", e.target.checked)}
+            />
+            Подтверждён безалкогольный товар
+          </label>
           <TextInput
             label="Объём (мл)"
             data-testid="product-volume"
@@ -374,6 +444,49 @@ export function AdminProductsPage(): ReactNode {
             value={form.photo_media_ids}
             onChange={(e) => set("photo_media_ids", e.target.value)}
           />
+          {photos.map((photo, index) => (
+            <div key={photo.mediaId ?? photo.url}>
+              <img
+                src={photo.url}
+                alt={`Фото товара ${index + 1}`}
+                style={{ width: 100, height: 100, objectFit: "contain" }}
+              />
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setPhotos((prev) => prev.filter((_, i) => i !== index));
+                  setPhotosChanged(true);
+                }}
+              >
+                Удалить фото
+              </Button>
+            </div>
+          ))}
+          <label>
+            Загрузить фото
+            <input
+              type="file"
+              accept={IMAGE_UPLOAD_ACCEPT}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                setSaving(true);
+                async function run(f: File): Promise<void> {
+                  try {
+                    const media = await uploadImage(client(), f);
+                    setPhotos((prev) => [...prev, { url: media.url, mediaId: media.media_id }]);
+                    setPhotosChanged(true);
+                  } catch (err: unknown) {
+                    setFormError(apiMessage(err));
+                  } finally {
+                    setSaving(false);
+                  }
+                }
+                void run(file);
+              }}
+            />
+          </label>
           <label>
             <input
               type="checkbox"
@@ -381,7 +494,7 @@ export function AdminProductsPage(): ReactNode {
               checked={form.in_stock}
               onChange={(e) => set("in_stock", e.target.checked)}
             />{" "}
-            В наличии
+            Активен для продажи во всех магазинах
           </label>
           {formError ? (
             <p role="alert" data-testid="product-form-error">

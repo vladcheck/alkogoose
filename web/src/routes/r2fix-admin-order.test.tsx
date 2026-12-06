@@ -68,6 +68,16 @@ describe("R2 admin refund garbage (contracts N3)", () => {
     const user = userEvent.setup();
     let calls = 0;
     server.use(
+      http.get("/v1/admin/orders", () =>
+        HttpResponse.json({ orders: [], page: { page: 1, page_size: 20, total: 0 } }),
+      ),
+      http.get("/v1/admin/orders/:id", () =>
+        HttpResponse.json({
+          ...makeOrderWithPayment(),
+          status: "paid",
+          payment: { id: "pay-1", status: "succeeded", provider: "stub" },
+        }),
+      ),
       http.post("/v1/admin/orders/:id/refund", () => {
         calls += 1;
         return HttpResponse.json({});
@@ -75,11 +85,15 @@ describe("R2 admin refund garbage (contracts N3)", () => {
     );
     renderAdmin();
     await user.type(await screen.findByTestId("order-id-input"), "o-1");
-    await user.type(screen.getByTestId("refund-amount"), "abc");
-    await user.click(screen.getByTestId("refund-submit"));
-    expect(await screen.findByTestId("admin-orders-error")).toHaveTextContent(/корректную сумму/i);
+    await user.click(screen.getByRole("button", { name: "Открыть" }));
+    await user.type(
+      await screen.findByLabelText("Сумма возврата в копейках (пусто — полный)"),
+      "abc",
+    );
+    await user.click(screen.getByRole("button", { name: "Вернуть деньги" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/корректную сумму/i);
     expect(calls).toBe(0);
-    expect(screen.queryByTestId("refund-confirm")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
 

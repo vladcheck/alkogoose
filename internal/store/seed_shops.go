@@ -113,3 +113,17 @@ func (m *Memory) SeedShops() int {
 
 	return added
 }
+
+// StockByShop returns a snapshot of current stock cells for one shop.
+func (m *Memory) StockByShop(shopID string) (map[string]int, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := map[string]int{}
+	for key, qty := range m.stock {
+		if key.shopID == shopID {
+			out[key.productID] = qty
+		}
+	}
+
+	return out, nil
+}

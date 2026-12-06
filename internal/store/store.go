@@ -15,10 +15,11 @@ import (
 
 // Domain errors.
 var (
-	ErrNotFound  = errors.New("not found")
-	ErrConflict  = errors.New("conflict")
-	ErrEmptyCart = errors.New("cart is empty")
-	ErrSlotBusy  = errors.New("slot is busy")
+	ErrNotFound        = errors.New("not found")
+	ErrConflict        = errors.New("conflict")
+	ErrEmptyCart       = errors.New("cart is empty")
+	ErrInvalidStrength = errors.New("invalid alcohol strength evidence")
+	ErrSlotBusy        = errors.New("slot is busy")
 	// ErrNoShop is returned when an operation needs the cart's picked shop
 	// but none is picked yet.
 	ErrNoShop = errors.New("no shop picked")
@@ -111,21 +112,74 @@ type Address struct {
 
 // Product is a catalog row.
 type Product struct {
-	ID          string    `json:"id"`
-	SKU         string    `json:"sku"`
-	Name        string    `json:"name"`
-	Description string    `json:"description,omitempty"`
-	Kind        string    `json:"kind"`
-	Brand       string    `json:"brand,omitempty"`
-	AbvBp       int       `json:"abv_bp,omitempty"`
-	VolumeMl    int       `json:"volume_ml,omitempty"`
-	VintageYear int       `json:"vintage_year,omitempty"`
-	PriceMinor  int64     `json:"price_minor"`
-	Currency    string    `json:"currency"`
-	Tags        []string  `json:"tags,omitempty"`
-	PhotoURLs   []string  `json:"photo_urls,omitempty"`
-	InStock     bool      `json:"in_stock"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID           string    `json:"id"`
+	SKU          string    `json:"sku"`
+	Name         string    `json:"name"`
+	Description  string    `json:"description,omitempty"`
+	Kind         string    `json:"kind"`
+	Brand        string    `json:"brand,omitempty"`
+	AbvBp        int       `json:"abv_bp,omitempty"`
+	AbvMode      string    `json:"abv_mode,omitempty"`
+	NonAlcoholic bool      `json:"non_alcoholic"`
+	VolumeMl     int       `json:"volume_ml,omitempty"`
+	VintageYear  int       `json:"vintage_year,omitempty"`
+	PriceMinor   int64     `json:"price_minor"`
+	Currency     string    `json:"currency"`
+	Tags         []string  `json:"tags,omitempty"`
+	PhotoURLs    []string  `json:"photo_urls,omitempty"`
+	InStock      bool      `json:"in_stock"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
+// Documented alcohol-strength evidence modes for Product.AbvMode.
+const (
+	AbvModeUnknown = "unknown"
+	AbvModeExact   = "exact"
+	AbvModeMax     = "max"
+)
+
+// StrengthInterval returns the documented alcohol-strength interval in basis points.
+// Legacy positive values were declared strengths; legacy zero means unknown.
+func (p Product) StrengthInterval() (int, int, bool) {
+	switch p.AbvMode {
+	case AbvModeExact:
+		return p.AbvBp, p.AbvBp, true
+	case AbvModeMax:
+		return 0, p.AbvBp, true
+	case "":
+		if p.AbvBp > 0 {
+			return p.AbvBp, p.AbvBp, true
+		}
+	}
+
+	return 0, 0, false
+}
+
+// StrengthMode preserves the meaning of older in-process product literals.
+func (p Product) StrengthMode() string {
+	if p.AbvMode != "" {
+		return p.AbvMode
+	}
+	if p.AbvBp > 0 {
+		return AbvModeExact
+	}
+
+	return AbvModeUnknown
+}
+
+// ValidStrength verifies catalog evidence and the curated classification.
+func (p Product) ValidStrength() bool {
+	mode := p.StrengthMode()
+	if p.AbvBp < 0 || p.AbvBp > 10000 ||
+		(mode != AbvModeUnknown && mode != AbvModeExact && mode != AbvModeMax) {
+		return false
+	}
+	if mode == AbvModeUnknown && p.AbvBp != 0 {
+		return false
+	}
+	_, high, known := p.StrengthInterval()
+
+	return !p.NonAlcoholic || known && high <= 50
 }
 
 // ProductFilter mirrors catalog query params.
@@ -203,6 +257,11 @@ type Order struct {
 	AddressLine string      `json:"address_line"`
 	Slot        string      `json:"slot"`
 	CreatedAt   time.Time   `json:"created_at"`
+}
+
+// OrderFilter selects orders for the administrative queue.
+type OrderFilter struct {
+	ShopID, Slot, Status, Query string
 }
 
 // Payment is a payment row.
@@ -289,6 +348,7 @@ type Store interface {
 	// cart picked to another shop than the order's → ErrShopConflict.
 	RecreateOrder(userID, orderID, slot string) (Order, error)
 	OrdersOf(userID string) []Order
+	ListOrders(filter OrderFilter, page, pageSize int) ([]Order, int, error)
 	OrderByID(id string) (Order, error)
 	SetOrderStatus(id, status string) (Order, error)
 	CancelOrder(userID, id string) (Order, error)

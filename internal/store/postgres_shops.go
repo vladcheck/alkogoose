@@ -121,3 +121,28 @@ func ensureShopsAndStock(ctx context.Context, db pgExec, productIDs []string) er
 
 	return nil
 }
+
+// StockByShop returns all current stock cells for one shop in a single query.
+func (p *Postgres) StockByShop(shopID string) (map[string]int, error) {
+	rows, err := p.pool.Query(
+		pgCtx(),
+		`SELECT product_id::text, qty FROM product_stock WHERE shop_id=$1::uuid`,
+		uuidOrNil(shopID),
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var id string
+		var qty int
+		err = rows.Scan(&id, &qty)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = qty
+	}
+
+	return out, rows.Err()
+}

@@ -1,122 +1,62 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { MemoryRouter, Route, Routes } from "react-router";
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { createClient } from "@/api/client";
-import { RequireAdmin } from "@/auth/guards";
-import { setTestClient, SessionProvider } from "@/auth/session";
+import { isRecord } from "@/api/guards";
+import { setTestClient } from "@/auth/session";
 import { server } from "@/test/handlers";
-import { makeAdminUser, makeBuyer, makeMe } from "@/test/factories";
+import { makeOrderWithPayment, makePage } from "@/test/factories";
 import { AdminOrdersPage } from "@/routes/admin/AdminOrdersPage";
 
-function renderPage(me = makeMe(makeAdminUser())): void {
-  localStorage.setItem(
-    "alkogoose.session.v1",
-    JSON.stringify({ access_token: "a", refresh_token: "r" }),
+it("находит оплаченный заказ, открывает его и проводит до выдачи", async () => {
+  const user = userEvent.setup();
+  const order = {
+    ...makeOrderWithPayment(),
+    status: "paid" as const,
+    shop_id: "shop-1",
+    payment: { id: "pay-1", status: "succeeded" as const, provider: "stub" },
+  };
+  let current = order.status as string;
+  server.use(
+    http.get("/v1/admin/orders", ({ request }) => {
+      const url = new URL(request.url);
+      return HttpResponse.json({
+        orders: url.searchParams.get("shop_id") === "shop-1" ? [{ ...order, status: current }] : [],
+        page: makePage(),
+      });
+    }),
+    http.get("/v1/shops", () =>
+      HttpResponse.json({ shops: [{ id: "shop-1", name: "Центр", address_line: "Площадь" }] }),
+    ),
+    http.get("/v1/admin/orders/:id", () => HttpResponse.json({ ...order, status: current })),
+    http.patch("/v1/admin/orders/:id/status", async ({ request }) => {
+      const body: unknown = await request.json();
+      if (isRecord(body) && typeof body["status"] === "string") current = body["status"];
+      return HttpResponse.json({ ...order, status: current });
+    }),
   );
-  server.use(http.get("/v1/me", () => HttpResponse.json(me)));
-  setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a", getRefresh: () => "r" }));
-  render(
-    <MemoryRouter initialEntries={["/admin/orders"]}>
-      <SessionProvider>
-        <Routes>
-          <Route path="/" element={<div data-testid="home-page" />} />
-          <Route
-            path="/admin/orders"
-            element={
-              <RequireAdmin>
-                <AdminOrdersPage />
-              </RequireAdmin>
-            }
-          />
-        </Routes>
-      </SessionProvider>
-    </MemoryRouter>,
+  setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a" }));
+  render(<AdminOrdersPage />);
+  await user.selectOptions(await screen.findByLabelText("Магазин"), "shop-1");
+  await user.click(await screen.findByRole("button", { name: /o-1/ }));
+  expect(await screen.findByText(/Оплата: succeeded/)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Начать выдачу" }));
+  await user.click(await screen.findByRole("button", { name: "Выдать заказ" }));
+  await waitFor(() => expect(screen.getByTestId("order-result")).toHaveTextContent("delivered"));
+  expect(screen.queryByRole("button", { name: "Выдать заказ" })).not.toBeInTheDocument();
+});
+
+it("не предлагает выдачу неоплаченного заказа и открывает известный ID", async () => {
+  const user = userEvent.setup();
+  server.use(
+    http.get("/v1/admin/orders", () => HttpResponse.json({ orders: [], page: makePage(1, 20, 0) })),
+    http.get("/v1/admin/orders/:id", () => HttpResponse.json(makeOrderWithPayment())),
   );
-}
-
-describe("AdminOrdersPage", () => {
-  it("показывает поиск по id и пустое состояние", async () => {
-    renderPage();
-    expect(await screen.findByTestId("admin-order-lookup")).toBeInTheDocument();
-    expect(screen.getByTestId("status-select")).toBeInTheDocument();
-    expect(screen.getByTestId("refund-form")).toBeInTheDocument();
-    expect(screen.getByText("введите id заказа")).toBeInTheDocument();
-  });
-
-  it("обновляет статус заказа", async () => {
-    const user = userEvent.setup();
-    renderPage();
-    await user.type(await screen.findByTestId("order-id-input"), "o-1");
-    await user.selectOptions(screen.getByTestId("status-select"), "delivering");
-    await user.click(screen.getByTestId("status-submit"));
-    expect(await screen.findByTestId("order-result")).toBeInTheDocument();
-    expect(screen.getByTestId("order-result")).toHaveTextContent("delivering");
-  });
-
-  it("возвращает деньги с подтверждением", async () => {
-    const user = userEvent.setup();
-    renderPage();
-    await user.type(await screen.findByTestId("order-id-input"), "o-1");
-    await user.type(screen.getByTestId("refund-amount"), "10000");
-    await user.click(screen.getByTestId("refund-submit"));
-    expect(await screen.findByTestId("refund-confirm")).toBeInTheDocument();
-    await user.click(screen.getByTestId("refund-confirm"));
-    expect(await screen.findByTestId("refund-result")).toBeInTheDocument();
-    expect(screen.getByTestId("refund-result")).toHaveTextContent("refunded");
-  });
-
-  it("показывает загрузку во время запроса", async () => {
-    server.use(
-      http.patch("/v1/admin/orders/:id/status", async () => new Promise<Response>(() => undefined)),
-    );
-    const user = userEvent.setup();
-    renderPage();
-    await user.type(await screen.findByTestId("order-id-input"), "o-1");
-    await user.click(screen.getByTestId("status-submit"));
-    expect(screen.getByTestId("status-submit")).toBeDisabled();
-  });
-
-  it("показывает ошибку бэкенда общим сообщением", async () => {
-    server.use(
-      http.patch("/v1/admin/orders/:id/status", () =>
-        HttpResponse.json({ code: "internal", message: "boom-status" }, { status: 500 }),
-      ),
-    );
-    const user = userEvent.setup();
-    renderPage();
-    await user.type(await screen.findByTestId("order-id-input"), "o-1");
-    await user.click(screen.getByTestId("status-submit"));
-    // Unknown server failures map to the generic message (R1 B1), never raw text.
-    expect(await screen.findByText("Что-то пошло не так. Попробуйте ещё раз.")).toBeInTheDocument();
-  });
-
-  it("смена заказа сбрасывает сумму возврата к полному", async () => {
-    const user = userEvent.setup();
-    renderPage();
-    await user.type(await screen.findByTestId("order-id-input"), "o-1");
-    await user.type(screen.getByTestId("refund-amount"), "-100");
-    expect(screen.getByTestId("refund-amount")).toHaveValue("-100");
-    await user.clear(screen.getByTestId("order-id-input"));
-    await user.type(screen.getByTestId("order-id-input"), "o-2");
-    expect(screen.getByTestId("refund-amount")).toHaveValue("");
-    await user.click(screen.getByTestId("refund-submit"));
-    expect(await screen.findByRole("dialog")).toHaveTextContent("полный возврат");
-  });
-  it("успешный возврат сбрасывает сумму к полному", async () => {
-    const user = userEvent.setup();
-    renderPage();
-    await user.type(await screen.findByTestId("order-id-input"), "o-1");
-    await user.type(screen.getByTestId("refund-amount"), "10000");
-    await user.click(screen.getByTestId("refund-submit"));
-    await user.click(await screen.findByTestId("refund-confirm"));
-    expect(await screen.findByTestId("refund-result")).toBeInTheDocument();
-    expect(screen.getByTestId("refund-amount")).toHaveValue("");
-  });
-  it("редиректит покупателя на главную", async () => {
-    renderPage(makeMe(makeBuyer()));
-    expect(await screen.findByTestId("home-page")).toBeInTheDocument();
-    expect(screen.queryByTestId("admin-order-lookup")).not.toBeInTheDocument();
-  });
+  setTestClient(createClient({ baseUrl: "/v1", getAccess: () => "a" }));
+  render(<AdminOrdersPage />);
+  await user.type(screen.getByLabelText("Открыть заказ по ID"), "o-1");
+  await user.click(screen.getByRole("button", { name: "Открыть" }));
+  expect(await screen.findByTestId("order-result")).toHaveTextContent("pending");
+  expect(screen.queryByRole("button", { name: "Начать выдачу" })).not.toBeInTheDocument();
 });

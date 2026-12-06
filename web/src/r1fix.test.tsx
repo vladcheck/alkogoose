@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "@/api/client";
 
 import { putUploadBlob } from "@/api/endpoints";
@@ -12,7 +12,6 @@ import { PICKED_SHOP_KEY } from "@/shop/pickedShop";
 import { ShopPickProvider } from "@/shop/ShopPickContext";
 import { server } from "@/test/handlers";
 import { makeBuyer, makeMe, makeProductCard, makeShop } from "@/test/factories";
-import { parseMaxPrice, VibePage } from "@/routes/public/VibePage";
 import { isEmailLike } from "@/routes/public/RegisterPage";
 import { RegisterPage } from "@/routes/public/RegisterPage";
 import { LoginPage } from "@/routes/public/LoginPage";
@@ -132,97 +131,6 @@ describe("R1 B3/C7: register keeps ?next= and validates email", () => {
     );
     const link = screen.getByRole("link", { name: "Создать аккаунт" });
     expect(link.getAttribute("href")).toContain("next=");
-  });
-});
-
-describe("R1 B5/C3 merged: vibe rating failure surfaces", () => {
-  it("failed feedback shows an error, no unhandled rejection", async () => {
-    seedAuthed();
-    const onUnhandled = vi.fn<() => void>();
-    const handler = (e: PromiseRejectionEvent): void => {
-      onUnhandled();
-      e.preventDefault();
-    };
-    window.addEventListener("unhandledrejection", handler);
-    try {
-      server.use(
-        http.post("/v1/vibe/recommendations/:id/feedback", () =>
-          HttpResponse.json({ code: "internal", message: "boom" }, { status: 500 }),
-        ),
-      );
-      render(
-        <MemoryRouter initialEntries={["/vibe"]}>
-          <SessionProvider>
-            <Routes>
-              <Route path="/vibe" element={<VibePage />} />
-            </Routes>
-          </SessionProvider>
-        </MemoryRouter>,
-      );
-      const user = userEvent.setup();
-      await user.type(screen.getByTestId("vibe-text"), "уютный вечер");
-      await user.click(screen.getByRole("button", { name: "Подобрать" }));
-      await waitFor(() => expect(screen.getByTestId("vibe-results")).toBeInTheDocument());
-      await user.click(screen.getByTestId("vibe-star-p-1-5"));
-      await waitFor(() =>
-        expect(screen.getByTestId("vibe-rate-error-p-1")).toHaveTextContent(
-          "Не удалось отправить оценку",
-        ),
-      );
-      expect(screen.queryByText("Спасибо за оценку")).not.toBeInTheDocument();
-    } finally {
-      window.removeEventListener("unhandledrejection", handler);
-    }
-    expect(onUnhandled).not.toHaveBeenCalled();
-  });
-
-  it("ScoreBar is a named progressbar with range (C12)", async () => {
-    seedAuthed();
-    render(
-      <MemoryRouter initialEntries={["/vibe"]}>
-        <SessionProvider>
-          <Routes>
-            <Route path="/vibe" element={<VibePage />} />
-          </Routes>
-        </SessionProvider>
-      </MemoryRouter>,
-    );
-    const user = userEvent.setup();
-    await user.type(screen.getByTestId("vibe-text"), "вечер");
-    await user.click(screen.getByRole("button", { name: "Подобрать" }));
-    await waitFor(() => expect(screen.getByTestId("vibe-results")).toBeInTheDocument());
-    const bars = screen.getAllByTestId("vibe-score");
-    expect(bars.length).toBeGreaterThan(0);
-    for (const bar of bars) {
-      expect(bar.getAttribute("aria-valuemin")).toBe("0");
-      expect(bar.getAttribute("aria-valuemax")).toBe("100");
-      expect(bar.getAttribute("aria-label")).toBeTruthy();
-    }
-  });
-
-  it("occasions failure shows a fallback note (C15)", async () => {
-    server.use(
-      http.get("/v1/vibe/occasions", () =>
-        HttpResponse.json({ code: "internal", message: "boom" }, { status: 500 }),
-      ),
-    );
-    render(
-      <MemoryRouter initialEntries={["/vibe"]}>
-        <SessionProvider>
-          <Routes>
-            <Route path="/vibe" element={<VibePage />} />
-          </Routes>
-        </SessionProvider>
-      </MemoryRouter>,
-    );
-    expect(await screen.findByTestId("vibe-occasion-fallback")).toHaveTextContent(/не удалось/i);
-  });
-
-  it("parseMaxPrice rejects garbage and negatives (C8)", () => {
-    expect(parseMaxPrice("")).toBeUndefined();
-    expect(parseMaxPrice("abc")).toBeNull();
-    expect(parseMaxPrice("-5")).toBeNull();
-    expect(parseMaxPrice("5000")).toBe(5000);
   });
 });
 

@@ -57,6 +57,15 @@ func (p *Postgres) UpsertProductEmbedding(
 	return err
 }
 
+// CountProductEmbeddings returns the indexed vector count for the
+// boot-time backfill check.
+func (p *Postgres) CountProductEmbeddings(ctx context.Context) (int, error) {
+	var n int
+	err := p.pool.QueryRow(ctx, `SELECT count(*) FROM product_embeddings`).Scan(&n)
+
+	return n, err
+}
+
 // SimilarProducts returns up to limit product ids ordered by cosine
 // distance (<=>) to vec. hnsw.ef_search is raised to cover the whole
 // shortlist: with the default 40 the approximate index can silently drop

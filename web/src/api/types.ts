@@ -122,6 +122,9 @@ export interface ProductCard {
   name: string;
   kind: string;
   brand?: string;
+  abv_bp?: number;
+  abv_mode?: "unknown" | "exact" | "max";
+  non_alcoholic?: boolean;
   price: Money;
   photo_url?: string;
   /**
@@ -139,6 +142,8 @@ export interface ProductDetail {
   kind: string;
   brand?: string;
   abv_bp?: number;
+  abv_mode?: "unknown" | "exact" | "max";
+  non_alcoholic?: boolean;
   volume_ml?: number;
   vintage_year?: number;
   price: Money;
@@ -155,6 +160,8 @@ export interface Product {
   kind: string;
   brand?: string;
   abv_bp?: number;
+  abv_mode?: "unknown" | "exact" | "max";
+  non_alcoholic?: boolean;
   volume_ml?: number;
   vintage_year?: number;
   price: Money;
@@ -165,18 +172,28 @@ export interface Product {
 }
 
 export interface Recommendation {
-  card: ProductCard;
+  card: ProductCard & { abv_bp?: number; volume_ml?: number };
   score: number;
   reason: string;
 }
 
 export interface RecommendRequest {
   vibe_text: string;
+  limit?: number;
+  shop_id?: string;
   occasion_tags?: string[];
   preferred_kinds?: string[];
   max_price?: number;
   budget?: number;
-  limit?: number;
+}
+
+export interface RecommendResponse {
+  items: Recommendation[];
+  request_id: string;
+  status: "matched" | "no_match";
+  summary: string[];
+  message?: string;
+  shop?: { id: string; name: string };
 }
 
 export interface Occasion {
@@ -210,7 +227,7 @@ export interface Order {
   created_at: string;
 }
 
-export type PaymentStatus = "pending" | "succeeded" | "failed" | "refunded";
+export type PaymentStatus = "pending" | "succeeded" | "failed" | "refunded" | "partially_refunded";
 
 export interface PaymentSummary {
   id: string;
@@ -219,6 +236,7 @@ export interface PaymentSummary {
 }
 
 export interface OrderWithPayment {
+  shop_id?: string;
   id: string;
   status: OrderStatus;
   items: OrderItem[];
@@ -313,6 +331,8 @@ export interface ProductCreate {
   kind: string;
   brand?: string;
   abv_bp?: number;
+  abv_mode?: "unknown" | "exact" | "max";
+  non_alcoholic?: boolean;
   volume_ml?: number;
   vintage_year?: number;
   price: Money;
@@ -325,11 +345,14 @@ export interface ProductPatch {
   description?: string;
   brand?: string;
   abv_bp?: number;
+  abv_mode?: "unknown" | "exact" | "max";
+  non_alcoholic?: boolean;
   volume_ml?: number;
   vintage_year?: number;
   price?: Money;
   tags?: string[];
   photo_media_ids?: string[];
+  retain_photo_urls?: string[];
   in_stock?: boolean;
 }
 

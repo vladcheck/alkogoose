@@ -32,6 +32,7 @@ func EmbeddingText(p store.Product) string {
 type EmbeddingStore interface {
 	UpsertProductEmbedding(ctx context.Context, productID string, vec []float32) error
 	SimilarProducts(ctx context.Context, vec []float32, limit int) ([]store.ProductDistance, error)
+	CountProductEmbeddings(ctx context.Context) (int, error)
 }
 
 // catalogLister is the read slice ReindexCatalog needs.

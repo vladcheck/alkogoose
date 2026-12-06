@@ -48,6 +48,18 @@ generated per-run for e2e, generated dev-only default under `ALLOW_INSECURE_DEV=
 
 See [proto/README.md](proto/README.md): AuthService 9001 … PaymentService 9009. REST BFF: 8080.
 
+## Подбор по вайбу
+
+Вкладка принимает любой непустой текст. В демо работают словарь и векторный поиск.
+Для выбора языковой моделью задайте в локальном `.env` три переменные из
+[`.env.example`](.env.example). `VIBE_LLM_BASE_URL` — корень OpenAI-совместимого API,
+`VIBE_LLM_MODEL` — ID модели у провайдера, `VIBE_LLM_API_KEY` — ключ. Для Compose
+пересоздайте gateway после настройки. При запуске Go напрямую передайте эти переменные процессу.
+
+При включённой модели gateway отправляет провайдеру текст вайба и до 24 карточек
+товаров, которые прошли проверку наличия и явных условий. Цена и остаток в ответе
+берутся из каталога. При ошибке или таймауте API ответ формируется локально.
+
 ## Git hooks
 
 Fast pre-commit checks via [lefthook](https://github.com/evilmartians/lefthook): run `lefthook install` after clone. Hooks mirror the CI jobs (`go vet`, `web-lint`, `buf lint`) but only on staged files, so backend/frontend devs only pay for their side.

@@ -138,7 +138,7 @@ export function ProductPage(): ReactNode {
                 product.brand,
                 product.vintage_year ? String(product.vintage_year) : "",
                 product.volume_ml ? `${product.volume_ml} мл` : "",
-                product.abv_bp ? abv(product.abv_bp) : "",
+                product.abv_bp === undefined ? "" : abv(product.abv_bp, product.abv_mode),
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -220,10 +220,10 @@ export function ProductPage(): ReactNode {
                 <span>{`${product.volume_ml} мл`}</span>
               </div>
             ) : null}
-            {product.abv_bp ? (
+            {product.abv_bp !== undefined ? (
               <div>
                 <span>Крепость</span>
-                <span>{abv(product.abv_bp)}</span>
+                <span>{abv(product.abv_bp, product.abv_mode)}</span>
               </div>
             ) : null}
             {product.vintage_year ? (

@@ -26,6 +26,11 @@ func (s *Server) resolveShopQuery(w http.ResponseWriter, r *http.Request) (strin
 func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 	var f store.ProductFilter
 	f.Kind = r.URL.Query().Get("kind")
+	if f.Kind != "" && !validProductKind(f.Kind) {
+		writeErr(w, http.StatusBadRequest, "bad_request", "unknown product kind")
+
+		return
+	}
 	f.Brand = r.URL.Query().Get("brand")
 	f.Query = r.URL.Query().Get("q")
 	f.MinPrice = queryInt64(r, "min_price", 0, &f.HasMin)
@@ -54,7 +59,7 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 		card := toCard(p)
 		if shopID != "" {
 			have := s.Store.StockOf(p.ID, shopID)
-			card["in_stock"] = have > 0
+			card["in_stock"] = p.InStock && have > 0
 			card["stock_qty"] = have
 		}
 		cards = append(cards, card)
@@ -81,7 +86,7 @@ func (s *Server) handleCatalogGet(w http.ResponseWriter, r *http.Request) {
 	detail := toDetail(p)
 	if shopID != "" {
 		have := s.Store.StockOf(p.ID, shopID)
-		detail["in_stock"] = have > 0
+		detail["in_stock"] = p.InStock && have > 0
 		detail["stock_qty"] = have
 		detail["shop_id"] = shopID
 	}

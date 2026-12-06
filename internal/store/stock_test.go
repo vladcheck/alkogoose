@@ -84,6 +84,48 @@ func TestPaymentDecrementsStockExactly(t *testing.T) {
 	}
 }
 
+func TestCancelledOrderRejectsLatePayment(t *testing.T) {
+	t.Parallel()
+	s := store.NewMemory()
+	s.SeedShops()
+	p := seedShopProduct(t, s, "CANCEL-LATE")
+	shop := mustPickShop(t, s, "late-user")
+	err := s.ReplaceCart("late-user", []store.CartLine{{ProductID: p.ID, Qty: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, err := s.CreateOrderFromCart("late-user", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pay, err := s.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.CancelOrder("late-user", o.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := s.StockOf(p.ID, shop)
+	for range 2 {
+		err = s.MarkPaymentSucceeded(pay.ID, "late")
+		if !errors.Is(err, store.ErrConflict) {
+			t.Fatalf("late success = %v, want conflict", err)
+		}
+	}
+	got, err := s.OrderByID(o.ID)
+	if err != nil || got.Status != "cancelled" {
+		t.Fatalf("order = %+v, err = %v", got, err)
+	}
+	gotPay, err := s.PaymentByID(pay.ID)
+	if err != nil || gotPay.Status != "pending" {
+		t.Fatalf("payment = %+v, err = %v", gotPay, err)
+	}
+	if got := s.StockOf(p.ID, shop); got != before {
+		t.Fatalf("stock = %d, want %d", got, before)
+	}
+}
+
 func TestPaymentInsufficientStock409(t *testing.T) {
 	t.Parallel()
 	s := store.NewMemory()
@@ -275,5 +317,30 @@ func TestOversellConcurrencyOneWinner(t *testing.T) {
 		if errors.Is(err, store.ErrInsufficientStock) && got.Status != "unpayable" {
 			t.Fatalf("loser status = %q, want unpayable", got.Status)
 		}
+	}
+}
+
+func TestInactiveProductCannotBeAddedAndSyncRemovesIt(t *testing.T) {
+	t.Parallel()
+	s := store.NewMemory()
+	s.SeedShops()
+	p := seedShopProduct(t, s, "INACTIVE")
+	mustPickShop(t, s, "inactive-user")
+	lines := []store.CartLine{{ProductID: p.ID, Qty: 1}}
+	err := s.ReplaceCart("inactive-user", lines)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.UpdateProduct(p.ID, func(p *store.Product) { p.InStock = false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, after, changes := s.SyncCart("inactive-user")
+	if len(after) != 0 || len(changes) != 1 {
+		t.Fatalf("sync: after=%v changes=%v", after, changes)
+	}
+	err = s.ReplaceCart("inactive-user", lines)
+	if err == nil {
+		t.Fatal("inactive product accepted")
 	}
 }

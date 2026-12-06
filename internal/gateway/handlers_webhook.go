@@ -95,6 +95,11 @@ func (s *Server) resolveWebhookPayment(
 func (s *Server) applyWebhookSuccess(w http.ResponseWriter, provider, paymentID string) {
 	err := s.Store.MarkPaymentSucceeded(paymentID, provider+":"+paymentID)
 	if err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			writeJSON(w, http.StatusOK, map[string]any{"payment_id": paymentID, "processed": false})
+
+			return
+		}
 		if shortage, ok := errors.AsType[*store.InsufficientStockError](err); ok {
 			// Providers retry on 4xx/5xx, so ack 200 carrying the
 			// stock_conflict body instead of a 409.

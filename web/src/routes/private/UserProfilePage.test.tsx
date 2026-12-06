@@ -101,6 +101,52 @@ describe("UserProfilePage", () => {
     expect(screen.queryByTestId("user-profile-edit-link")).not.toBeInTheDocument();
   });
 
+  it("сохраняет новое имя и подтверждает загрузку аватара", async () => {
+    authedClient();
+    const serial: string[] = [];
+    server.use(
+      http.post("/v1/uploads", () => {
+        serial.push("create");
+        return HttpResponse.json({ upload_id: "avatar-1" }, { status: 201 });
+      }),
+      http.put("/v1/uploads/avatar-1/blob", ({ request }) => {
+        expect(request.headers.get("content-type")).toBe("image/png");
+        serial.push("put");
+        return HttpResponse.json({ media_id: "avatar-1", url: "/v1/uploads/avatar-1/blob" });
+      }),
+      http.post("/v1/uploads/avatar-1/confirm", () => {
+        serial.push("confirm");
+        return HttpResponse.json({ media_id: "avatar-1", url: "/v1/uploads/avatar-1/blob" });
+      }),
+      http.patch("/v1/me", async ({ request }) => {
+        expect(await request.json()).toEqual({ full_name: "Анна", avatar_media_id: "avatar-1" });
+        serial.push("patch");
+        return HttpResponse.json({
+          ...makeProfile(makeBuyer().id),
+          full_name: "Анна",
+          avatar_url: "/v1/uploads/avatar-1/blob",
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    renderProfile();
+    await user.click(await screen.findByRole("button", { name: "Редактировать профиль" }));
+    const name = screen.getByLabelText("Полное имя");
+    await user.clear(name);
+    await user.type(name, "Анна");
+    await user.upload(
+      screen.getByLabelText("Новый аватар"),
+      new File(["image"], "avatar.png", { type: "image/png" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Сохранить" }));
+    expect(await screen.findByRole("heading", { name: "Анна" })).toBeVisible();
+    expect(screen.getByTestId("user-profile-avatar")).toHaveAttribute(
+      "src",
+      "/v1/uploads/avatar-1/blob",
+    );
+    expect(serial).toEqual(["create", "put", "confirm", "patch"]);
+  });
+
   it("показывает сохранённый адрес из GET /v1/me", async () => {
     authedClient();
     const user = makeBuyer();

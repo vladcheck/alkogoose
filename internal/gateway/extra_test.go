@@ -13,6 +13,57 @@ import (
 	"github.com/vladcheck/alkogoose/internal/auth"
 )
 
+func TestWebhookAfterCancellationDoesNotSettle(t *testing.T) {
+	t.Parallel()
+	s := newTestServer()
+	tok, _ := registerToken(t, s, "late-webhook@x.t")
+	pid := firstCatalogID(t, s)
+	putCart(t, s, tok, pid)
+	oid := createOrder(t, s, tok)
+	o, err := s.Store.OrderByID(oid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pay, err := s.Store.CreatePayment(oid, o.TotalMinor, o.Currency, "stub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Store.CancelOrder(o.UserID, oid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := s.Store.StockOf(pid, o.ShopID)
+	body, err := json.Marshal(map[string]any{
+		"provider": "stub",
+		"payload":  map[string]string{"payment_id": pay.ID, "status": "succeeded"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac := hmac.New(sha256.New, []byte("whsecret"))
+	mac.Write(body)
+	for range 2 {
+		req := newReq(t, http.MethodPost, "/v1/webhooks/payment", bytes.NewReader(body))
+		req.Header.Set("X-Signature", hex.EncodeToString(mac.Sum(nil)))
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		var ack struct {
+			Processed bool `json:"processed"`
+		}
+		err = json.Unmarshal(rec.Body.Bytes(), &ack)
+		if rec.Code != http.StatusOK || err != nil || ack.Processed {
+			t.Fatalf("webhook response = %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	got, err := s.Store.OrderByID(oid)
+	if err != nil || got.Status != "cancelled" {
+		t.Fatalf("order = %+v, err = %v", got, err)
+	}
+	if got := s.Store.StockOf(pid, o.ShopID); got != before {
+		t.Fatalf("stock = %d, want %d", got, before)
+	}
+}
+
 func TestWebhookSuccessMarksPaid(t *testing.T) {
 	t.Parallel()
 	s := newTestServer()

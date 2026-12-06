@@ -212,6 +212,9 @@ func (m *Memory) SeedProduct(p Product) Product {
 func (m *Memory) CreateProduct(p Product) (Product, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !p.ValidStrength() {
+		return Product{}, ErrInvalidStrength
+	}
 	if _, dup := m.skuIndex[p.SKU]; dup {
 		return Product{}, ErrConflict
 	}
@@ -296,9 +299,14 @@ func (m *Memory) UpdateProduct(id string, fn func(*Product)) (Product, error) {
 	if !ok {
 		return Product{}, ErrNotFound
 	}
-	fn(p)
+	updated := *p
+	fn(&updated)
+	if !updated.ValidStrength() {
+		return Product{}, ErrInvalidStrength
+	}
+	*p = updated
 
-	return *p, nil
+	return updated, nil
 }
 
 func (m *Memory) ReplaceCart(userID string, lines []CartLine) error {
@@ -312,6 +320,13 @@ func (m *Memory) ReplaceCart(userID string, lines []CartLine) error {
 		}
 		if l.Qty < 1 {
 			return ErrConflict
+		}
+		if !p.InStock {
+			short = append(short, StockShortage{
+				ProductID: p.ID, Name: p.Name, Want: l.Qty, Have: 0,
+			})
+
+			continue
 		}
 		if shop := m.cartShops[userID]; shop != "" {
 			m.ensureShopsLocked()
@@ -391,6 +406,9 @@ func (m *Memory) SyncCart(userID string) ([]CartLine, []CartLine, []CartSyncChan
 	for _, l := range before {
 		m.ensureStockLocked(l.ProductID)
 		have := m.stock[stockKey{productID: l.ProductID, shopID: shop}]
+		if p, ok := m.products[l.ProductID]; !ok || !p.InStock {
+			have = 0
+		}
 		switch {
 		case have <= 0:
 			changes = append(
@@ -567,6 +585,13 @@ func (m *Memory) SetOrderStatus(id, status string) (Order, error) {
 	if !ok {
 		return Order{}, ErrNotFound
 	}
+	if !validAdminOrderTransition(o.Status, status) {
+		return Order{}, ErrConflict
+	}
+	paymentID, exists := m.payByOrd[id]
+	if !exists || m.payments[paymentID].Status != paymentStatusSucceeded {
+		return Order{}, ErrConflict
+	}
 	o.Status = status
 
 	return *o, nil
@@ -583,6 +608,8 @@ func (m *Memory) CancelOrder(userID, id string) (Order, error) {
 		return Order{}, ErrNotFound
 	}
 	switch o.Status {
+	case orderStatusCancelled:
+		return *o, nil
 	case orderStatusPaid, orderStatusDelivering, orderStatusDelivered:
 		return Order{}, ErrConflict
 	}
@@ -660,7 +687,13 @@ func (m *Memory) MarkPaymentSucceeded(paymentID, providerPayment string) error {
 	if p.Status == paymentStatusSucceeded {
 		return nil // idempotent: stock was decremented on first success
 	}
+	if p.Status != paymentStatusPending {
+		return ErrConflict
+	}
 	o := m.orders[p.OrderID]
+	if o != nil && o.Status == orderStatusCancelled {
+		return ErrConflict
+	}
 	// A conflicted order stays unpayable: retries are refused even if stock
 	// recovered, only RecreateOrder spins a fresh order off the cart.
 	if o != nil && o.Status == orderStatusUnpayable {
@@ -707,7 +740,7 @@ func (m *Memory) MarkPaymentRefunded(paymentID string, amountMinor int64) error 
 	if !ok {
 		return ErrNotFound
 	}
-	if p.Status == paymentStatusRefunded || p.Status == paymentStatusPartiallyRefunded {
+	if p.Status != paymentStatusSucceeded {
 		return ErrConflict
 	}
 	if amountMinor <= 0 || amountMinor >= p.AmountMinor {
@@ -950,6 +983,9 @@ func (m *Memory) dropDeadLinesLocked(
 			continue
 		}
 		m.ensureStockLocked(l.ProductID)
+		if p, ok := m.products[l.ProductID]; !ok || !p.InStock {
+			continue
+		}
 		if m.stock[stockKey{productID: l.ProductID, shopID: shopID}] <= 0 {
 			continue
 		}
@@ -1043,7 +1079,11 @@ func (m *Memory) deadLinesLocked(o *Order) []StockShortage {
 	var short []StockShortage
 	for _, it := range o.Items {
 		m.ensureStockLocked(it.ProductID)
-		if have := m.stock[stockKey{productID: it.ProductID, shopID: o.ShopID}]; have < it.Qty {
+		have := m.stock[stockKey{productID: it.ProductID, shopID: o.ShopID}]
+		if p, ok := m.products[it.ProductID]; !ok || !p.InStock {
+			have = 0
+		}
+		if have < it.Qty {
 			short = append(
 				short,
 				StockShortage{ProductID: it.ProductID, Name: it.Name, Want: it.Qty, Have: have},

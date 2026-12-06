@@ -40,6 +40,7 @@ linters:
           - gocyclo
           - funlen
           - maintidx
+          - exhaustruct_v5
 run:
   timeout: 5m
   tests: true

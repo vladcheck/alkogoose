@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -606,15 +607,8 @@ func TestVibeUploadsWebhook(t *testing.T) {
 			},
 		)
 		out2 := decodeRec(t, rec2.Body.Bytes())
-		// R2 fallback chain: gibberish + impossible kind filter still
-		// answers with the popular default, never [].
-		if len(out2.Items) == 0 {
-			t.Fatalf("expected popular fallback, got %+v", out2)
-		}
-		for _, it := range out2.Items {
-			if it.Reason == "" || !hasCyrillicText(it.Reason) {
-				t.Fatalf("non-Russian reason %q", it.Reason)
-			}
+		if len(out2.Items) != 0 {
+			t.Fatalf("impossible kind must remain in force: %+v", out2)
 		}
 	})
 	t.Run("occasions public", func(t *testing.T) {
@@ -999,6 +993,51 @@ func TestAdmin(t *testing.T) {
 			ID string `json:"id"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &o)
+		forbidden := doReq(t, s, http.MethodGet, "/v1/admin/orders", btok, nil)
+		if forbidden.Code != http.StatusForbidden {
+			t.Fatalf("buyer list=%d", forbidden.Code)
+		}
+		listOrders := doReq(t, s, http.MethodGet, "/v1/admin/orders?q="+o.ID, adminTok, nil)
+		if listOrders.Code != http.StatusOK || !strings.Contains(listOrders.Body.String(), o.ID) {
+			t.Fatalf("list=%d %s", listOrders.Code, listOrders.Body.String())
+		}
+		detail := doReq(t, s, http.MethodGet, "/v1/admin/orders/"+o.ID, adminTok, nil)
+		if detail.Code != http.StatusOK || !strings.Contains(detail.Body.String(), "payment") {
+			t.Fatalf("detail=%d %s", detail.Code, detail.Body.String())
+		}
+		manualPaid := doReq(
+			t,
+			s,
+			http.MethodPatch,
+			"/v1/admin/orders/"+o.ID+"/status",
+			adminTok,
+			map[string]string{"status": "paid"},
+		)
+		if manualPaid.Code != http.StatusConflict {
+			t.Fatalf("manual paid=%d", manualPaid.Code)
+		}
+		unpaid := doReq(
+			t,
+			s,
+			http.MethodPatch,
+			"/v1/admin/orders/"+o.ID+"/status",
+			adminTok,
+			map[string]string{"status": "delivering"},
+		)
+		if unpaid.Code != http.StatusConflict {
+			t.Fatalf("unpaid transition=%d", unpaid.Code)
+		}
+		paid := doReq(
+			t,
+			s,
+			http.MethodPost,
+			"/v1/orders/"+o.ID+"/pay",
+			btok,
+			map[string]string{"provider": "stub"},
+		)
+		if paid.Code != http.StatusOK {
+			t.Fatalf("payment=%d", paid.Code)
+		}
 		st := doReq(
 			t,
 			s,
@@ -1010,17 +1049,63 @@ func TestAdmin(t *testing.T) {
 		if st.Code != http.StatusOK {
 			t.Fatalf("status code=%d body=%s", st.Code, st.Body.String())
 		}
-		_ = doReq(
+		delivered := doReq(
 			t,
 			s,
-			http.MethodPost,
-			"/v1/orders/"+o.ID+"/pay",
-			btok,
-			map[string]string{"provider": "stub"},
+			http.MethodPatch,
+			"/v1/admin/orders/"+o.ID+"/status",
+			adminTok,
+			map[string]string{"status": "delivered"},
 		)
+		if delivered.Code != http.StatusOK {
+			t.Fatalf("delivered=%d", delivered.Code)
+		}
+		buyerOrder := doReq(t, s, http.MethodGet, "/v1/orders/"+o.ID, btok, nil)
+		if !strings.Contains(buyerOrder.Body.String(), "delivered") {
+			t.Fatalf("buyer order=%s", buyerOrder.Body.String())
+		}
 		ref := doReq(t, s, http.MethodPost, "/v1/admin/orders/"+o.ID+"/refund", adminTok, nil)
 		if ref.Code != http.StatusOK {
 			t.Fatalf("refund code=%d body=%s", ref.Code, ref.Body.String())
+		}
+		if doReq(
+			t,
+			s,
+			http.MethodPatch,
+			"/v1/admin/orders/"+o.ID+"/status",
+			adminTok,
+			map[string]string{"status": "cancelled"},
+		).Code != http.StatusConflict {
+			t.Fatal("paid order cancelled")
+		}
+		_ = doReq(
+			t,
+			s,
+			http.MethodPut,
+			"/v1/cart",
+			btok,
+			map[string]any{"items": []any{map[string]any{"product_id": cat.Items[0].ID, "qty": 1}}},
+		)
+		created := doReq(t, s, http.MethodPost, "/v1/orders", btok, map[string]string{"slot": ""})
+		var cancelOrder struct {
+			ID string `json:"id"`
+		}
+		err := json.Unmarshal(created.Body.Bytes(), &cancelOrder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			result := doReq(
+				t,
+				s,
+				http.MethodPatch,
+				"/v1/admin/orders/"+cancelOrder.ID+"/status",
+				adminTok,
+				map[string]string{"status": "cancelled"},
+			)
+			if result.Code != http.StatusOK {
+				t.Fatalf("cancel=%d %s", result.Code, result.Body.String())
+			}
 		}
 	})
 }

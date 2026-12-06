@@ -45,7 +45,7 @@ erDiagram
 Enums are stored as `TEXT` with `CHECK` constraints (no native PG enums, to keep migrations simple):
 
 - `Role` → `users.role`: `buyer`, `admin`
-- `ProductKind` → `products.kind`: `wine`, `beer`, `spirits`, `liqueur`, `champagne`, `cider`
+- `ProductKind` → `products.kind`: `wine`, `beer`, `spirits`, `liqueur`, `champagne`, `cider`, `whiskey`, `vodka`, `cognac`, `rum`, `gin`, `tequila`, `vermouth`, `sake`, `mead`, `bitter`
 - `OrderStatus` → `orders.status`: `created`, `payment_pending`, `paid`, `delivering`, `delivered`, `cancelled`
 - `PaymentStatus` → `payments.status`: `pending`, `succeeded`, `failed`, `refunded`, `partially_refunded`
 - `media.status` (no proto enum yet): `pending`, `confirmed`

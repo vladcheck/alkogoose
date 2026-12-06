@@ -26,6 +26,7 @@ export function formatAccountDate(iso: string): string {
 }
 
 /** Basis points → percent string, e.g. 450 → "4.5%". */
-export function abv(bp: number): string {
-  return `${(bp / 100).toFixed(1)}%`;
+export function abv(bp: number, mode?: "unknown" | "exact" | "max"): string {
+  const value = (bp / 100).toFixed(bp % 10 === 0 ? 1 : 2);
+  return `${mode === "max" ? "до " : ""}${value}%`;
 }

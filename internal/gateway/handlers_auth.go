@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -61,8 +62,13 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, err := s.Store.CreateUser(body.Email, hash, auth.BuyerRole)
+	if errors.Is(err, store.ErrConflict) {
+		writeErr(w, http.StatusBadRequest, "email_taken", "email already registered")
+
+		return
+	}
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, "bad_request", "email already registered")
+		writeErr(w, http.StatusInternalServerError, "internal", "registration failed")
 
 		return
 	}

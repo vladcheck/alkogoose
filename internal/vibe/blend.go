@@ -12,10 +12,16 @@ const (
 	BlendVecWeight    = 0.2
 	BlendDictWeight   = 0.6
 	BlendFilterWeight = 0.2
-	// BlendDictNorm scales the raw rule score into [0,1]: the observed
-	// ceiling on the golden set is ~1.2 (text cap 0.6 + occasion 0.45 +
-	// base 0.1 + vintage 0.05).
-	BlendDictNorm = 1.2
+	// BlendDictNorm scales the raw rule score into [0,1]. The theoretical
+	// ceiling is ~1.2 (text cap 0.6 + occasion 0.45 + base 0.1 + vintage
+	// 0.05), but normalizing by it compresses the decisive single-word
+	// gaps (0.2 raw -> 0.1 blend) below the vector spread between top
+	// contenders, so a high-sim wrong-kind card overrules a real dict
+	// lead on pure embedding noise (грушевый сидр topped mead). At 0.8 a
+	// full tag-hit gap converts to 0.15 blend, so the dictionary keeps
+	// its vote where it disagrees while tied (paraphrase) queries stay
+	// purely vector-ordered.
+	BlendDictNorm = 0.8
 )
 
 // BlendScores mixes cosine similarity (already [0,1]) with the normalized

@@ -244,7 +244,12 @@ export function buildHandlers(state: ServerState): HttpHandler[] {
       return HttpResponse.json({ shops: matched.slice(0, limit) });
     }),
     http.post("/v1/vibe/recommendations", () =>
-      HttpResponse.json({ items: state.recommendations, request_id: "req-1" }),
+      HttpResponse.json({
+        items: state.recommendations,
+        request_id: "req-1",
+        status: "matched",
+        summary: ["Уютный вечер"],
+      }),
     ),
     http.post(
       "/v1/vibe/recommendations/:id/feedback",

@@ -29,6 +29,7 @@
     padding: var(--sp-2) var(--sp-4);
   }
   div[data-testid="site-layout"] > header nav {
+    flex-basis: 100%;
     flex-wrap: wrap;
     row-gap: var(--sp-1);
     column-gap: var(--sp-3);
@@ -310,31 +311,13 @@
     overflow-wrap: anywhere;
   }
 
-  /* ---- Vibe: card padding shrinks, kinds collapse to one column,
-     price field goes full-width, refine stacks ---- */
+  /* ---- Vibe ---- */
   div[data-testid="site-layout"] div[data-testid="vibe-page"] {
     padding: var(--sp-4);
   }
-  div[data-testid="site-layout"] div[data-testid="vibe-page"] fieldset[data-testid="vibe-kinds"] {
-    grid-template-columns: 1fr;
+  div[data-testid="vibe-page"] .vibe-results-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
-  div[data-testid="site-layout"] div[data-testid="vibe-page"] input[data-testid="vibe-max-price"] {
-    width: 100%;
-    max-width: none;
-  }
-  div[data-testid="site-layout"] div[data-testid="vibe-page"] label.vibe-check-row {
-    padding-top: var(--sp-3);
-    padding-bottom: var(--sp-3);
-  }
-  div[data-testid="site-layout"] div[data-testid="vibe-page"] button[data-testid="vibe-submit"] {
-    margin-top: var(--sp-6);
-  }
-  div[data-testid="site-layout"] div[data-testid="vibe-refine"] {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-2);
-  }
-
   /* ---- Profile: header wraps, label/value rows stack, literals shrink ---- */
   div[data-testid="site-layout"] div[data-testid="user-profile-page"] {
     padding: var(--sp-6) var(--sp-4);

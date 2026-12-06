@@ -46,6 +46,42 @@ func pgSeedShopFixtures(
 	return pr, u.ID
 }
 
+func TestPostgresCancelledOrderRejectsLatePayment(t *testing.T) {
+	t.Parallel()
+	st := newTestPostgres(t)
+	p, user := pgSeedShopFixtures(t, st, "late@x.t", "PG-LATE", 1)
+	o, err := st.CreateOrderFromCart(user, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pay, err := st.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = st.CancelOrder(user, o.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := st.StockOf(p.ID, o.ShopID)
+	for range 2 {
+		err = st.MarkPaymentSucceeded(pay.ID, "late")
+		if !errors.Is(err, store.ErrConflict) {
+			t.Fatalf("late success = %v, want conflict", err)
+		}
+	}
+	got, err := st.OrderByID(o.ID)
+	if err != nil || got.Status != "cancelled" {
+		t.Fatalf("order = %+v, err = %v", got, err)
+	}
+	gotPay, err := st.PaymentByID(pay.ID)
+	if err != nil || gotPay.Status != "pending" {
+		t.Fatalf("payment = %+v, err = %v", gotPay, err)
+	}
+	if got := st.StockOf(p.ID, o.ShopID); got != before {
+		t.Fatalf("stock = %d, want %d", got, before)
+	}
+}
+
 func TestPostgresShopsStockSeed(t *testing.T) {
 	t.Parallel()
 	st := newTestPostgres(t)

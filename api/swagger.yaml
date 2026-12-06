@@ -88,7 +88,11 @@ paths:
                   refresh_token:
                     type: string
         "400":
-          $ref: "#/components/responses/BadRequest"
+          description: Invalid input or an email that is already registered (email_taken)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "422":
           description: Underage — birthdate shows the registrant is under 18
           content:
@@ -682,6 +686,7 @@ paths:
   /v1/vibe/recommendations:
     post:
       summary: Get vibe-based recommendations
+      description: Accepts any non-empty description. Applies explicit drink, price, strength, and exclusion constraints. If the description gives few clues, suggestions use semantic search or a varied selection from the eligible products. Recommendations use live stock from one shop when a shop is available.
       operationId: getVibeRecommendations
       tags:
         - vibe
@@ -694,7 +699,7 @@ paths:
               $ref: "#/components/schemas/RecommendRequest"
       responses:
         "200":
-          description: Recommendations
+          description: Recommendations or guidance to revise the vibe
           content:
             application/json:
               schema:
@@ -702,6 +707,8 @@ paths:
                 required:
                   - items
                   - request_id
+                  - status
+                  - summary
                 properties:
                   items:
                     type: array
@@ -709,8 +716,34 @@ paths:
                       $ref: "#/components/schemas/Recommendation"
                   request_id:
                     type: string
+                  status:
+                    type: string
+                    enum: [matched, no_match]
+                  summary:
+                    type: array
+                    description: Short, user-facing descriptions of the interpreted vibe and constraints.
+                    items:
+                      type: string
+                  message:
+                    type: string
+                    description: User-facing guidance when there is no match.
+                  shop:
+                    type: object
+                    description: Shop whose current stock was used.
+                    required: [id, name]
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
         "400":
           $ref: "#/components/responses/BadRequest"
+        "503":
+          description: The shop's stock could not be read.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/vibe/recommendations/{id}/feedback:
     post:
       summary: Send recommendation feedback
@@ -1169,6 +1202,11 @@ paths:
                 abv_bp:
                   type: integer
                   description: ABV in basis points
+                abv_mode:
+                  type: string
+                  enum: [unknown, exact, max]
+                non_alcoholic:
+                  type: boolean
                 volume_ml:
                   type: integer
                 vintage_year:
@@ -1272,6 +1310,11 @@ paths:
                   type: string
                 abv_bp:
                   type: integer
+                abv_mode:
+                  type: string
+                  enum: [unknown, exact, max]
+                non_alcoholic:
+                  type: boolean
                 volume_ml:
                   type: integer
                 vintage_year:
@@ -1284,10 +1327,17 @@ paths:
                     type: string
                 photo_media_ids:
                   type: array
+                  description: Omit to preserve photos; an empty array removes them unless retained below.
+                  items:
+                    type: string
+                retain_photo_urls:
+                  type: array
+                  description: Existing photo URLs to retain when replacing media IDs. URLs absent from the current product are ignored.
                   items:
                     type: string
                 in_stock:
                   type: boolean
+                  description: Global availability for sale; shop stock is managed separately.
       responses:
         "200":
           description: Updated product
@@ -1303,11 +1353,56 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/admin/orders:
+    get:
+      summary: List orders for the administrative queue
+      description: Requires ROLE_ADMIN. Results are ordered by creation time and ID descending.
+      operationId: listAdminOrders
+      tags: [admin-orders]
+      parameters:
+        - {name: shop_id, in: query, schema: {type: string}}
+        - {name: slot, in: query, schema: {type: string}, description: Case-insensitive substring}
+        - {name: status, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}, description: Case-insensitive order ID substring}
+        - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+        - {name: page_size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        "200":
+          description: Orders with payment summaries and pagination
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders, page]
+                properties:
+                  orders:
+                    type: array
+                    items: {$ref: "#/components/schemas/OrderWithPayment"}
+                  page: {$ref: "#/components/schemas/Page"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+  /v1/admin/orders/{id}:
+    get:
+      summary: Get an order with payment summary (admin)
+      operationId: getAdminOrder
+      tags: [admin-orders]
+      parameters:
+        - $ref: "#/components/parameters/IdPathParam"
+      responses:
+        "200":
+          description: Order detail
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OrderWithPayment"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
   /v1/admin/orders/{id}/status:
     patch:
       summary: Update order status (admin)
       operationId: updateAdminOrderStatus
-      description: Requires ROLE_ADMIN
+      description: Requires ROLE_ADMIN. With a succeeded payment, paid → delivering → delivered. Created and payment_pending orders may be cancelled. Repeating a completed transition or cancellation is idempotent.
       tags:
         - admin-orders
       parameters:
@@ -1345,6 +1440,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: Transition is not allowed or payment is not succeeded
   /v1/admin/orders/{id}/refund:
     post:
       summary: Refund order payment (admin)
@@ -1738,6 +1835,16 @@ components:
           type: string
         brand:
           type: string
+        abv_bp:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          description: Documented strength in basis points; omitted when unknown.
+        abv_mode:
+          type: string
+          enum: [unknown, exact, max]
+        non_alcoholic:
+          type: boolean
         price:
           $ref: "#/components/schemas/Money"
         photo_url:
@@ -1770,6 +1877,11 @@ components:
           type: string
         abv_bp:
           type: integer
+        abv_mode:
+          type: string
+          enum: [unknown, exact, max]
+        non_alcoholic:
+          type: boolean
         volume_ml:
           type: integer
         vintage_year:
@@ -1819,6 +1931,11 @@ components:
           type: string
         abv_bp:
           type: integer
+        abv_mode:
+          type: string
+          enum: [unknown, exact, max]
+        non_alcoholic:
+          type: boolean
         volume_ml:
           type: integer
         vintage_year:
@@ -1970,7 +2087,23 @@ components:
         - reason
       properties:
         card:
-          $ref: "#/components/schemas/ProductCard"
+          allOf:
+            - $ref: "#/components/schemas/ProductCard"
+            - type: object
+              properties:
+                abv_bp:
+                  type: integer
+                  minimum: 0
+                  description: Alcohol by volume in basis points.
+                abv_mode:
+                  type: string
+                  enum: [unknown, exact, max]
+                non_alcoholic:
+                  type: boolean
+                volume_ml:
+                  type: integer
+                  minimum: 0
+                  description: Volume in millilitres.
         score:
           type: number
           minimum: 0
@@ -1984,6 +2117,10 @@ components:
       properties:
         vibe_text:
           type: string
+          example: Кино дома, хочется чего-то лёгкого и сухого, до 1 500 ₽
+        shop_id:
+          type: string
+          description: Uses this shop's stock. An unknown ID returns 400. When omitted, the first available shop is used.
         occasion_tags:
           type: array
           items:
@@ -1996,15 +2133,17 @@ components:
           type: integer
           format: int64
           minimum: 0
+          description: Maximum price in minor currency units.
         budget:
           type: integer
           format: int64
           minimum: 0
+          description: Legacy maximum price in minor currency units.
         limit:
           type: integer
           minimum: 1
           maximum: 50
-          default: 10
+          default: 3
     Occasion:
       type: object
       required:
@@ -2087,6 +2226,7 @@ components:
             - succeeded
             - failed
             - refunded
+            - partially_refunded
         provider:
           type: string
     OrderWithPayment:
@@ -2116,6 +2256,9 @@ components:
         shop_id:
           type: string
           description: Fulfilling shop (per-shop stock is decremented on payment)
+        shop_id:
+          type: string
+          description: Fulfilling shop
         items:
           type: array
           items:

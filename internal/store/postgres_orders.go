@@ -274,7 +274,7 @@ func loadShopStockTx(
 	stock := map[string]int{}
 	srows, err := tx.Query(
 		ctx,
-		`SELECT product_id::text, qty FROM product_stock WHERE shop_id=$1::uuid`,
+		`SELECT ps.product_id::text, CASE WHEN pr.in_stock THEN ps.qty ELSE 0 END FROM product_stock ps JOIN products pr ON pr.id=ps.product_id WHERE ps.shop_id=$1::uuid FOR SHARE OF pr`,
 		uuidOrNil(shopID),
 	)
 	if err != nil {
@@ -488,19 +488,39 @@ func (p *Postgres) OrderByID(id string) (Order, error) {
 	return p.scanOrder(pgCtx(), id)
 }
 
-// SetOrderStatus overwrites the status unconditionally (like Memory).
+// SetOrderStatus serializes administrative transitions with payment updates.
 func (p *Postgres) SetOrderStatus(id, status string) (Order, error) {
-	res, err := p.pool.Exec(
-		pgCtx(),
-		`UPDATE orders SET status=$2 WHERE id=$1::uuid`,
-		uuidOrNil(id),
-		status,
-	)
+	ctx := pgCtx()
+	tx, err := p.pool.Begin(ctx)
 	if err != nil {
 		return Order{}, err
 	}
-	if res.RowsAffected() == 0 {
+	defer func() { _ = tx.Rollback(ctx) }()
+	var paymentStatus string
+	err = tx.QueryRow(ctx, `SELECT status FROM payments WHERE order_id=$1::uuid FOR UPDATE`, uuidOrNil(id)).
+		Scan(&paymentStatus)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return Order{}, err
+	}
+	var current string
+	err = tx.QueryRow(ctx, `SELECT status FROM orders WHERE id=$1::uuid FOR UPDATE`, uuidOrNil(id)).
+		Scan(&current)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, ErrNotFound
+	}
+	if err != nil {
+		return Order{}, err
+	}
+	if paymentStatus != paymentStatusSucceeded || !validAdminOrderTransition(current, status) {
+		return Order{}, ErrConflict
+	}
+	_, err = tx.Exec(ctx, `UPDATE orders SET status=$2 WHERE id=$1::uuid`, uuidOrNil(id), status)
+	if err != nil {
+		return Order{}, err
+	}
+	err = tx.Commit(ctx)
+	if err != nil {
+		return Order{}, err
 	}
 
 	return p.OrderByID(id)
@@ -515,7 +535,7 @@ func (p *Postgres) CancelOrder(userID, id string) (Order, error) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var owner, status string
-	err = tx.QueryRow(ctx, `SELECT user_id::text,status FROM orders WHERE id=$1::uuid`, uuidOrNil(id)).
+	err = tx.QueryRow(ctx, `SELECT user_id::text,status FROM orders WHERE id=$1::uuid FOR UPDATE`, uuidOrNil(id)).
 		Scan(&owner, &status)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -528,6 +548,13 @@ func (p *Postgres) CancelOrder(userID, id string) (Order, error) {
 		return Order{}, ErrNotFound
 	}
 	switch status {
+	case orderStatusCancelled:
+		err = tx.Commit(ctx)
+		if err != nil {
+			return Order{}, err
+		}
+
+		return p.OrderByID(id)
 	case orderStatusPaid, orderStatusDelivering, orderStatusDelivered:
 		return Order{}, ErrConflict
 	}
@@ -564,6 +591,8 @@ type stockNeed struct {
 
 // shortLinesTx locks the shop's stock cells in fixed product order and
 // names the order lines the shop cannot fulfill right now.
+//
+//nolint:funlen // Linear lock-check-collect sequence for one order.
 func shortLinesTx(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -595,8 +624,14 @@ func shortLinesTx(
 	}
 	rows.Close()
 	for _, n := range needs {
+		var active bool
+		err := tx.QueryRow(ctx, `SELECT in_stock FROM products WHERE id=$1::uuid FOR SHARE`, uuidOrNil(n.productID)).
+			Scan(&active)
+		if err != nil {
+			return nil, nil, err
+		}
 		var have int
-		err := tx.QueryRow(
+		err = tx.QueryRow(
 			ctx,
 			`SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid FOR UPDATE`,
 			uuidOrNil(n.productID),
@@ -613,6 +648,9 @@ func shortLinesTx(
 			}
 
 			return nil, nil, err
+		}
+		if !active {
+			have = 0
 		}
 		if have < n.qty {
 			short = append(

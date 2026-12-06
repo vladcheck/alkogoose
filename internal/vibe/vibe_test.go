@@ -142,6 +142,10 @@ func (f *fakeEmbeddingStore) SimilarProducts(
 	return nil, nil
 }
 
+func (f *fakeEmbeddingStore) CountProductEmbeddings(_ context.Context) (int, error) {
+	return len(f.upserts), nil
+}
+
 func (f *fakeEmbeddingStore) ProductByID(id string) (store.Product, error) {
 	return vibeTestProduct(id, ""), nil
 }

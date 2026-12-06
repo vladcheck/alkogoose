@@ -50,3 +50,16 @@ section[data-testid="user-profile-addresses"] li {
   gap: 12px;
   padding: 12px 0;
 }
+
+.profile-edit-form {
+  display: grid;
+  gap: var(--sp-4);
+}
+.profile-edit-form input[type="file"] {
+  max-width: 100%;
+}
+.profile-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}

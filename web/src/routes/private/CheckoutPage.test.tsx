@@ -165,6 +165,24 @@ describe("CheckoutPage", () => {
     expect(await screen.findByTestId("cart-page")).toBeInTheDocument();
   });
 
+  it("explains an emptied cart between checkout and order creation", async () => {
+    authed();
+    const user = userEvent.setup();
+    server.use(
+      http.get("/v1/cart", () => HttpResponse.json(makeCart([makeCartItem("p-1", 1)]))),
+      http.post("/v1/orders", () =>
+        HttpResponse.json({ code: "unprocessable", message: "cart is empty" }, { status: 422 }),
+      ),
+    );
+    renderAt();
+    const submit = await screen.findByRole("button", { name: "Создать заказ" });
+    await user.click(submit);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Наличие изменилось");
+    expect(submit).toBeDisabled();
+    await user.click(screen.getByRole("link", { name: "Вернуться в корзину" }));
+    expect(await screen.findByTestId("cart-page")).toBeInTheDocument();
+  });
+
   it("shows error when cart load fails", async () => {
     authed();
     server.use(
