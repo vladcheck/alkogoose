@@ -38,6 +38,10 @@ func apiStub() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"ok":true}`))
 	})
+	mux.HandleFunc("GET /telemetry-config", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"ok":true}`))
+	})
 	mux.HandleFunc("GET /{rest...}", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not_found", "route not found")
 	})
@@ -76,6 +80,14 @@ func TestMountStaticNoembed(t *testing.T) {
 	mux.ServeHTTP(rec, newReq(t, http.MethodGet, "/v1/catalog", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /v1/catalog: got %d", rec.Code)
+	}
+
+	// /telemetry-config belongs to the API namespace too: the SPA fallback
+	// must not shadow it with index.html (ticket #71 regression).
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, newReq(t, http.MethodGet, "/telemetry-config", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /telemetry-config: got %d, body %s", rec.Code, rec.Body.String())
 	}
 }
 
