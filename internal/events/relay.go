@@ -4,7 +4,7 @@ import (
 	"context"
 	crand "crypto/rand"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"math/big"
 	"time"
 )
@@ -32,11 +32,10 @@ const (
 // published twice (at-least-once; the duplicate lands as a second audit row, tolerated per spec).
 // Empty claims and store errors back off exponentially (base 200ms, cap 30s,
 // ±20% jitter) instead of hot-spinning.
-func RunRelay(ctx context.Context, src OutboxSource, pub Publisher, logger *log.Logger) error {
-	logf := func(format string, args ...any) {
-		if logger != nil {
-			logger.Printf(format, args...)
-		}
+// A nil logger discards the diagnostic lines.
+func RunRelay(ctx context.Context, src OutboxSource, pub Publisher, logger *slog.Logger) error {
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
 	}
 	backoff := relayBaseBackoff
 	for {
@@ -45,7 +44,7 @@ func RunRelay(ctx context.Context, src OutboxSource, pub Publisher, logger *log.
 			return nil
 		default:
 		}
-		next, stop := relayCycle(ctx, src, pub, logf, backoff)
+		next, stop := relayCycle(ctx, src, pub, logger, backoff)
 		backoff = next
 		if stop {
 			return nil
@@ -55,7 +54,7 @@ func RunRelay(ctx context.Context, src OutboxSource, pub Publisher, logger *log.
 
 // relayCycle runs one claim→publish→mark cycle, returning the backoff for
 // the next cycle. stop=true means ctx ended: the caller must return.
-func relayCycle(ctx context.Context, src OutboxSource, pub Publisher, logf func(string, ...any),
+func relayCycle(ctx context.Context, src OutboxSource, pub Publisher, logger *slog.Logger,
 	backoff time.Duration,
 ) (time.Duration, bool) {
 	rows, err := src.ClaimOutboxBatch(ctx, relayBatchSize)
@@ -63,14 +62,14 @@ func relayCycle(ctx context.Context, src OutboxSource, pub Publisher, logf func(
 		if ctx.Err() != nil {
 			return backoff, true
 		}
-		logf("events: relay claim failed (will retry): %v", err)
+		logger.Warn("relay claim failed (will retry)", "error", err)
 
 		return relayWait(ctx, backoff)
 	}
 	if len(rows) == 0 {
 		return relayWait(ctx, backoff)
 	}
-	ids, failed, stop := publishBatch(ctx, pub, logf, rows)
+	ids, failed, stop := publishBatch(ctx, pub, logger, rows)
 	if stop {
 		return backoff, true
 	}
@@ -80,7 +79,7 @@ func relayCycle(ctx context.Context, src OutboxSource, pub Publisher, logf func(
 			if ctx.Err() != nil {
 				return backoff, true
 			}
-			logf("events: relay mark failed (will republish) %v: %v", ids, merr)
+			logger.Warn("relay mark failed (will republish)", "ids", ids, "error", merr)
 			failed = true
 		}
 	}
@@ -94,7 +93,7 @@ func relayCycle(ctx context.Context, src OutboxSource, pub Publisher, logf func(
 // publishBatch publishes one claimed batch, returning the IDs to mark.
 // failed=true means retry after a pause; stop=true means ctx ended.
 // Malformed rows are marked (never retried): poison must not stall relay.
-func publishBatch(ctx context.Context, pub Publisher, logf func(string, ...any),
+func publishBatch(ctx context.Context, pub Publisher, logger *slog.Logger,
 	rows []OutboxRecord,
 ) ([]int64, bool, bool) {
 	var ids []int64
@@ -102,8 +101,8 @@ func publishBatch(ctx context.Context, pub Publisher, logf func(string, ...any),
 		var ev OrderEvent
 		err := json.Unmarshal(rec.Payload, &ev)
 		if err != nil || ev.Validate() != nil {
-			logf("events: relay skipping malformed outbox row %d: unmarshal=%v validate=%v",
-				rec.ID, err, ev.Validate())
+			logger.Warn("relay skipping malformed outbox row",
+				"row_id", rec.ID, "unmarshal_error", err, "validate_error", ev.Validate())
 			ids = append(ids, rec.ID)
 
 			continue
@@ -113,7 +112,7 @@ func publishBatch(ctx context.Context, pub Publisher, logf func(string, ...any),
 			if ctx.Err() != nil {
 				return ids, false, true
 			}
-			logf("events: relay publish failed (will retry) %d: %v", rec.ID, err)
+			logger.Warn("relay publish failed (will retry)", "row_id", rec.ID, "error", err)
 
 			return ids, true, false
 		}

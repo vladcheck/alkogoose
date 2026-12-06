@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"os"
 	"sync"
 	"testing"
@@ -70,7 +70,7 @@ func TestConsumerInsertRedeliveredOnce(t *testing.T) {
 		{Topic: TopicOrders, Partition: 0, Offset: 9, Value: raw},
 	}}
 	repo := newMemoryAuditRepo()
-	logger := log.New(os.Stderr, "test-consumer ", 0)
+	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

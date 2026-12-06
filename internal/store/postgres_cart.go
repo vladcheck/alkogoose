@@ -2,7 +2,7 @@ package store
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -228,14 +228,14 @@ func (p *Postgres) SyncCart(userID string) ([]CartLine, []CartLine, []CartSyncCh
 	}
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
-		log.Printf("store: SyncCart begin for user %s: %v", userID, err)
+		slog.Error("cart sync begin failed", "user_id", userID, "error", err)
 
 		return before, slices.Clone(before), nil
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	after, changes, err = syncDiffTx(ctx, tx, shopID, before)
 	if err != nil {
-		log.Printf("store: SyncCart stock read for user %s: %v", userID, err)
+		slog.Error("cart sync stock read failed", "user_id", userID, "error", err)
 
 		return before, slices.Clone(before), nil
 	}
@@ -244,13 +244,13 @@ func (p *Postgres) SyncCart(userID string) ([]CartLine, []CartLine, []CartSyncCh
 	}
 	err = persistSyncChangesTx(ctx, tx, userID, changes)
 	if err != nil {
-		log.Printf("store: SyncCart persist line for user %s: %v", userID, err)
+		slog.Error("cart sync persist failed", "user_id", userID, "error", err)
 
 		return before, slices.Clone(before), nil
 	}
 	err = tx.Commit(ctx)
 	if err != nil {
-		log.Printf("store: SyncCart commit for user %s: %v", userID, err)
+		slog.Error("cart sync commit failed", "user_id", userID, "error", err)
 
 		return before, slices.Clone(before), nil
 	}

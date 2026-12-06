@@ -6,7 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log"
+	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -23,10 +24,19 @@ import (
 	"github.com/vladcheck/alkogoose/internal/vibe"
 )
 
+// newLogger builds the structured logger: single-line JSON on stdout for
+// every gateway and events line (ADR-0004; Loki ships container stdout).
+func newLogger(w io.Writer) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(w, nil))
+}
+
 func main() {
+	logger := newLogger(os.Stdout)
+	slog.SetDefault(logger)
 	err := run()
 	if err != nil {
-		log.Fatal(err)
+		logger.Error("gateway exited", "error", err)
+		os.Exit(1)
 	}
 }
 
@@ -35,13 +45,14 @@ var errEmptyJWTSecret = errors.New("JWT_SECRET is empty; set it or ALLOW_INSECUR
 
 //nolint:gosec
 func run() error {
+	logger := slog.Default()
 	jwtSecret := os.Getenv("JWT_SECRET")
 	if jwtSecret == "" {
 		if os.Getenv("ALLOW_INSECURE_DEV") != "1" {
 			return errEmptyJWTSecret
 		}
 		jwtSecret = "dev-insecure-secret"
-		fmt.Fprintln(os.Stderr, "WARNING: using insecure dev JWT secret (ALLOW_INSECURE_DEV=1)")
+		logger.Warn("using insecure dev JWT secret", "reason", "ALLOW_INSECURE_DEV=1")
 	}
 	webhookSecret := os.Getenv("WEBHOOK_SECRET")
 	port := os.Getenv("PORT")
@@ -66,10 +77,10 @@ func run() error {
 			return fmt.Errorf("postgres store (DATABASE_URL set): %w", err)
 		}
 		defer pg.Close()
-		log.Print("store: postgres (DATABASE_URL set; migrations applied)")
+		logger.Info("store ready", "mode", "postgres")
 		st = pg
 	} else {
-		log.Print("store: memory (DATABASE_URL empty)")
+		logger.Info("store ready", "mode", "memory")
 		st = store.NewMemory()
 	}
 	seedStore(st)
@@ -84,7 +95,7 @@ func run() error {
 	defer func() {
 		err := pub.Close()
 		if err != nil {
-			log.Printf("events: publisher close: %v", err)
+			logger.Error("events publisher close failed", "error", err)
 		}
 	}()
 	startEventBackbone(ctx, stop, st, pub, dsn, brokers, topic, groupID)
@@ -101,11 +112,12 @@ func serveGateway(ctx context.Context, stop context.CancelFunc, st seeder,
 		port = "8080"
 	}
 	srv := gateway.New(st, auth.NewManager(jwtSecret), webhookSecret)
+	logger := slog.Default()
 	if teiURL := os.Getenv("VIBE_TEI_URL"); teiURL != "" {
 		srv.VibeEmbedder = vibe.NewTEI(teiURL)
-		log.Printf("vibe: vector search enabled (TEI %q)", strings.ReplaceAll(teiURL, "\n", ""))
+		logger.Info("vibe vector search enabled", "tei_url", strings.ReplaceAll(teiURL, "\n", ""))
 	} else {
-		log.Print("vibe: dict-only mode (VIBE_TEI_URL empty)")
+		logger.Info("vibe vector search disabled", "reason", "VIBE_TEI_URL empty")
 	}
 	mux := http.NewServeMux()
 	gateway.MountStatic(mux, gateway.StaticFS(), srv.Handler())
@@ -113,10 +125,10 @@ func serveGateway(ctx context.Context, stop context.CancelFunc, st seeder,
 	//nolint:exhaustruct_v5,gosec // only Addr+Handler tuned, no timeouts (as in main).
 	httpSrv := &http.Server{Addr: addr, Handler: mux}
 	go func() {
-		log.Printf("alkogoose gateway listening on %s", addr) //nolint:gosec // addr is :port.
+		logger.Info("gateway listening", "addr", addr)
 		err := httpSrv.ListenAndServe()
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("gateway: listen: %v", err)
+			logger.Error("gateway listen failed", "addr", addr, "error", err)
 			stop()
 		}
 	}()
@@ -134,26 +146,29 @@ func startEventBackbone(
 	ctx context.Context, stop context.CancelFunc, st seeder, pub events.Publisher,
 	dsn string, brokers []string, topic, groupID string,
 ) {
+	// Component attrs keep the relay/consumer distinction queryable in
+	// Loki (replaces the "events-relay:"/"events-consumer:" log prefixes).
+	consumerLog := slog.Default().With("component", "events-consumer")
+	relayLog := slog.Default().With("component", "events-relay")
 	go func() {
 		err := runAuditConsumer(ctx, dsn, brokers, topic, groupID)
 		if err != nil {
-			log.Printf("events: consumer stopped: %v", err)
+			consumerLog.Error("consumer stopped", "error", err)
 			stop()
 		} else {
-			log.Print("events: consumer stopped")
+			consumerLog.Info("consumer stopped")
 		}
 	}()
 	go func() {
-		logger := log.New(os.Stderr, "events-relay: ", log.LstdFlags)
-		err := events.RunRelay(ctx, st, pub, logger)
+		err := events.RunRelay(ctx, st, pub, relayLog)
 		if err != nil {
-			log.Printf("events: relay stopped: %v", err)
+			relayLog.Error("relay stopped", "error", err)
 			stop()
 		} else {
-			log.Print("events: relay stopped")
+			relayLog.Info("relay stopped")
 		}
 	}()
-	log.Print("events: relay started")
+	relayLog.Info("relay started")
 }
 
 // runAuditConsumer archives order events into event_audit until ctx ends.
@@ -161,8 +176,9 @@ func startEventBackbone(
 // returns, leaving the outbox relay as the only background worker.
 func runAuditConsumer(ctx context.Context, dsn string, brokers []string, topic, groupID string,
 ) error {
+	logger := slog.Default().With("component", "events-consumer")
 	if dsn == "" || len(brokers) == 0 {
-		log.Print("events: consumer disabled (needs DATABASE_URL + KAFKA_BROKERS)")
+		logger.Info("consumer disabled", "reason", "needs DATABASE_URL + KAFKA_BROKERS")
 
 		return nil
 	}
@@ -171,9 +187,9 @@ func runAuditConsumer(ctx context.Context, dsn string, brokers []string, topic, 
 	// restart. Soft failure: the broker/producer auto-create may cover it.
 	err := events.EnsureTopic(ctx, brokers, topic, 1, 1)
 	if err != nil {
-		log.Print("events: ensure topic failed (continuing; broker auto-create may cover it)")
+		logger.Warn("ensure topic failed", "reason", "continuing; broker auto-create may cover it")
 	} else {
-		log.Print("events: topic ready")
+		logger.Info("topic ready")
 	}
 	auditPool, err := openAuditPool(ctx, dsn)
 	if err != nil {
@@ -184,13 +200,12 @@ func runAuditConsumer(ctx context.Context, dsn string, brokers []string, topic, 
 	defer func() {
 		err := reader.Close()
 		if err != nil {
-			log.Printf("events: consumer close: %v", err)
+			logger.Error("consumer close failed", "error", err)
 		}
 	}()
-	log.Printf("events: consuming %s as group %s", topic, groupID)
+	logger.Info("consuming", "topic", topic, "group_id", groupID)
 
-	return events.RunConsumer(ctx, reader, events.NewPostgresAuditRepo(auditPool),
-		log.New(os.Stderr, "events-consumer: ", log.LstdFlags))
+	return events.RunConsumer(ctx, reader, events.NewPostgresAuditRepo(auditPool), logger)
 }
 
 // kafkaEndpointConfig reads the Kafka backbone coordinates from the
@@ -214,12 +229,13 @@ func kafkaEndpointConfig() ([]string, string, string) {
 //
 //nolint:ireturn // factory: callers depend on the Publisher contract, not the backend.
 func newEventPublisher(brokers []string, topic string) events.Publisher {
+	logger := slog.Default().With("component", "events-publisher")
 	if len(brokers) == 0 {
-		log.Print("events: KAFKA_BROKERS empty, publishing disabled (noop)")
+		logger.Info("events publishing disabled", "reason", "KAFKA_BROKERS empty (noop)")
 
 		return events.NoopPublisher{}
 	}
-	log.Printf("events: publishing to %s via %v", topic, brokers)
+	logger.Info("events publishing enabled", "topic", topic, "brokers", brokers)
 
 	return events.NewKafkaPublisher(brokers, topic)
 }
@@ -320,11 +336,9 @@ func seedDemoUsers(st seeder) {
 	adminPassword := seedPassword("SEED_ADMIN_PASSWORD")
 	buyerPassword := seedPassword("SEED_BUYER_PASSWORD")
 	if adminPassword == "" || buyerPassword == "" {
-		fmt.Fprintln(
-			os.Stderr,
-			"WARNING: SEED_ADMIN_PASSWORD/SEED_BUYER_PASSWORD not set; "+
-				"skipping seed user creation (set them or SEED_ADMIN=0 to silence)",
-		)
+		slog.Warn("seed users skipped",
+			"reason", "SEED_ADMIN_PASSWORD/SEED_BUYER_PASSWORD not set; "+
+				"set them or SEED_ADMIN=0 to silence")
 
 		return
 	}
@@ -342,7 +356,7 @@ func seedDemoUsers(st seeder) {
 
 // seedPassword sources a dev seed credential from the environment. When unset,
 // a dev session (ALLOW_INSECURE_DEV=1) gets a generated random password
-// (logged to stderr); otherwise it returns "" so the caller skips user
+// (logged as JSON); otherwise it returns "" so the caller skips user
 // seeding instead of falling back to a committed secret.
 func seedPassword(env string) string {
 	if pw := os.Getenv(env); pw != "" {
@@ -357,12 +371,8 @@ func seedPassword(env string) string {
 		return ""
 	}
 	pw := hex.EncodeToString(b[:])
-	fmt.Fprintf(
-		os.Stderr,
-		"WARNING: %s not set; generated dev-only seed password (ALLOW_INSECURE_DEV=1): %s\n",
-		env,
-		pw,
-	)
+	slog.Warn("generated dev-only seed password",
+		"env", env, "password", pw, "reason", "ALLOW_INSECURE_DEV=1")
 
 	return pw
 }

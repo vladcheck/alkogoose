@@ -6,8 +6,7 @@ package main
 import (
 	"context"
 	"flag"
-	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"time"
 
@@ -38,7 +37,7 @@ func run() int {
 		return 2
 	}
 	if *dbURL == "" {
-		fmt.Fprintln(os.Stderr, "vibe-reindex: --db or DATABASE_URL is required")
+		slog.Error("--db or DATABASE_URL is required")
 
 		return 2
 	}
@@ -46,24 +45,24 @@ func run() int {
 	defer cancel()
 	err = db.MigrateUp(*dbURL)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "vibe-reindex: migrate:", err)
+		slog.Error("migrate failed", "error", err)
 
 		return 1
 	}
 	st, err := store.NewPostgres(ctx, *dbURL)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "vibe-reindex: connect:", err)
+		slog.Error("connect failed", "error", err)
 
 		return 1
 	}
 	defer st.Close()
 	n, err := vibe.ReindexCatalog(ctx, vibe.NewTEI(*teiURL), st, st, *batch)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "vibe-reindex:", err)
+		slog.Error("reindex failed", "error", err)
 
 		return 1
 	}
-	log.Printf("vibe-reindex: indexed %d products", n)
+	slog.Info("indexed products", "count", n)
 
 	return 0
 }
