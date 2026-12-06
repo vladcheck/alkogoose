@@ -8,3 +8,18 @@ scrape_configs:
   - job_name: otel-collector
     static_configs:
       - targets: ["otel-collector:8889"]
+
+  # Infra exporters + TEI (ticket #73, ADR-0004): the exporters live in the
+  # obs profile (internal only), TEI in the default profile — all on the
+  # shared compose network, so static targets resolve by service DNS.
+  - job_name: postgres-exporter
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+
+  - job_name: kafka-exporter
+    static_configs:
+      - targets: ["kafka-exporter:9308"]
+
+  - job_name: tei
+    static_configs:
+      - targets: ["tei:80"]
