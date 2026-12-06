@@ -52,7 +52,7 @@
     "msw-storybook-addon": "^3.0.3",
     "oxfmt": "^0.80.0",
     "oxlint": "^1.95.0",
-    "playwright": "latest",
+    "playwright": "1.65.1",
     "storybook": "^10.6.9",
     "tsrs": "7.1.0-beta.tsrs5",
     "typescript": "^7.0.2",
