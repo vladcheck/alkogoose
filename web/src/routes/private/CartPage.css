@@ -1,0 +1,179 @@
+/* Cart page (CartPage.tsx): grid line rows, pill stepper, summary card.
+   Fields, buttons and PriceTag keep the kit treatments — layout only here. */
+
+div[data-testid="cart-page"] {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 40px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+}
+div[data-testid="cart-lines"] {
+  display: flex;
+  flex-direction: column;
+}
+div[data-testid^="cart-line-"] {
+  display: grid;
+  grid-template-columns: 80px 1fr auto auto;
+  grid-template-rows: auto auto;
+  column-gap: var(--sp-4);
+  row-gap: var(--sp-2);
+  align-items: center;
+  border-bottom: var(--bw-line) solid var(--border);
+  padding: 16px 0;
+}
+div[data-testid^="cart-line-"] > img {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: center;
+  width: 80px;
+  height: 80px;
+  border-radius: var(--r-card);
+  object-fit: cover;
+}
+div[data-testid^="cart-line-"] > span[data-testid^="cart-name-"] {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  color: var(--fg);
+  font-size: 16px;
+  font-weight: var(--fw-semibold);
+  background: none;
+}
+div[data-testid^="cart-line-"] > span[data-testid^="cart-name-"] + span[data-testid="price-tag"] {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  justify-self: start;
+}
+div[data-testid^="cart-stepper-"] {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  background: var(--surface-2);
+  border-radius: var(--r-pill);
+  padding: 4px 12px;
+}
+div[data-testid^="cart-stepper-"] > button {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--fg);
+}
+div[data-testid^="cart-stepper-"] > span[data-testid^="cart-qty-"] {
+  min-width: var(--sp-6);
+  text-align: center;
+  color: var(--fg);
+  font-weight: var(--fw-semibold);
+}
+div[data-testid^="cart-line-"] > div[data-testid^="cart-stepper-"] + span[data-testid="price-tag"] {
+  grid-column: 4;
+  grid-row: 1;
+  align-self: end;
+  justify-self: end;
+  white-space: nowrap;
+}
+div[data-testid^="cart-line-"] > button[data-variant="ghost"] {
+  grid-column: 4;
+  grid-row: 2;
+  align-self: start;
+  justify-self: end;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--error);
+  font-size: 14px;
+  font-weight: var(--fw-semibold);
+}
+div[data-testid^="cart-line-"] > button[data-variant="ghost"]:hover:not(:disabled) {
+  color: var(--error);
+  text-decoration: underline;
+}
+div[data-testid="cart-summary"] {
+  background: var(--surface);
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-card);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--sp-4);
+}
+div[data-testid="cart-summary"] > p {
+  margin: 0;
+  color: var(--muted);
+  align-self: stretch;
+}
+/* Cart total: the brass tag at display size (same treatment as the checkout
+   order total). */
+div[data-testid="cart-total"] span[data-testid="price-tag"] {
+  font-size: var(--step-h2);
+}
+div[data-testid="cart-actions"] {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
+}
+div[data-testid="cart-actions"] > button[data-testid="cart-clear"] {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--step-small);
+  padding: var(--sp-2) var(--sp-4);
+}
+/* Cart checkout link styled as the kit primary button (same paint, radius,
+   type and hover/active behavior) — one primary recipe for the whole app. */
+a[data-testid="cart-checkout"] {
+  display: inline-flex;
+  align-items: center;
+  background: var(--accent);
+  color: var(--accent-fg);
+  padding: var(--sp-3) var(--sp-5);
+  border-radius: var(--r-sharp);
+  font-family: var(--font-body);
+  font-weight: var(--fw-semibold);
+  font-size: var(--step-body);
+  text-decoration: none;
+  transition:
+    opacity var(--dur-normal) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+a[data-testid="cart-checkout"]:hover {
+  text-decoration: none;
+  filter: brightness(1.08);
+}
+a[data-testid="cart-checkout"]:active {
+  transform: translateY(1px);
+}
+@media (max-width: 639px) {
+  div[data-testid="cart-page"] {
+    padding: 24px;
+  }
+  div[data-testid^="cart-line-"] {
+    grid-template-columns: 80px 1fr;
+  }
+  div[data-testid^="cart-stepper-"] {
+    grid-column: 2;
+    grid-row: auto;
+    justify-self: start;
+  }
+  div[data-testid^="cart-line-"]
+    > div[data-testid^="cart-stepper-"]
+    + span[data-testid="price-tag"] {
+    grid-column: 2;
+    grid-row: auto;
+    justify-self: start;
+  }
+  div[data-testid^="cart-line-"] > button[data-variant="ghost"] {
+    grid-column: 2;
+    grid-row: auto;
+    justify-self: start;
+  }
+}

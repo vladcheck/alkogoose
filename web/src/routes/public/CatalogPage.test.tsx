@@ -646,7 +646,10 @@ describe("ProductCard two-div structure", () => {
   });
 
   it("card CSS: flex-vertical space-between, absolute corner chip, x2/3 price, nowrap row", async () => {
-    const css = readFileSync(join(import.meta.dirname, "..", "..", "ui", "components.css"), "utf8");
+    const css = readFileSync(
+      join(import.meta.dirname, "..", "..", "ui", "components", "Card.css"),
+      "utf8",
+    );
     const cardBlocks = css.match(/div\[data-testid="product-card"\]\s*\{[^}]*\}/g) ?? [];
     expect(
       cardBlocks.some(

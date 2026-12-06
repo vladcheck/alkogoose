@@ -1,0 +1,76 @@
+/* Field kit styles: the ONE field treatment for TextInput.tsx, Textarea.tsx,
+   Select.tsx and every raw input/select across pages (DESIGN.md system law:
+   no page-scoped repaints of fields). Includes the label/legend treatment and
+   the form error alert. */
+
+fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+div > label,
+legend {
+  display: block;
+  font-size: var(--step-tiny);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: var(--sp-1);
+}
+
+input,
+textarea,
+select {
+  background: var(--surface);
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-sharp);
+  color: var(--fg);
+  padding: var(--sp-2-5) var(--sp-3);
+  font-family: var(--font-body);
+  font-size: var(--step-body);
+  width: 100%;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+/* One select look: native chevron replaced by the kit arrow (data-URI can't
+   take var(), so the stroke is the --fg hex literal). */
+select {
+  appearance: none;
+  padding-right: var(--sp-8);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23ece7db' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--sp-3) center;
+}
+textarea {
+  resize: vertical;
+}
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+input[aria-invalid="true"],
+textarea[aria-invalid="true"],
+select[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+select option,
+select optgroup {
+  background-color: var(--surface);
+  color: var(--fg);
+}
+select:disabled {
+  opacity: var(--opacity-disabled);
+  cursor: not-allowed;
+}
+
+p[role="alert"] {
+  color: var(--error);
+  font-size: var(--step-small);
+  margin: var(--sp-1) 0 0;
+}

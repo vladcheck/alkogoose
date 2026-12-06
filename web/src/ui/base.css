@@ -1,0 +1,43 @@
+/* Cellar Shelf base: global element defaults shared by every page.
+   Tokens come from tokens.css; kit and layout sheets build on this.
+   Transitions: transform/opacity only, ≤250ms (reduced-motion below). */
+
+/* ---- Links ---- */
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+a:hover {
+  text-decoration: none;
+}
+
+/* ---- Typography scale ---- */
+h1 {
+  font-family: var(--font-display);
+  font-style: normal;
+  font-size: var(--step-h1);
+  line-height: var(--lh-h1);
+  letter-spacing: var(--tracking-tight);
+}
+h2 {
+  font-family: var(--font-display);
+  font-style: normal;
+  font-size: var(--step-h2);
+  line-height: var(--lh-h2);
+}
+h3 {
+  font-family: var(--font-display);
+  font-style: normal;
+  font-size: var(--step-h3);
+  line-height: var(--lh-h3);
+}
+
+/* ---- Reduced motion: swap motion for instant states (cross-cutting) ---- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0ms !important;
+    transition-duration: 0ms !important;
+  }
+}

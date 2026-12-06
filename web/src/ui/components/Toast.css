@@ -1,0 +1,22 @@
+/* Toast kit styles (useToast.ts renders the list; defined edge only — no
+   diffuse shadows per DESIGN.md). */
+
+ul[data-testid="toast-list"] {
+  position: fixed;
+  right: var(--sp-4);
+  bottom: var(--sp-4);
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+li[data-testid="toast-item"] {
+  background: var(--surface);
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-card);
+  color: var(--fg);
+  padding: var(--sp-3) var(--sp-4);
+}

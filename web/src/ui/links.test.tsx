@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 // setup, and jsdom cannot evaluate the cascade anyway, so assert structure
 // (a global no-underline base with no competing underline rule) rather than
 // computed decoration.
-const css = readFileSync(join(import.meta.dirname, "components.css"), "utf8").replace(
+const css = readFileSync(join(import.meta.dirname, "base.css"), "utf8").replace(
   /\/\*[\s\S]*?\*\//g,
   "",
 );

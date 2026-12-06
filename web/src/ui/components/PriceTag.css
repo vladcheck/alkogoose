@@ -1,0 +1,19 @@
+/* PriceTag kit styles (PriceTag.tsx): the brass shelf label — the signature
+   move. Overrides live where the size scales (Card.css, page css). */
+
+span[data-testid="price-tag"] {
+  display: inline-block;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-family: var(--font-display);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+  padding: var(--sp-1-5) var(--sp-3);
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--sp-2)),
+    calc(100% - var(--sp-2)) 100%,
+    0 100%
+  );
+}

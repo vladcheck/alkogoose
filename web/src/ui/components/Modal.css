@@ -1,0 +1,31 @@
+/* Modal kit styles (Modal.tsx). */
+
+@keyframes ui-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+div[data-testid="modal-overlay"] {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: var(--z-modal);
+}
+div[data-testid="modal-overlay"] > div[role="dialog"] {
+  background: var(--surface);
+  border: var(--bw-line) solid var(--border);
+  border-radius: var(--r-card);
+  padding: var(--sp-6);
+  max-width: var(--w-modal);
+  width: calc(100% - var(--sp-12));
+  animation: ui-modal-in var(--dur-normal) var(--ease-out);
+}

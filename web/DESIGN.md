@@ -162,7 +162,7 @@
 }
 ```
 
-- Adapter: plain CSS custom properties (see adapters.md)
+- Adapter: plain CSS custom properties (see adapters.md). File layout (2026-12-06): `src/ui/base.css` (element defaults: links, type scale, reduced-motion), `src/ui/components/<Component>.css` colocated with each kit component (keyframes live with their owner), `src/ui/layout.css` (site + admin shells), `src/ui/catalog.css` colocated with the shared catalog module (filter rail, product grid), and page CSS next to each page (`routes/**/*.tsx`). `main.tsx` imports sheets in cascade order (tokens → base → kit → layout → responsive); per-component files never re-paint another component.
 
 ## Cards and surfaces
 

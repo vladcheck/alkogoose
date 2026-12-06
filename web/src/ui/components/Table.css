@@ -1,0 +1,33 @@
+/* Table kit styles (Table.tsx). */
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--step-body);
+}
+table thead {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+}
+table th {
+  text-align: left;
+  font-size: var(--step-tiny);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: var(--sp-2-5) var(--sp-3);
+  border-bottom: var(--bw-line) solid var(--border);
+}
+table td {
+  padding: var(--sp-2-5) var(--sp-3);
+  border-bottom: var(--bw-line) solid var(--border);
+}
+table tbody tr:hover {
+  background: var(--surface-2);
+}
+table td[data-numeric],
+table th[data-numeric] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

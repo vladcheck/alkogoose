@@ -1,0 +1,32 @@
+/* ProductPhoto kit styles (ProductPhoto.tsx): 4:5 cover photo + the drink
+   monogram fallback on the wine band. */
+
+img[data-testid="product-photo"] {
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  display: block;
+  border-radius: var(--r-card);
+}
+
+div[data-testid="product-photo-fallback"] {
+  aspect-ratio: 4 / 5;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  container-type: inline-size;
+  background: var(--wine);
+  border-radius: var(--r-card);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg);
+}
+span[data-testid="product-photo-monogram"] {
+  font-family: var(--font-display);
+  font-weight: var(--fw-semibold);
+  font-size: var(--step-monogram);
+  line-height: var(--lh-solid);
+}

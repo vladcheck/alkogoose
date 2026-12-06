@@ -1,0 +1,19 @@
+/* Empty kit styles (Empty.tsx; catalog-empty hook is the catalog variant). */
+
+div[data-testid="empty"],
+div[data-testid="catalog-empty"] {
+  text-align: center;
+  color: var(--muted);
+  padding: var(--sp-12) var(--sp-6);
+}
+div[data-testid="empty"] button,
+div[data-testid="catalog-empty"] button {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: none;
+  border-radius: var(--r-sharp);
+  font-weight: var(--fw-semibold);
+  font-size: var(--step-small);
+  padding: var(--sp-2-5) var(--sp-4);
+  cursor: pointer;
+}

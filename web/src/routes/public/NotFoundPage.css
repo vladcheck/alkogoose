@@ -1,0 +1,25 @@
+/* 404 page (NotFoundPage.tsx). */
+
+section[data-testid="not-found"] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-4);
+  min-height: var(--h-hero);
+  padding: var(--sp-8) var(--sp-4);
+  text-align: center;
+}
+section[data-testid="not-found"] svg[data-testid="not-found-icon"] {
+  width: var(--size-hero-icon);
+  height: auto;
+  color: var(--muted);
+}
+section[data-testid="not-found"] h1 {
+  margin: 0;
+  color: var(--fg);
+}
+section[data-testid="not-found"] p {
+  margin: 0;
+  color: var(--muted);
+}
