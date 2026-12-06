@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/react";
 import type { BrowserOptions, Event } from "@sentry/react";
 import { act, cleanup, waitFor } from "@testing-library/react";
-import type { RootOptions } from "react-dom/client";
+import type { Root, RootOptions } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -35,6 +35,14 @@ interface Capture {
   events: Event[];
 }
 
+// renderCapturing mounts into its own container via raw createRoot, so
+// afterEach must unmount it and remove the node itself: RTL's cleanup()
+// only removes RTL-rendered containers, and the suite runs with
+// isolate: false — leaked banner-error nodes would collide with later
+// files' role="alert" queries (this bit TextInput.test.tsx in CI).
+let liveRoot: Root | null = null;
+let liveContainer: HTMLElement | null = null;
+
 /** Renders the boundary around a crashing child against the real SDK. */
 async function renderCapturing(rootOptions?: RootOptions): Promise<Capture> {
   const events: Event[] = [];
@@ -54,6 +62,8 @@ async function renderCapturing(rootOptions?: RootOptions): Promise<Capture> {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container, rootOptions);
+  liveRoot = root;
+  liveContainer = container;
   await act(async () => {
     root.render(
       <AppErrorBoundary>
@@ -67,6 +77,16 @@ async function renderCapturing(rootOptions?: RootOptions): Promise<Capture> {
 }
 
 afterEach(() => {
+  const root = liveRoot;
+  const container = liveContainer;
+  liveRoot = null;
+  liveContainer = null;
+  if (root && container) {
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  }
   cleanup();
   initControl.impl = null;
   Sentry.getClient()?.close();
