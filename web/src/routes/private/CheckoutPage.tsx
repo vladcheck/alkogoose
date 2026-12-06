@@ -5,7 +5,6 @@ import { createOrder, getCart, getOrder, payOrder, setCartShop } from "@/api/end
 import { ApiError } from "@/api/client";
 import type { Cart } from "@/api/types";
 import { Banner, Button, PriceTag, Select, Skeleton } from "@/ui/components";
-// oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies page-scoped checkout styles
 import "./CheckoutPage.css";
 import { usePrivateClient, errorMessage } from "@/routes/private/client";
 import { useShopPick } from "@/shop/ShopPickContext";

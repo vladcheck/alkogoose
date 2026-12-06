@@ -6,7 +6,6 @@ import { clearCart, getCart, putCart, revalidateCart } from "@/api/endpoints";
 import type { Cart, CartLineChange } from "@/api/types";
 import { Banner, Button, Empty, IconButton, Modal, PriceTag, Skeleton } from "@/ui/components";
 import { usePrivateClient, errorMessage } from "@/routes/private/client";
-// oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies page-scoped cart styles
 import "./CartPage.css";
 
 export function CartPage(): ReactNode {

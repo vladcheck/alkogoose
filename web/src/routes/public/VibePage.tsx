@@ -8,7 +8,6 @@ import type { Occasion, Recommendation } from "@/api/types";
 import { getTestClient, useSession } from "@/auth/session";
 import { loadTokens, saveTokens } from "@/auth/storage";
 import { Banner, Button, Card, IconButton, PriceTag, Skeleton, Textarea } from "@/ui/components";
-// oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies page-scoped vibe styles
 import "./VibePage.css";
 
 const BUDGET_OPTIONS = [

@@ -14,7 +14,6 @@ import type { CatalogFilterValues } from "@/ui/catalog";
 import { CatalogFilters, KIND_OPTIONS, ProductCardGrid } from "@/ui/catalog";
 import { useShopPick } from "@/shop/ShopPickContext";
 import { loadPickedShop } from "@/shop/pickedShop";
-// oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies page-scoped catalog styles
 import "./CatalogPage.css";
 const PAGE_SIZE = 20;
 

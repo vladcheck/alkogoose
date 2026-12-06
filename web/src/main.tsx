@@ -6,39 +6,22 @@ import { App } from "@/App";
 import { SessionProvider } from "@/auth/session";
 import { AppErrorBoundary } from "@/telemetry/errorBoundary";
 import { initFromConfig } from "@/telemetry/otel";
-// oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies global tokens
 import "@/ui/tokens.css";
-// oxlint-disable-next-line import/no-unassigned-import -- global element defaults
 import "@/ui/base.css";
-// oxlint-disable-next-line import/no-unassigned-import -- kit component styles, cascade order matters
 import "@/ui/components/Button.css";
-// oxlint-disable-next-line import/no-unassigned-import -- kit component styles
 import "@/ui/components/Field.css";
-// oxlint-disable-next-line import/no-unassigned-import -- kit component styles
 import "@/ui/components/Table.css";
-// oxlint-disable-next-line import/no-unassigned-import -- kit component styles
 import "@/ui/components/Badge.css";
-// oxlint-disable-next-line import/no-unassigned-import -- kit component styles
 import "@/ui/components/PriceTag.css";
-// oxlint-disable-next-line import/no-unassigned-import -- kit component styles
 import "@/ui/components/Skeleton.css";
-// oxlint-disable-next-line import/no-unassigned-import -- kit component styles
 import "@/ui/components/Banner.css";
-// oxlint-disable-next-line import/no-unassigned-import -- kit component styles
 import "@/ui/components/Toast.css";
-// oxlint-disable-next-line import/no-unassigned-import -- kit component styles
 import "@/ui/components/Modal.css";
-// oxlint-disable-next-line import/no-unassigned-import -- kit component styles
 import "@/ui/components/Empty.css";
-// oxlint-disable-next-line import/no-unassigned-import -- kit component styles
 import "@/ui/components/Pagination.css";
-// oxlint-disable-next-line import/no-unassigned-import -- overrides Badge/PriceTag bases, keep after them
 import "@/ui/components/Card.css";
-// oxlint-disable-next-line import/no-unassigned-import -- kit component styles
 import "@/ui/components/ProductPhoto.css";
-// oxlint-disable-next-line import/no-unassigned-import -- layout shells
 import "@/ui/layout.css";
-// oxlint-disable-next-line import/no-unassigned-import -- applies the single phone breakpoint sheet
 import "@/ui/responsive.css";
 
 // Telemetry init completes before the first render so the app's initial

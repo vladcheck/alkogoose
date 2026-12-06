@@ -2,7 +2,6 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Minus, Plus, Trash2 } from "lucide-react";
-// oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies shared catalog component styles
 import "./catalog.css";
 import type { ProductCard } from "@/api/types";
 import { Badge, Button, Card, Empty, IconButton, PriceTag, ProductPhoto } from "@/ui/components";
