@@ -23,7 +23,9 @@ function isTraceparent(value: string | null): boolean {
 test("telemetry: app works, /v1 fetches carry traceparent", async ({ page }) => {
   // The dev-server gateway serves the default config
   // (otlpEndpoint http://localhost:4318): telemetry initializes even though
-  // no collector listens there — the app must be unaffected.
+  // no collector listens there — the app must be unaffected. SENTRY_DSN is
+  // unset, so sentryDsn arrives empty and Sentry init is skipped entirely
+  // (#72): the app is fully functional with the empty-DSN dev default.
   await page.goto("/");
   await expect(page.getByTestId("catalog-grid")).toBeVisible();
   await expect(page).toHaveTitle(/Алкогусь/);
@@ -77,6 +79,57 @@ test("telemetry: config route failure — app still works and stays silent", asy
   await page.route("**/telemetry-config", (route) => route.fulfill({ status: 500, body: "" }));
 
   await page.goto("/");
+  await expect(page.getByTestId("catalog-grid")).toBeVisible();
+
+  expect(pageErrors).toEqual([]);
+  expect(appConsoleErrors(errors)).toEqual([]);
+});
+
+test("telemetry: fake sentryDsn — sdk reports, transport failures swallowed", async ({ page }) => {
+  const errors: ConsoleMessage[] = [];
+  const pageErrors: string[] = [];
+  page.on("console", (message: ConsoleMessage) => errors.push(message));
+  page.on("pageerror", (error: Error) => pageErrors.push(error.message));
+
+  // Well-formed but unroutable DSN (.invalid TLD never resolves): the SDK
+  // must initialize from the runtime config, capture an error, and swallow
+  // its own transport failure — nothing may surface in the page.
+  await page.route("**/telemetry-config", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        sentryDsn: "https://e2efake@o12345.ingest.invalid/1234",
+        otlpEndpoint: "",
+        sampleRate: 1,
+      }),
+    }),
+  );
+
+  await page.goto("/");
+  await expect(page.getByTestId("catalog-grid")).toBeVisible();
+
+  // A synthetic window error event is captured by the SDK's global handler
+  // without becoming an uncaught page error. Wait for the envelope POST:
+  // its issuance proves Sentry booted from the runtime config (there is no
+  // baked DSN in the bundle) and the capture pipeline fired.
+  const envelope = page.waitForRequest((request) =>
+    /o12345\.ingest\.invalid\/api\/1234\/envelope/.test(request.url()),
+  );
+  await page.evaluate(() => {
+    const smoke = new Error("e2e-sentry-fake-dsn");
+    window.dispatchEvent(new ErrorEvent("error", { error: smoke, message: smoke.message }));
+  });
+  const sent = await envelope;
+  expect(sent.method()).toBe("POST");
+  expect(sent.postData() ?? "").toContain("e2e-sentry-fake-dsn");
+
+  // The DSN host never resolves; the transport swallows the failure and the
+  // app keeps working (filter flow from guest.spec.ts).
+  await page.getByTestId("filter-brand").fill("no-such-brand-xyz");
+  await page.getByTestId("filter-apply").click();
+  await expect(page.getByTestId("catalog-empty")).toBeVisible();
+  await page.getByTestId("filter-reset").click();
   await expect(page.getByTestId("catalog-grid")).toBeVisible();
 
   expect(pageErrors).toEqual([]);
