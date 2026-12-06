@@ -12,7 +12,7 @@
 // same-origin round-trip before first render is the cost), and keeps the
 // bundle lean (individual fetch instrumentation — no
 // auto-instrumentations-web / zone.js).
-import { propagation, trace } from "@opentelemetry/api";
+import { context, propagation, trace } from "@opentelemetry/api";
 import { W3CTraceContextPropagator } from "@opentelemetry/core";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { registerInstrumentations } from "@opentelemetry/instrumentation";
@@ -21,6 +21,7 @@ import { resourceFromAttributes } from "@opentelemetry/resources";
 import {
   BatchSpanProcessor,
   ParentBasedSampler,
+  StackContextManager,
   TraceIdRatioBasedSampler,
   TracerProvider,
 } from "@opentelemetry/sdk-trace";
@@ -69,6 +70,12 @@ export function initBrowserTracing(config: TelemetryConfig): void {
   });
   trace.setGlobalTracerProvider(provider);
   propagation.setGlobalPropagator(new W3CTraceContextPropagator());
+  // Without a context manager context.active() stays ROOT and the fetch
+  // instrumentation's context.with(...) is a pass-through: no span ever
+  // reaches propagation.inject, so no traceparent goes out. The SDK's
+  // stack manager covers the synchronous request path; async context
+  // tracking would need zone.js, deliberately skipped for bundle size.
+  context.setGlobalContextManager(new StackContextManager().enable());
   registerInstrumentations({
     instrumentations: [
       new FetchInstrumentation({
