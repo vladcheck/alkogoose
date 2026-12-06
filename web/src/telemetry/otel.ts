@@ -3,12 +3,15 @@
 // whose spans reach the collector over OTLP/HTTP with W3C traceparent on
 // same-origin API calls — letting gateway spans join one Tempo waterfall.
 //
-// Contract: runs once at module scope (StrictMode double-invokes effects,
-// never module evaluation; main.tsx imports the module for side effects),
-// degrades silently (config fetch failure or an empty endpoint means
-// telemetry stays off; no console output, first render never waits on the
-// config fetch), and keeps the bundle lean (individual fetch
-// instrumentation — no auto-instrumentations-web / zone.js).
+// Contract: main.tsx awaits initFromConfig() BEFORE createRoot, so the
+// first /v1 fetches (catalog, shops fire in effects right after the first
+// render) are already instrumented — a fire-and-forget init races them and
+// drops traceparent on the page-load waterfall, which is exactly the span
+// set #71 must trace. It degrades silently (config fetch failure or an
+// empty endpoint means telemetry stays off; no console output — the one
+// same-origin round-trip before first render is the cost), and keeps the
+// bundle lean (individual fetch instrumentation — no
+// auto-instrumentations-web / zone.js).
 import { propagation, trace } from "@opentelemetry/api";
 import { W3CTraceContextPropagator } from "@opentelemetry/core";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
@@ -88,12 +91,4 @@ export async function initFromConfig(): Promise<void> {
   } catch {
     // Config unreachable or malformed: the app runs unaffected (ADR-0004).
   }
-}
-
-// Module scope (not an effect, not awaited in main.tsx): StrictMode
-// double-invokes effects, and setGlobalTracerProvider logs on a second
-// registration; awaiting would stall first render on the config fetch.
-// Every OTel browser API assumes window — guard SSR/prerender contexts out.
-if (typeof window !== "undefined") {
-  void initFromConfig();
 }
