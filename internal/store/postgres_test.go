@@ -361,8 +361,8 @@ func TestPostgresSeedIdempotency(t *testing.T) {
 		t.Fatalf("dup SKU must be ErrConflict, got %v", err)
 	}
 	n1 := st.SeedCatalog()
-	if n1 != 200 {
-		t.Fatalf("SeedCatalog first pass = %d, want 200", n1)
+	if n1 != 500 {
+		t.Fatalf("SeedCatalog first pass = %d, want 500", n1)
 	}
 	if n2 := st.SeedCatalog(); n2 != 0 {
 		t.Fatalf("SeedCatalog second pass = %d, want 0", n2)
@@ -373,8 +373,8 @@ func TestPostgresSeedIdempotency(t *testing.T) {
 			MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
 		},
 		1,
-		500,
-	); total < 201 ||
+		1000,
+	); total < 501 ||
 		len(all) != total {
 		t.Fatalf("catalog total=%d len=%d", total, len(all))
 	}
@@ -549,15 +549,35 @@ func TestPostgresOrderPayment(t *testing.T) {
 	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("other user cancel must be ErrNotFound, got %v", err)
 	}
+	cancelledPayment, err := st.CreatePayment(o.ID, o.TotalMinor, o.Currency, "stub")
+	if err != nil {
+		t.Fatalf("create payment before cancellation: %v", err)
+	}
+	stockBeforeCancel := st.StockOf(pr.ID, shopID)
 	_, err = st.CancelOrder(u.ID, o.ID)
 	if err != nil {
 		t.Fatalf("cancel: %v", err)
+	}
+	err = st.MarkPaymentSucceeded(cancelledPayment.ID, "late")
+	if !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("late payment must conflict: %v", err)
+	}
+	if stock := st.StockOf(pr.ID, shopID); stock != stockBeforeCancel {
+		t.Fatalf("late payment changed stock: %d != %d", stock, stockBeforeCancel)
+	}
+	cancelled, err := st.OrderByID(o.ID)
+	if err != nil || cancelled.Status != "cancelled" {
+		t.Fatalf("cancelled order after late payment: %+v, %v", cancelled, err)
+	}
+	pending, err := st.PaymentByID(cancelledPayment.ID)
+	if err != nil || pending.Status != "pending" {
+		t.Fatalf("payment after late callback: %+v, %v", pending, err)
 	}
 	err = st.ReplaceCart(u.ID, []store.CartLine{{ProductID: pr.ID, Qty: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = st.CreateOrderFromCart(u.ID, slot)
+	newOrder, err := st.CreateOrderFromCart(u.ID, slot)
 	if err != nil {
 		t.Fatalf("create after cancel must succeed: %v", err)
 	}
@@ -570,11 +590,11 @@ func TestPostgresOrderPayment(t *testing.T) {
 	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("payment for missing order must be ErrNotFound, got %v", err)
 	}
-	pay, err := st.CreatePayment(o.ID, 3000, "RUB", "stub")
+	pay, err := st.CreatePayment(newOrder.ID, newOrder.TotalMinor, newOrder.Currency, "stub")
 	if err != nil {
 		t.Fatalf("CreatePayment: %v", err)
 	}
-	pay2, _ := st.CreatePayment(o.ID, 3000, "RUB", "stub")
+	pay2, _ := st.CreatePayment(newOrder.ID, newOrder.TotalMinor, newOrder.Currency, "stub")
 	if pay.ID != pay2.ID {
 		t.Fatal("duplicate payment must be idempotent")
 	}
@@ -589,15 +609,15 @@ func TestPostgresOrderPayment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MarkPaymentSucceeded: %v", err)
 	}
-	got, _ := st.OrderByID(o.ID)
+	got, _ := st.OrderByID(newOrder.ID)
 	if got.Status != "paid" {
 		t.Fatalf("Status = %q", got.Status)
 	}
-	st.NotePaymentSucceeded(o.ID)
+	st.NotePaymentSucceeded(newOrder.ID)
 	if len(st.CartOf(u.ID)) != 0 {
 		t.Fatal("cart must be cleared after payment")
 	}
-	st.NotePaymentSucceeded(o.ID) // idempotent no-op
+	st.NotePaymentSucceeded(newOrder.ID) // idempotent no-op
 	st.NotePaymentSucceeded("00000000-0000-0000-0000-000000000000")
 
 	// Refunds: full, double-refund conflict, partial.
@@ -647,8 +667,15 @@ func TestPostgresOrderPayment(t *testing.T) {
 		return o
 	}
 	o3 := o3maker(1, "s3")
-	pay3, _ := st.CreatePayment(o3.ID, 100, "RUB", "stub")
-	err = st.MarkPaymentRefunded(pay3.ID, 100)
+	pay3, err := st.CreatePayment(o3.ID, o3.TotalMinor, o3.Currency, "stub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.MarkPaymentSucceeded(pay3.ID, "ext-3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.MarkPaymentRefunded(pay3.ID, o3.TotalMinor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -656,7 +683,14 @@ func TestPostgresOrderPayment(t *testing.T) {
 		t.Fatalf("full refund status=%q", got3.Status)
 	}
 	o4 := o3maker(1, "s4")
-	pay4, _ := st.CreatePayment(o4.ID, 100, "RUB", "stub")
+	pay4, err := st.CreatePayment(o4.ID, o4.TotalMinor, o4.Currency, "stub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.MarkPaymentSucceeded(pay4.ID, "ext-4")
+	if err != nil {
+		t.Fatal(err)
+	}
 	err = st.MarkPaymentRefunded(pay4.ID, 40)
 	if err != nil {
 		t.Fatal(err)
@@ -733,8 +767,8 @@ func TestPostgresDeleteUserKeepsHistory(t *testing.T) {
 func TestPostgresSeededServing(t *testing.T) {
 	t.Parallel()
 	st := newTestPostgres(t)
-	if n := st.SeedCatalog(); n != 200 {
-		t.Fatalf("SeedCatalog = %d, want 200", n)
+	if n := st.SeedCatalog(); n != 500 {
+		t.Fatalf("SeedCatalog = %d, want 500", n)
 	}
 	// Curated gateway seeds.
 	st.SeedProduct(
@@ -753,8 +787,8 @@ func TestPostgresSeededServing(t *testing.T) {
 	all, total := st.ListProducts(store.ProductFilter{
 		Kind: "", Brand: "", MinPrice: 0, MaxPrice: 0, MinAbv: 0, MaxAbv: 0,
 		MinVintage: 0, MaxVintage: 0, Query: "", HasMin: false, HasMax: false,
-	}, 1, 500)
-	if total < 201 {
+	}, 1, 1000)
+	if total < 501 {
 		t.Fatalf("catalog total=%d", total)
 	}
 	found := false

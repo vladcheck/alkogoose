@@ -21,6 +21,7 @@ type Server struct {
 	// VibeEmbedder enables vector-augmented recommendations. Nil means
 	// dict-only mode (tests, memory store, TEI down).
 	VibeEmbedder vibe.Embedder
+	VibePicker   *vibe.ChatPicker
 	// Logger receives the request-log lines. Nil falls back to
 	// slog.Default(); cmd/gateway injects a JSON-stdout logger so every
 	// line is machine-parsable (ADR-0004).
@@ -36,6 +37,7 @@ func New(st store.Store, am *auth.Manager, webhookSecret string) *Server {
 		Auth:          am,
 		WebhookSecret: webhookSecret,
 		VibeEmbedder:  nil,
+		VibePicker:    nil,
 		Logger:        slog.Default(),
 		mux:           http.NewServeMux(),
 	}
@@ -174,6 +176,8 @@ func (s *Server) adminRoutes(m *http.ServeMux) {
 	m.Handle("POST /v1/admin/products", admin(s.handleAdminProductCreate))
 	m.Handle("GET /v1/admin/products/{id}", admin(s.handleAdminProductGet))
 	m.Handle("PATCH /v1/admin/products/{id}", admin(s.handleAdminProductPatch))
+	m.Handle("GET /v1/admin/orders", admin(s.handleAdminOrders))
+	m.Handle("GET /v1/admin/orders/{id}", admin(s.handleAdminOrderGet))
 	m.Handle("PATCH /v1/admin/orders/{id}/status", admin(s.handleAdminOrderStatus))
 	m.Handle("POST /v1/admin/orders/{id}/refund", admin(s.handleAdminRefund))
 	m.HandleFunc("GET /{rest...}", func(w http.ResponseWriter, r *http.Request) {
@@ -283,6 +287,11 @@ func toCard(p store.Product) map[string]any {
 		"id": p.ID, "name": p.Name, "kind": p.Kind,
 		"price": map[string]any{"amount_minor": p.PriceMinor, "currency": p.Currency},
 	}
+	card["abv_mode"] = p.StrengthMode()
+	card["non_alcoholic"] = p.NonAlcoholic
+	if _, _, known := p.StrengthInterval(); known {
+		card["abv_bp"] = p.AbvBp
+	}
 	if p.Brand != "" {
 		card["brand"] = p.Brand
 	}
@@ -294,24 +303,36 @@ func toCard(p store.Product) map[string]any {
 }
 
 func toDetail(p store.Product) map[string]any {
-	return map[string]any{
+	detail := map[string]any{
 		"id": p.ID, "name": p.Name, "description": p.Description,
-		"kind": p.Kind, "brand": p.Brand, "abv_bp": p.AbvBp,
-		"volume_ml": p.VolumeMl, "vintage_year": p.VintageYear,
+		"kind": p.Kind, "brand": p.Brand, "abv_mode": p.StrengthMode(),
+		"non_alcoholic": p.NonAlcoholic,
+		"volume_ml":     p.VolumeMl, "vintage_year": p.VintageYear,
 		"price": map[string]any{"amount_minor": p.PriceMinor, "currency": p.Currency},
 		"tags":  p.Tags, "photo_urls": p.PhotoURLs, "in_stock": p.InStock,
 	}
+	if _, _, known := p.StrengthInterval(); known {
+		detail["abv_bp"] = p.AbvBp
+	}
+
+	return detail
 }
 
 func toProduct(p store.Product) map[string]any {
-	return map[string]any{
+	product := map[string]any{
 		"id": p.ID, "sku": p.SKU, "name": p.Name, "description": p.Description,
-		"kind": p.Kind, "brand": p.Brand, "abv_bp": p.AbvBp,
-		"volume_ml": p.VolumeMl, "vintage_year": p.VintageYear,
+		"kind": p.Kind, "brand": p.Brand, "abv_mode": p.StrengthMode(),
+		"non_alcoholic": p.NonAlcoholic,
+		"volume_ml":     p.VolumeMl, "vintage_year": p.VintageYear,
 		"price": map[string]any{"amount_minor": p.PriceMinor, "currency": p.Currency},
 		"tags":  p.Tags, "photo_urls": p.PhotoURLs, "in_stock": p.InStock,
 		"created_at": p.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
+	if _, _, known := p.StrengthInterval(); known {
+		product["abv_bp"] = p.AbvBp
+	}
+
+	return product
 }
 
 func (s *Server) cartView(userID string) map[string]any {

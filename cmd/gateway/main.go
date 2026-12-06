@@ -125,6 +125,24 @@ func serveGateway(ctx context.Context, stop context.CancelFunc, st seeder,
 	} else {
 		logger.Info("vibe vector search disabled", "reason", "VIBE_TEI_URL empty")
 	}
+	baseURL := os.Getenv("VIBE_LLM_BASE_URL")
+	key := os.Getenv("VIBE_LLM_API_KEY")
+	model := os.Getenv("VIBE_LLM_MODEL")
+	if baseURL != "" && key != "" && model != "" {
+		srv.VibePicker = vibe.NewChatPicker(baseURL, key, model)
+		logger.Info("vibe: LLM picker enabled")
+	}
+	// Backfill vectors when the table is empty (fresh volume); runs in the
+	// background so boot never waits for TEI, retries ~5 min, failures log.
+	go func() {
+		n, err := srv.EnsureVibeIndexed(ctx, 20, 15*time.Second)
+		switch {
+		case err != nil:
+			logger.Warn("vibe: backfill failed (dict-only until reindex)", "error", err)
+		case n > 0:
+			logger.Info("vibe: backfilled product vectors", "count", n)
+		}
+	}()
 	mux := http.NewServeMux()
 	gateway.MountStatic(mux, gateway.StaticFS(), srv.Handler())
 	addr := ":" + port
@@ -338,44 +356,61 @@ func seedStore(st seeder) {
 // seedDemoProducts loads the three demo products plus catalog and shops.
 func seedDemoProducts(st seeder, rub string) {
 	st.SeedProduct(store.Product{
-		ID:          "",
-		SKU:         "WINE-001",
-		Name:        "Dry Red Wine",
-		Description: "A dry red wine for a cozy date",
-		Kind:        "wine",
-		Brand:       "Torres",
-		AbvBp:       1300,
-		VolumeMl:    750,
-		VintageYear: 2021,
-		PriceMinor:  129900,
-		Currency:    rub,
-		InStock:     true,
-		Tags:        []string{"dry", "red", "date"},
-		PhotoURLs:   []string{"/img/wine.jpg"},
-		CreatedAt:   time.Time{},
+		ID:           "",
+		SKU:          "WINE-001",
+		Name:         "Dry Red Wine",
+		Description:  "A dry red wine for a cozy date",
+		Kind:         "wine",
+		Brand:        "Torres",
+		AbvBp:        1300,
+		AbvMode:      store.AbvModeExact,
+		VolumeMl:     750,
+		VintageYear:  2021,
+		PriceMinor:   129900,
+		Currency:     rub,
+		NonAlcoholic: false,
+		InStock:      true,
+		Tags:         []string{"dry", "red", "date"},
+		PhotoURLs:    []string{"/img/wine.jpg"},
+		CreatedAt:    time.Time{},
 	})
 	st.SeedProduct(store.Product{
-		ID:          "",
-		SKU:         "BEER-001",
-		Name:        "Craft Lager",
-		Description: "Crisp lager for a party with friends",
-		Kind:        "beer",
-		Brand:       "Baltika",
-		AbvBp:       500,
-		VolumeMl:    500,
-		VintageYear: 0,
-		PriceMinor:  19900,
-		Currency:    rub,
-		InStock:     true,
-		Tags:        []string{"crisp", "lager", "party"},
-		PhotoURLs:   []string{"/img/beer.jpg"},
-		CreatedAt:   time.Time{},
+		ID:           "",
+		SKU:          "BEER-001",
+		Name:         "Craft Lager",
+		Description:  "Crisp lager for a party with friends",
+		Kind:         "beer",
+		Brand:        "Baltika",
+		AbvBp:        500,
+		AbvMode:      store.AbvModeExact,
+		VolumeMl:     500,
+		VintageYear:  0,
+		PriceMinor:   19900,
+		NonAlcoholic: false,
+		Currency:     rub,
+		InStock:      true,
+		Tags:         []string{"crisp", "lager", "party"},
+		PhotoURLs:    []string{"/img/beer.jpg"},
+		CreatedAt:    time.Time{},
 	})
 	st.SeedProduct(store.Product{
-		ID: "", SKU: "SPIRIT-001", Name: "Oak Whiskey", Description: "Aged whiskey, a perfect gift",
-		Kind: "spirits", Brand: "Macallan", AbvBp: 4000, VolumeMl: 700, VintageYear: 2018,
-		PriceMinor: 349900, Currency: rub, InStock: true, Tags: []string{"oak", "aged", "gift"},
-		PhotoURLs: []string{"/img/whiskey.jpg"}, CreatedAt: time.Time{},
+		ID:           "",
+		SKU:          "SPIRIT-001",
+		Name:         "Oak Whiskey",
+		Description:  "Aged whiskey, a perfect gift",
+		Kind:         "spirits",
+		Brand:        "Macallan",
+		AbvBp:        4000,
+		AbvMode:      store.AbvModeExact,
+		VolumeMl:     700,
+		VintageYear:  2018,
+		PriceMinor:   349900,
+		Currency:     rub,
+		NonAlcoholic: false,
+		InStock:      true,
+		Tags:         []string{"oak", "aged", "gift"},
+		PhotoURLs:    []string{"/img/whiskey.jpg"},
+		CreatedAt:    time.Time{},
 	})
 	st.SeedCatalog()
 	st.SeedShops()

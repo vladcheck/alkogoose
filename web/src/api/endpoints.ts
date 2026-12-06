@@ -23,8 +23,8 @@ import type {
   ProductPatch,
   Profile,
   ProfilePatch,
-  Recommendation,
   RecommendRequest,
+  RecommendResponse,
   RefreshBody,
   RefundRequest,
   RegisterBody,
@@ -199,7 +199,7 @@ export async function setCartShop(client: ApiClient, shopId: string): Promise<Ca
 export async function recommend(
   client: ApiClient,
   body: RecommendRequest,
-): Promise<{ items: Recommendation[]; request_id: string }> {
+): Promise<RecommendResponse> {
   return client.request("POST", "/vibe/recommendations", { body });
 }
 
@@ -309,4 +309,18 @@ export async function adminRefund(
     `/admin/orders/${encodeURIComponent(id)}/refund`,
     body === undefined ? {} : { body },
   );
+}
+
+export async function adminListOrders(
+  client: ApiClient,
+  query: Record<string, string | number | undefined>,
+): Promise<{ orders: import("@/api/types").OrderWithPayment[]; page: import("@/api/types").Page }> {
+  return client.request("GET", "/admin/orders", { query });
+}
+
+export async function adminGetOrder(
+  client: ApiClient,
+  id: string,
+): Promise<import("@/api/types").OrderWithPayment> {
+  return client.request("GET", `/admin/orders/${encodeURIComponent(id)}`);
 }

@@ -78,6 +78,8 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      tei:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-alkogoose}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-alkogoose}?sslmode=disable
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
@@ -100,6 +102,9 @@ services:
       # the SPA skips Sentry init entirely.
       SENTRY_DSN: ${SENTRY_DSN:-}
       VIBE_TEI_URL: http://tei:80
+      VIBE_LLM_BASE_URL: ${VIBE_LLM_BASE_URL:-}
+      VIBE_LLM_MODEL: ${VIBE_LLM_MODEL:-}
+      VIBE_LLM_API_KEY: ${VIBE_LLM_API_KEY:-}
       PORT: "8080"
 
   storybook:

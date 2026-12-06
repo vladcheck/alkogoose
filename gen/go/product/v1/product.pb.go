@@ -32,18 +32,38 @@ const (
 	ProductKind_PRODUCT_KIND_LIQUEUR     ProductKind = 4
 	ProductKind_PRODUCT_KIND_CHAMPAGNE   ProductKind = 5
 	ProductKind_PRODUCT_KIND_CIDER       ProductKind = 6
+	ProductKind_PRODUCT_KIND_WHISKEY     ProductKind = 7
+	ProductKind_PRODUCT_KIND_VODKA       ProductKind = 8
+	ProductKind_PRODUCT_KIND_COGNAC      ProductKind = 9
+	ProductKind_PRODUCT_KIND_RUM         ProductKind = 10
+	ProductKind_PRODUCT_KIND_GIN         ProductKind = 11
+	ProductKind_PRODUCT_KIND_TEQUILA     ProductKind = 12
+	ProductKind_PRODUCT_KIND_VERMOUTH    ProductKind = 13
+	ProductKind_PRODUCT_KIND_SAKE        ProductKind = 14
+	ProductKind_PRODUCT_KIND_MEAD        ProductKind = 15
+	ProductKind_PRODUCT_KIND_BITTER      ProductKind = 16
 )
 
 // Enum value maps for ProductKind.
 var (
 	ProductKind_name = map[int32]string{
-		0: "PRODUCT_KIND_UNSPECIFIED",
-		1: "PRODUCT_KIND_WINE",
-		2: "PRODUCT_KIND_BEER",
-		3: "PRODUCT_KIND_SPIRITS",
-		4: "PRODUCT_KIND_LIQUEUR",
-		5: "PRODUCT_KIND_CHAMPAGNE",
-		6: "PRODUCT_KIND_CIDER",
+		0:  "PRODUCT_KIND_UNSPECIFIED",
+		1:  "PRODUCT_KIND_WINE",
+		2:  "PRODUCT_KIND_BEER",
+		3:  "PRODUCT_KIND_SPIRITS",
+		4:  "PRODUCT_KIND_LIQUEUR",
+		5:  "PRODUCT_KIND_CHAMPAGNE",
+		6:  "PRODUCT_KIND_CIDER",
+		7:  "PRODUCT_KIND_WHISKEY",
+		8:  "PRODUCT_KIND_VODKA",
+		9:  "PRODUCT_KIND_COGNAC",
+		10: "PRODUCT_KIND_RUM",
+		11: "PRODUCT_KIND_GIN",
+		12: "PRODUCT_KIND_TEQUILA",
+		13: "PRODUCT_KIND_VERMOUTH",
+		14: "PRODUCT_KIND_SAKE",
+		15: "PRODUCT_KIND_MEAD",
+		16: "PRODUCT_KIND_BITTER",
 	}
 	ProductKind_value = map[string]int32{
 		"PRODUCT_KIND_UNSPECIFIED": 0,
@@ -53,6 +73,16 @@ var (
 		"PRODUCT_KIND_LIQUEUR":     4,
 		"PRODUCT_KIND_CHAMPAGNE":   5,
 		"PRODUCT_KIND_CIDER":       6,
+		"PRODUCT_KIND_WHISKEY":     7,
+		"PRODUCT_KIND_VODKA":       8,
+		"PRODUCT_KIND_COGNAC":      9,
+		"PRODUCT_KIND_RUM":         10,
+		"PRODUCT_KIND_GIN":         11,
+		"PRODUCT_KIND_TEQUILA":     12,
+		"PRODUCT_KIND_VERMOUTH":    13,
+		"PRODUCT_KIND_SAKE":        14,
+		"PRODUCT_KIND_MEAD":        15,
+		"PRODUCT_KIND_BITTER":      16,
 	}
 )
 
@@ -1018,7 +1048,7 @@ const file_proto_product_v1_product_proto_rawDesc = "" +
 	"\x06_brand\"\x88\x01\n" +
 	"\x14ListProductsResponse\x129\n" +
 	"\bproducts\x18\x01 \x03(\v2\x1d.alkogoose.product.v1.ProductR\bproducts\x125\n" +
-	"\x04page\x18\x02 \x01(\v2!.alkogoose.common.v1.PageResponseR\x04page*\xc1\x01\n" +
+	"\x04page\x18\x02 \x01(\v2!.alkogoose.common.v1.PageResponseR\x04page*\xb4\x03\n" +
 	"\vProductKind\x12\x1c\n" +
 	"\x18PRODUCT_KIND_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11PRODUCT_KIND_WINE\x10\x01\x12\x15\n" +
@@ -1026,7 +1056,18 @@ const file_proto_product_v1_product_proto_rawDesc = "" +
 	"\x14PRODUCT_KIND_SPIRITS\x10\x03\x12\x18\n" +
 	"\x14PRODUCT_KIND_LIQUEUR\x10\x04\x12\x1a\n" +
 	"\x16PRODUCT_KIND_CHAMPAGNE\x10\x05\x12\x16\n" +
-	"\x12PRODUCT_KIND_CIDER\x10\x062\xe8\x04\n" +
+	"\x12PRODUCT_KIND_CIDER\x10\x06\x12\x18\n" +
+	"\x14PRODUCT_KIND_WHISKEY\x10\a\x12\x16\n" +
+	"\x12PRODUCT_KIND_VODKA\x10\b\x12\x17\n" +
+	"\x13PRODUCT_KIND_COGNAC\x10\t\x12\x14\n" +
+	"\x10PRODUCT_KIND_RUM\x10\n" +
+	"\x12\x14\n" +
+	"\x10PRODUCT_KIND_GIN\x10\v\x12\x18\n" +
+	"\x14PRODUCT_KIND_TEQUILA\x10\f\x12\x19\n" +
+	"\x15PRODUCT_KIND_VERMOUTH\x10\r\x12\x15\n" +
+	"\x11PRODUCT_KIND_SAKE\x10\x0e\x12\x15\n" +
+	"\x11PRODUCT_KIND_MEAD\x10\x0f\x12\x17\n" +
+	"\x13PRODUCT_KIND_BITTER\x10\x102\xe8\x04\n" +
 	"\x0eProductService\x12h\n" +
 	"\rCreateProduct\x12*.alkogoose.product.v1.CreateProductRequest\x1a+.alkogoose.product.v1.CreateProductResponse\x12h\n" +
 	"\rUpdateProduct\x12*.alkogoose.product.v1.UpdateProductRequest\x1a+.alkogoose.product.v1.UpdateProductResponse\x12b\n" +

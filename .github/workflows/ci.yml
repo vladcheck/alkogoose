@@ -54,8 +54,26 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      tei:
+        # Self-hosted embeddings for vibe hybrid tests: mirrors the tei
+        # service in docker-compose.yml (same image + model; PORT/MODEL_ID
+        # envs stand in for its --model-id/--port args, which GHA services
+        # cannot pass). Without this, VIBE_PGVECTOR_TEST-gated tests SKIP.
+        image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.7.1
+        env:
+          MODEL_ID: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+          PORT: 80
+        ports:
+          - 18081:80
+        options: >-
+          --health-cmd "curl -sf http://localhost:80/health || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
     env:
       TEST_DATABASE_URL: postgres://alkogoose@localhost:5433/alkogoose?sslmode=disable
+      VIBE_PGVECTOR_TEST: 1
+      VIBE_TEI_URL: http://localhost:18081
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -145,4 +163,46 @@ jobs:
       - run: pnpm run build
         working-directory: web
       - run: pnpm run coverage
+        working-directory: web
+
+  frontend-e2e-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.1-pg16
+        env:
+          POSTGRES_USER: alkogoose
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: alkogoose
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U alkogoose -d alkogoose"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      E2E_DATABASE_URL: postgres://alkogoose@127.0.0.1:5433/alkogoose?sslmode=disable
+      VIBE_E2E_LIVE: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache: true
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.23.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: web
+      - run: pnpm run build
+        working-directory: web
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: web
+      - run: pnpm exec playwright test --workers=1
         working-directory: web

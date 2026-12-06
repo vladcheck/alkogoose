@@ -113,7 +113,7 @@ func TestRecommendMoodMatrix(t *testing.T) {
 			}
 			out := decodeRec(t, rec.Body.Bytes())
 			if len(out.Items) == 0 {
-				t.Fatalf("query %q: empty items", q)
+				t.Fatalf("query %q returned no recommendations", q)
 			}
 			for _, it := range out.Items {
 				if it.Reason == "" || !hasCyrillicText(it.Reason) {
@@ -170,12 +170,7 @@ func TestRecommendFilterFallback(t *testing.T) {
 		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 	}
 	out := decodeRec(t, rec.Body.Bytes())
-	if len(out.Items) == 0 {
-		t.Fatal("expected popular fallback, got []")
-	}
-	for _, it := range out.Items {
-		if it.Reason == "" || !hasCyrillicText(it.Reason) {
-			t.Fatalf("non-Russian reason %q", it.Reason)
-		}
+	if len(out.Items) != 0 {
+		t.Fatalf("impossible filter must remain in force: %+v", out)
 	}
 }

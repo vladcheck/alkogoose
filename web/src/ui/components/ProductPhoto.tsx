@@ -6,9 +6,19 @@ const KIND_MONOGRAM: Record<string, string> = {
   wine: "В",
   beer: "П",
   spirits: "К",
+  whiskey: "W",
+  vodka: "V",
+  cognac: "C",
+  rum: "R",
+  gin: "G",
+  tequila: "T",
   liqueur: "Л",
+  bitter: "B",
+  vermouth: "М",
   champagne: "Ш",
   cider: "С",
+  sake: "S",
+  mead: "M",
 };
 
 export function ProductPhoto({

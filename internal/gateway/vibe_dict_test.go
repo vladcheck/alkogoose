@@ -157,12 +157,12 @@ func TestVibeReasonDeterministic(t *testing.T) {
 	an := vibeAnalyzeWords(vibeTokenize("красное сухое"))
 	s, hits := scoreRecommendProduct(p, an, nil, vibeNoConstraints())
 	r1 := recommendReason(
-		recommendScored{p: p, score: s, hits: hits, phrases: an.phrases},
+		recommendScored{p: p, score: s, hits: hits, phrases: an.phrases, scene: 0, sceneReason: ""},
 		nil,
 		nil,
 	)
 	r2 := recommendReason(
-		recommendScored{p: p, score: s, hits: hits, phrases: an.phrases},
+		recommendScored{p: p, score: s, hits: hits, phrases: an.phrases, scene: 0, sceneReason: ""},
 		nil,
 		nil,
 	)

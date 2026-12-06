@@ -30,5 +30,7 @@ describe("format", () => {
   it("abv converts basis points", () => {
     expect(abv(4500)).toBe("45.0%");
     expect(abv(450)).toBe("4.5%");
+    expect(abv(0, "exact")).toBe("0.0%");
+    expect(abv(3, "max")).toBe("до 0.03%");
   });
 });

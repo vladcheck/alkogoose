@@ -4,10 +4,11 @@ import { http, HttpResponse } from "msw";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 import { createClient } from "@/api/client";
+import { isRecord } from "@/api/guards";
 import { RequireAdmin } from "@/auth/guards";
 import { setTestClient, SessionProvider } from "@/auth/session";
 import { server } from "@/test/handlers";
-import { makeAdminUser, makeBuyer, makeMe, makePage } from "@/test/factories";
+import { makeAdminUser, makeBuyer, makeMe, makePage, makeProduct } from "@/test/factories";
 import { AdminProductsPage } from "@/routes/admin/AdminProductsPage";
 
 function renderPage(me = makeMe(makeAdminUser())): void {
@@ -37,6 +38,31 @@ function renderPage(me = makeMe(makeAdminUser())): void {
 }
 
 describe("AdminProductsPage", () => {
+  it("сохраняет фото при правке и удаляет только по явному действию", async () => {
+    const user = userEvent.setup();
+    const product = { ...makeProduct(), photo_urls: ["/v1/uploads/photo-1/blob"] };
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.get("/v1/admin/products", () =>
+        HttpResponse.json({ products: [product], page: makePage(1, 20, 1) }),
+      ),
+      http.patch("/v1/admin/products/:id", async ({ request }) => {
+        const body: unknown = await request.json();
+        if (isRecord(body)) bodies.push(body);
+        return HttpResponse.json(product);
+      }),
+    );
+    renderPage();
+    await screen.findByTestId("admin-products-table");
+    await user.click(screen.getByTestId("product-edit"));
+    expect(screen.getByAltText("Фото товара 1")).toBeInTheDocument();
+    await user.click(screen.getByTestId("product-submit"));
+    expect(bodies[0]).not.toHaveProperty("photo_media_ids");
+    await user.click(screen.getByTestId("product-edit"));
+    await user.click(screen.getByRole("button", { name: "Удалить фото" }));
+    await user.click(screen.getByTestId("product-submit"));
+    expect(bodies[1]).toHaveProperty("photo_media_ids", []);
+  });
   it("показывает таблицу товаров", async () => {
     renderPage();
     expect(await screen.findByTestId("admin-products-table")).toBeInTheDocument();

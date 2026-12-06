@@ -40,6 +40,24 @@ describe("RegisterPage", () => {
     await user.click(screen.getByRole("button", { name: "Создать аккаунт" }));
     await waitFor(() => expect(screen.getByTestId("home")).toBeInTheDocument());
   });
+
+  it("показывает локализованную ошибку занятого email", async () => {
+    server.use(
+      http.post("/v1/auth/register", () =>
+        HttpResponse.json(
+          { code: "email_taken", message: "email already registered" },
+          { status: 400 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRegister();
+    await fillValid(user);
+    await user.click(screen.getByRole("button", { name: "Создать аккаунт" }));
+    expect(await screen.findByTestId("register-error")).toHaveTextContent(
+      "Такой email уже зарегистрирован",
+    );
+  });
   it("короткий пароль отклоняется на клиенте", async () => {
     const user = userEvent.setup();
     renderRegister();

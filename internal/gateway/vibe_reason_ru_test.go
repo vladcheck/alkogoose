@@ -18,7 +18,7 @@ func TestVibeReasonRussian(t *testing.T) {
 	an := vibeAnalyzeWords(vibeTokenize("красное сухое"))
 	s, hits := scoreRecommendProduct(p, an, nil, vibeNoConstraints())
 	r := recommendReason(
-		recommendScored{p: p, score: s, hits: hits, phrases: an.phrases},
+		recommendScored{p: p, score: s, hits: hits, phrases: an.phrases, scene: 0, sceneReason: ""},
 		nil,
 		nil,
 	)
@@ -33,7 +33,11 @@ func TestVibeReasonRussian(t *testing.T) {
 func TestVibeReasonRussianFallback(t *testing.T) {
 	t.Parallel()
 	p := vibeTestProduct("wine", "X", "", []string{"plain"})
-	r := recommendReason(recommendScored{p: p, score: 0, hits: nil, phrases: nil}, nil, nil)
+	r := recommendReason(
+		recommendScored{p: p, score: 0, hits: nil, phrases: nil, scene: 0, sceneReason: ""},
+		nil,
+		nil,
+	)
 	if r == "" || strings.Contains(r, "popular pick") {
 		t.Fatalf("fallback reason must be Russian and non-empty, got %q", r)
 	}

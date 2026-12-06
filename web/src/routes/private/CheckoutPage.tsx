@@ -42,6 +42,7 @@ export function CheckoutPage(): ReactNode {
   const [paymentUrl, setPaymentUrl] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [cartChanged, setCartChanged] = useState(false);
   const [suggestedSlot, setSuggestedSlot] = useState<string | null>(null);
   const [payConflict, setPayConflict] = useState<DeadLine[] | null>(null);
   useEffect(() => {
@@ -98,7 +99,7 @@ export function CheckoutPage(): ReactNode {
   if (cart.items.length === 0) return <Navigate to="/cart" replace />;
 
   async function create(): Promise<void> {
-    if (busy) return;
+    if (busy || cartChanged) return;
     if (!picked) {
       setError("Выберите магазин для самовывоза");
       return;
@@ -129,7 +130,12 @@ export function CheckoutPage(): ReactNode {
         setError(null);
       } else {
         const conflict = extractStockConflict(e);
-        setError(conflict ? namesList(conflict) : errorMessage(e));
+        if (conflict || (e instanceof ApiError && e.status === 422 && e.code === "unprocessable")) {
+          setCartChanged(true);
+          setError(conflict ? namesList(conflict) : "Наличие изменилось. Проверьте корзину.");
+        } else {
+          setError(errorMessage(e));
+        }
       }
     } finally {
       setBusy(false);
@@ -201,6 +207,7 @@ export function CheckoutPage(): ReactNode {
     <div className="checkout-page">
       <h1 className="checkout-title">Оформление заказа</h1>
       {error ? <Banner tone="error" message={error} /> : null}
+      {cartChanged ? <Link to="/cart">Вернуться в корзину</Link> : null}
       {suggestedSlot ? (
         <div data-testid="slot-busy-banner" role="alert">
           <p>Слот занят. Предлагаем: {suggestedSlot}</p>
@@ -245,7 +252,12 @@ export function CheckoutPage(): ReactNode {
             <div data-testid="checkout-summary" className="checkout-section">
               {lines}
             </div>
-            <Button type="submit" loading={busy} disabled={busy} className="checkout-submit">
+            <Button
+              type="submit"
+              loading={busy}
+              disabled={busy || cartChanged}
+              className="checkout-submit"
+            >
               Создать заказ
             </Button>
           </form>

@@ -14,6 +14,8 @@ import (
 // the transaction rolls back (no partial writes) and ErrInsufficientStock is
 // returned; the payment stays pending. Concurrent payers serialize on the
 // locked stock rows, so oversell is impossible (the CHECK is a backstop).
+//
+//nolint:funlen // Single atomic verify-decrement-flip transaction.
 func (p *Postgres) MarkPaymentSucceeded(paymentID, providerPayment string) error {
 	ctx := pgCtx()
 	tx, err := p.pool.Begin(ctx)
@@ -35,9 +37,15 @@ func (p *Postgres) MarkPaymentSucceeded(paymentID, providerPayment string) error
 	if status == paymentStatusSucceeded {
 		return tx.Commit(ctx) // idempotent: stock went down on first success
 	}
+	if status != paymentStatusPending {
+		return ErrConflict
+	}
 	orderStatus, shopID, totalMinor, err := loadPaymentOrderTx(ctx, tx, orderID)
 	if err != nil {
 		return err
+	}
+	if orderStatus == orderStatusCancelled {
+		return ErrConflict
 	}
 	// A conflicted order stays unpayable: retries are refused even if stock
 	// recovered, only RecreateOrder spins a fresh order off the cart.
@@ -166,21 +174,27 @@ func (p *Postgres) MarkPaymentRefunded(paymentID string, amountMinor int64) erro
 
 		return err
 	}
-	if status == paymentStatusRefunded || status == paymentStatusPartiallyRefunded {
+	if status != paymentStatusSucceeded {
 		return ErrConflict
 	}
 	next := paymentStatusPartiallyRefunded
 	if amountMinor <= 0 || amountMinor >= amount {
 		next = paymentStatusRefunded
 	}
-	_, err = p.pool.Exec(
+	res, err := p.pool.Exec(
 		ctx,
-		`UPDATE payments SET status=$2 WHERE id=$1::uuid`,
+		`UPDATE payments SET status=$2 WHERE id=$1::uuid AND status='succeeded'`,
 		uuidOrNil(paymentID),
 		next,
 	)
+	if err != nil {
+		return err
+	}
+	if res.RowsAffected() == 0 {
+		return ErrConflict
+	}
 
-	return err
+	return nil
 }
 
 // CreatePayment is idempotent per order: repeats return the existing payment.

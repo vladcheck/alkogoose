@@ -78,10 +78,7 @@ func (p *Postgres) validateCartLines(ctx context.Context, lines []CartLine) erro
 
 // checkCartStockTx rejects quantities above the picked shop's live stock.
 func checkCartStockTx(ctx context.Context, tx pgx.Tx, shopID string, lines []CartLine) error {
-	if shopID == "" {
-		return nil
-	}
-	var pids []string
+	pids := make([]string, 0, len(lines))
 	for _, l := range lines {
 		pids = append(pids, l.ProductID)
 	}
@@ -95,10 +92,11 @@ func checkCartStockTx(ctx context.Context, tx pgx.Tx, shopID string, lines []Car
 		var have int
 		err := tx.QueryRow(
 			ctx,
-			`SELECT pr.name, COALESCE((SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid),0)
+			`SELECT pr.name, CASE WHEN NOT pr.in_stock THEN 0 WHEN $2::uuid IS NULL THEN $3 ELSE COALESCE((SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid),0) END
 				 FROM products pr WHERE pr.id=$1::uuid`,
 			uuidOrNil(l.ProductID),
 			uuidOrNil(shopID),
+			l.Qty,
 		).Scan(&name, &have)
 		if err != nil {
 			return err
@@ -272,7 +270,7 @@ func syncDiffTx(
 		var have int
 		err := tx.QueryRow(
 			ctx,
-			`SELECT COALESCE((SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid),0)`,
+			`SELECT CASE WHEN pr.in_stock THEN COALESCE((SELECT qty FROM product_stock WHERE product_id=$1::uuid AND shop_id=$2::uuid),0) ELSE 0 END FROM products pr WHERE pr.id=$1::uuid`,
 			uuidOrNil(l.ProductID),
 			uuidOrNil(shopID),
 		).Scan(&have)

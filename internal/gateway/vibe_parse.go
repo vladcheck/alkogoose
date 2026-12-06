@@ -8,7 +8,8 @@ import (
 
 // vibeConstraints are structured filters parsed from free-form vibe text.
 type vibeConstraints struct {
-	MaxPrice int64    // minor units, 0 = none (parsed from "до N рублей")
+	MaxPrice int64 // minor units, 0 = none (parsed from "до N рублей")
+	MaxAbv   int
 	MinAbv   int      // basis points, 0 = none (parsed from "крепче N")
 	Vintage  int      // year, 0 = none (parsed from a 4-digit year)
 	Excluded []string // catalog tags to penalize (parsed from "не X")
@@ -229,6 +230,8 @@ func isVibeDigits(s string) bool {
 
 // parseVibeAbv consumes strength markers: "крепче 40", "40 градусов",
 // "45%", "40°". Descriptive words ("крепче") stay for scoring.
+//
+//nolint:goconst // Strength markers mirror request vocabulary.
 func parseVibeAbv(toks []string, consumed []bool, vc *vibeConstraints) {
 	for i := range toks {
 		if consumed[i] {
@@ -296,11 +299,36 @@ func parseVibeVintage(toks []string, consumed []bool, vc *vibeConstraints) {
 	}
 }
 
+// vibeDislikeVerbs negate the following word on their own
+// ("ненавижу ликер" excludes ликер).
+//
+//nolint:gochecknoglobals // Lookup table, never mutated.
+var vibeDislikeVerbs = map[string]bool{
+	"ненавижу": true, "ненавидишь": true, "ненавидит": true,
+	"ненавидим": true, "ненавидите": true, "ненавидят": true,
+	"ненавидеть": true,
+}
+
+// vibeLinkVerbs connect "не" to the real target ("не люблю ликер"
+// negates ликер, not люблю).
+//
+//nolint:gochecknoglobals // Lookup table, never mutated.
+var vibeLinkVerbs = map[string]bool{
+	"люблю": true, "любишь": true, "любит": true, "любим": true,
+	"любите": true, "любят": true, "любить": true,
+	"нравится": true, "нравятся": true, "нравиться": true,
+	"переношу": true, "переносишь": true, "переносит": true,
+	"переносим": true, "переносите": true, "переносят": true,
+	"переносить": true,
+}
+
 // parseVibeNegations consumes the target of "не X" / "без X" and records
 // its catalog tags as excluded. Intensifiers are skipped ("не очень X").
+//
+//nolint:goconst // Negation particles mirror request vocabulary.
 func parseVibeNegations(toks []string, consumed []bool, vc *vibeConstraints) {
 	for i := range toks {
-		if consumed[i] || (toks[i] != "не" && toks[i] != "без") {
+		if consumed[i] || (toks[i] != "не" && toks[i] != "без" && !vibeDislikeVerbs[toks[i]]) {
 			continue
 		}
 		j := i + 1
@@ -308,6 +336,21 @@ func parseVibeNegations(toks []string, consumed []bool, vc *vibeConstraints) {
 			j++
 		}
 		if j >= len(toks) {
+			continue
+		}
+		if vibeLinkVerbs[toks[j]] {
+			consumed[j] = true
+			j++
+			for j < len(toks) && (consumed[j] || vibeIsStop(toks[j]) || vibeIntensifiers[toks[j]]) {
+				j++
+			}
+			if j >= len(toks) {
+				continue
+			}
+		}
+		if vibeSpiritSubtype(toks[j]) != "" {
+			consumed[j] = true
+
 			continue
 		}
 		for _, t := range vibeExpandWords([]string{toks[j]}).tags {

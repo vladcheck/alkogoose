@@ -174,7 +174,7 @@ func TestMemoryCartErrors(t *testing.T) {
 	p := s.SeedProduct(store.Product{
 		ID: "", SKU: "C", Name: "C", Description: "", Kind: "wine", Brand: "",
 		AbvBp: 0, VolumeMl: 0, VintageYear: 0, PriceMinor: 10,
-		Currency: "", Tags: nil, PhotoURLs: nil, InStock: false, CreatedAt: time.Time{},
+		Currency: "", Tags: nil, PhotoURLs: nil, InStock: true, CreatedAt: time.Time{},
 	})
 	mustPickShop(t, s, "u")
 	err := s.ReplaceCart("u", []store.CartLine{{ProductID: "nope", Qty: 1}})
@@ -234,6 +234,10 @@ func TestMemoryCartErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("other user cancel must fail")
 	}
+	err = s.MarkPaymentSucceeded(pay.ID, "success")
+	if err != nil {
+		t.Fatal(err)
+	}
 	err = s.MarkPaymentRefunded(pay.ID, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -249,6 +253,10 @@ func TestMemoryCartErrors(t *testing.T) {
 	_ = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
 	o3, _ := s.CreateOrderFromCart("u", "s3")
 	pay3, _ := s.CreatePayment(o3.ID, 100, "RUB", "stub")
+	err = s.MarkPaymentSucceeded(pay3.ID, "success")
+	if err != nil {
+		t.Fatal(err)
+	}
 	err = s.MarkPaymentRefunded(pay3.ID, 40)
 	if err != nil {
 		t.Fatal(err)
@@ -260,6 +268,10 @@ func TestMemoryCartErrors(t *testing.T) {
 	_ = s.ReplaceCart("u", []store.CartLine{{ProductID: p.ID, Qty: 1}})
 	o4, _ := s.CreateOrderFromCart("u", "s4")
 	pay4, _ := s.CreatePayment(o4.ID, 100, "RUB", "stub")
+	err = s.MarkPaymentSucceeded(pay4.ID, "success")
+	if err != nil {
+		t.Fatal(err)
+	}
 	err = s.MarkPaymentRefunded(pay4.ID, 100)
 	if err != nil {
 		t.Fatal(err)

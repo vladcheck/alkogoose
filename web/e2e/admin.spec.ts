@@ -119,13 +119,13 @@ test("admin: role assign+revert, product create+patch, order status+refund", asy
   await loginAs(page, SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD);
 
   await page.goto("/admin/orders");
-  await page.getByTestId("order-id-input").fill(orderId);
-  await page.getByTestId("status-select").selectOption("delivering");
-  await page.getByTestId("status-submit").click();
+  await page.getByLabel("Статус").selectOption("paid");
+  await page.getByRole("button", { name: new RegExp(orderId) }).click();
+  await page.getByRole("button", { name: "Начать выдачу" }).click();
   await expect(page.getByTestId("order-result")).toContainText("delivering");
-
-  await page.getByTestId("refund-amount").fill("");
-  await page.getByTestId("refund-submit").click();
-  await page.getByTestId("refund-confirm").click();
-  await expect(page.getByTestId("refund-result")).toContainText("refunded");
+  await page.getByRole("button", { name: "Выдать заказ" }).click();
+  await expect(page.getByTestId("order-result")).toContainText("delivered");
+  await page.getByRole("button", { name: "Вернуть деньги" }).click();
+  await page.getByRole("button", { name: "Подтвердить возврат" }).click();
+  await expect(page.getByTestId("order-result")).toContainText("refunded");
 });

@@ -11,9 +11,19 @@ export const KIND_OPTIONS = [
   { value: "wine", label: "Вино" },
   { value: "beer", label: "Пиво" },
   { value: "spirits", label: "Крепкий алкоголь" },
+  { value: "whiskey", label: "Виски" },
+  { value: "vodka", label: "Водка" },
+  { value: "cognac", label: "Коньяк" },
+  { value: "rum", label: "Ром" },
+  { value: "gin", label: "Джин" },
+  { value: "tequila", label: "Текила и мескаль" },
   { value: "liqueur", label: "Ликёр" },
+  { value: "bitter", label: "Биттеры и бальзамы" },
+  { value: "vermouth", label: "Вермут и креплёные" },
   { value: "champagne", label: "Шампанское" },
   { value: "cider", label: "Сидр" },
+  { value: "sake", label: "Саке" },
+  { value: "mead", label: "Медовуха" },
 ];
 
 export interface CatalogFilterValues {

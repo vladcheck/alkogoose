@@ -27,7 +27,7 @@ interface SessionTokens {
   access_token: string;
 }
 
-test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel second", async ({
+test("buyer: register, choose a vibe recommendation, pay an order, cancel second", async ({
   page,
   request,
 }) => {
@@ -52,10 +52,10 @@ test("buyer: register, cart qty, checkout create+pay, orders show paid, cancel s
   await expect(page.getByTestId("filter-min-vintage")).toHaveValue("");
   await expect(page.getByTestId("filter-max-vintage")).toHaveValue("");
   await expect(page).toHaveURL(/^(?!.*vintage).*/);
-  // Click through to the product on the pristine grid (no filters set).
-  await page.goto("/");
-  await expect(page.getByTestId("product-card").first()).toBeVisible();
-  await page.getByTestId("product-card").first().getByRole("link").click();
+  await page.goto("/vibe");
+  await page.getByTestId("vibe-text").fill("Сухое вино для ужина до 1 500 ₽");
+  await page.getByTestId("vibe-submit").click();
+  await page.getByTestId("vibe-card").first().getByRole("link").click();
   await expect(page.getByTestId("product-detail")).toBeVisible();
   await page.getByTestId("incr").click();
   await expect(page.getByTestId("qty")).toHaveText("2");

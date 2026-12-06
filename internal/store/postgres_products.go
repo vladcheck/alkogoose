@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// SeedCatalog seeds the 200-product catalog, skipping existing SKUs.
+// SeedCatalog seeds the 500-product catalog, skipping existing SKUs.
 func (p *Postgres) SeedCatalog() int {
 	added := 0
 	for _, pr := range buildCatalog() {
@@ -22,14 +22,30 @@ func (p *Postgres) SeedCatalog() int {
 	return added
 }
 
-const productCols = `id,sku,name,description,kind,brand,abv_bp,volume_ml,vintage_year,price_minor,currency,in_stock,created_at,photo_urls`
+const productCols = `id,sku,name,description,kind,brand,abv_bp,abv_mode,non_alcoholic,volume_ml,vintage_year,price_minor,currency,in_stock,created_at,photo_urls`
 
 func scanProductRow(rows pgx.Rows) (Product, error) {
 	var pr Product
 	var desc string
-	err := rows.Scan(&pr.ID, &pr.SKU, &pr.Name, &desc, &pr.Kind, &pr.Brand,
-		&pr.AbvBp, &pr.VolumeMl, &pr.VintageYear, &pr.PriceMinor, &pr.Currency,
-		&pr.InStock, &pr.CreatedAt, &pr.PhotoURLs, &pr.Tags)
+	err := rows.Scan(
+		&pr.ID,
+		&pr.SKU,
+		&pr.Name,
+		&desc,
+		&pr.Kind,
+		&pr.Brand,
+		&pr.AbvBp,
+		&pr.AbvMode,
+		&pr.NonAlcoholic,
+		&pr.VolumeMl,
+		&pr.VintageYear,
+		&pr.PriceMinor,
+		&pr.Currency,
+		&pr.InStock,
+		&pr.CreatedAt,
+		&pr.PhotoURLs,
+		&pr.Tags,
+	)
 	pr.Description = desc
 	if pr.PhotoURLs == nil {
 		pr.PhotoURLs = []string{}
@@ -57,8 +73,8 @@ func (p *Postgres) insertProductRow(ctx context.Context, pr Product) error {
 	defer func() { _ = tx.Rollback(ctx) }()
 	_, err = tx.Exec(
 		ctx,
-		`INSERT INTO products(id,sku,name,description,kind,brand,abv_bp,volume_ml,vintage_year,price_minor,currency,in_stock,created_at,updated_at,photo_urls)
-		 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$13,$14)`,
+		`INSERT INTO products(id,sku,name,description,kind,brand,abv_bp,abv_mode,non_alcoholic,volume_ml,vintage_year,price_minor,currency,in_stock,created_at,updated_at,photo_urls)
+		 VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$15,$16)`,
 		pr.ID,
 		pr.SKU,
 		pr.Name,
@@ -66,6 +82,8 @@ func (p *Postgres) insertProductRow(ctx context.Context, pr Product) error {
 		pr.Kind,
 		pr.Brand,
 		pr.AbvBp,
+		pr.StrengthMode(),
+		pr.NonAlcoholic,
 		pr.VolumeMl,
 		pr.VintageYear,
 		pr.PriceMinor,
@@ -145,6 +163,9 @@ func (p *Postgres) productBySKU(sku string) (Product, error) {
 
 // CreateProduct inserts a new product; duplicate SKU is ErrConflict.
 func (p *Postgres) CreateProduct(pr Product) (Product, error) {
+	if !pr.ValidStrength() {
+		return Product{}, ErrInvalidStrength
+	}
 	pr.ID = uuid.NewString()
 	pr.CreatedAt = time.Now().UTC()
 	if pr.Currency == "" {
@@ -279,6 +300,9 @@ func (p *Postgres) UpdateProduct(id string, fn func(*Product)) (Product, error) 
 		return Product{}, err
 	}
 	fn(&cur)
+	if !cur.ValidStrength() {
+		return Product{}, ErrInvalidStrength
+	}
 	tx, err := p.pool.Begin(ctx)
 	if err != nil {
 		return Product{}, err
@@ -290,7 +314,7 @@ func (p *Postgres) UpdateProduct(id string, fn func(*Product)) (Product, error) 
 	cmd, err := tx.Exec(
 		ctx,
 		`UPDATE products SET sku=$2,name=$3,description=$4,kind=$5,brand=$6,abv_bp=$7,
-		 volume_ml=$8,vintage_year=$9,price_minor=$10,currency=$11,in_stock=$12,updated_at=now(),photo_urls=$13
+		 volume_ml=$8,vintage_year=$9,price_minor=$10,currency=$11,in_stock=$12,updated_at=now(),photo_urls=$13,abv_mode=$14,non_alcoholic=$15
 		 WHERE id=$1::uuid`,
 		uuidOrNil(id),
 		cur.SKU,
@@ -305,6 +329,8 @@ func (p *Postgres) UpdateProduct(id string, fn func(*Product)) (Product, error) 
 		cur.Currency,
 		cur.InStock,
 		cur.PhotoURLs,
+		cur.StrengthMode(),
+		cur.NonAlcoholic,
 	)
 	if err != nil {
 		if pgConflict(err) {

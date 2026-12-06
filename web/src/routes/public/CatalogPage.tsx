@@ -6,7 +6,7 @@ import type { ApiClient } from "@/api/client";
 import { createClient } from "@/api/client";
 import { friendlyError } from "@/api/errors";
 import { getCart, listCatalog, putCart } from "@/api/endpoints";
-import type { Cart, ProductCard } from "@/api/types";
+import type { Cart, Page, ProductCard } from "@/api/types";
 import { getTestClient, useSession } from "@/auth/session";
 import { loadTokens, saveTokens } from "@/auth/storage";
 import { Banner, Pagination, Skeleton } from "@/ui/components";
@@ -20,6 +20,24 @@ const PAGE_SIZE = 20;
 /** Pre-pick teaser: at most this many cards per kind, in stable id order. */
 const TEASER_PER_KIND = 6;
 const TEASER_PAGE_SIZE = 100;
+/** The API caps page_size at 100, so the teaser walks that many pages max. */
+const TEASER_MAX_PAGES = 6;
+
+/** Unfiltered teaser: page through the catalog so late kinds get showcased. */
+async function fetchTeaser(
+  client: ApiClient,
+  baseQuery: Record<string, string | number | undefined>,
+): Promise<{ items: ProductCard[]; page: Page }> {
+  const first = await listCatalog(client, { ...baseQuery, page: 1 });
+  const total = first.page.total;
+  const pages = Math.min(Math.max(Math.ceil(total / TEASER_PAGE_SIZE), 1), TEASER_MAX_PAGES);
+  if (pages === 1) return { items: first.items, page: first.page };
+  const rest = await Promise.all(
+    Array.from({ length: pages - 1 }, (_, i) => listCatalog(client, { ...baseQuery, page: i + 2 })),
+  );
+  const items = [...first.items, ...rest.flatMap((r) => r.items)];
+  return { items, page: { page: 1, page_size: TEASER_PAGE_SIZE, total } };
+}
 
 function teaserSlice(all: ProductCard[]): ProductCard[] {
   const order = KIND_OPTIONS.map((o) => o.value).filter((v) => v !== "");
@@ -213,7 +231,12 @@ export function CatalogPage(): ReactNode {
       if (filters.q) query["q"] = filters.q;
       if (picked?.id) query["shop_id"] = picked.id;
       try {
-        const res = await listCatalog(client, query);
+        // Unfiltered teaser walks pages so late kinds still get showcased;
+        // any filter narrows to a single page like before.
+        const unfiltered = teaser && Object.keys(query).length === 2;
+        const res = unfiltered
+          ? await fetchTeaser(client, query)
+          : await listCatalog(client, query);
         if (fetchIdRef.current !== fetchId) return;
         setItems(res.items);
         setTotal(res.page.total);
