@@ -163,6 +163,26 @@ services:
       retries: 12
       start_period: 15s
 
+  loki:
+    # Single-binary filesystem backend (tsdb + schema v13, see
+    # observability/loki/config.yaml). Internal only: Alloy pushes and
+    # Grafana queries it over the compose network; host access goes through
+    # exec so :3100 never leaves the compose net.
+    image: grafana/loki:3.7.11
+    profiles: ["obs"]
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ./observability/loki/config.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+    healthcheck:
+      # distroless image: no shell or wget — the binary ships its own
+      # -health check (upstream getting-started compose).
+      test: ["CMD", "/usr/bin/loki", "-health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
   grafana:
     # Host port 3300: 3000 belongs to another stack on this machine.
     image: grafana/grafana:13.3.2
@@ -189,6 +209,25 @@ services:
       retries: 12
       start_period: 20s
 
+  alloy:
+    # Ships every container's stdout to Loki by tailing the docker socket.
+    # Read-only mount is sufficient on OrbStack (the daemon is the Linux
+    # VM, so the socket path resolves there); user 0 because the default
+    # image user is non-root and cannot read the socket. Positions persist
+    # in alloy-data so tail offsets survive restarts.
+    image: grafana/alloy:v1.22.0
+    profiles: ["obs"]
+    user: "0"
+    command:
+      ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      loki:
+        condition: service_started
+
 volumes:
   pgdata:
   kafkadata:
@@ -197,3 +236,5 @@ volumes:
   tempo-data:
   prom-data:
   grafana-data:
+  loki-data:
+  alloy-data:
