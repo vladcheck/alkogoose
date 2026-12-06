@@ -26,9 +26,20 @@ test("telemetry: app works, /v1 fetches carry traceparent", async ({ page }) => 
   // no collector listens there — the app must be unaffected. SENTRY_DSN is
   // unset, so sentryDsn arrives empty and Sentry init is skipped entirely
   // (#72): the app is fully functional with the empty-DSN dev default.
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error: Error) => pageErrors.push(error.message));
   await page.goto("/");
   await expect(page.getByTestId("catalog-grid")).toBeVisible();
   await expect(page).toHaveTitle(/Алкогусь/);
+
+  // A synthetic window error with no Sentry SDK to catch it must not
+  // become an uncaught page error or crash the app (root boundary hooks
+  // capture it).
+  await page.evaluate(() => {
+    const smoke = new Error("e2e-no-dsn-dispatch");
+    window.dispatchEvent(new ErrorEvent("error", { error: smoke, message: smoke.message }));
+  });
+  await expect(page.getByTestId("catalog-grid")).toBeVisible();
 
   // Telemetry init completes before first render (main.tsx awaits it), so
   // every /v1 request carries a valid W3C traceparent. Trigger a fresh
@@ -40,6 +51,8 @@ test("telemetry: app works, /v1 fetches carry traceparent", async ({ page }) => 
   await page.getByTestId("filter-brand").fill("no-such-brand-xyz");
   await page.getByTestId("filter-apply").click();
   expect(isTraceparent((await filtered).request().headers()["traceparent"] ?? null)).toBe(true);
+
+  expect(pageErrors).toEqual([]);
 });
 
 test("telemetry: broken otlpEndpoint — app still works and stays silent", async ({ page }) => {
