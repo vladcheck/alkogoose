@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -251,8 +250,8 @@ func otelConfig() gateway.OTelConfig {
 		RuntimeMetrics: true,
 	}
 	if v := os.Getenv("OTEL_SAMPLE_RATE"); v != "" {
-		f, err := strconv.ParseFloat(v, 64)
-		if err != nil || f < 0 || f > 1 {
+		f, ok := gateway.ParseSampleRate(v)
+		if !ok {
 			slog.Default().Warn("invalid OTEL_SAMPLE_RATE, using 1.0", "value", v)
 		} else {
 			cfg.SampleRate = f

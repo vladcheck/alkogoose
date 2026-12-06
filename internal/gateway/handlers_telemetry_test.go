@@ -110,3 +110,26 @@ func TestTelemetryConfigRouteEnvDerived(t *testing.T) {
 		t.Errorf("SampleRate = %v, want 0.5", payload.SampleRate)
 	}
 }
+
+func TestParseSampleRate(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		raw  string
+		want float64
+		ok   bool
+	}{
+		{"", 1.0, false},
+		{"0.5", 0.5, true},
+		{"1", 1.0, true},
+		{"0", 0.0, true},
+		{"abc", 1.0, false},
+		{"-0.1", 1.0, false},
+		{"1.5", 1.0, false},
+	}
+	for _, tc := range cases {
+		got, ok := ParseSampleRate(tc.raw)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("ParseSampleRate(%q) = (%v, %v), want (%v, %v)", tc.raw, got, ok, tc.want, tc.ok)
+		}
+	}
+}

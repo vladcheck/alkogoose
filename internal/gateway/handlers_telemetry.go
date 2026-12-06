@@ -25,6 +25,23 @@ type TelemetryConfig struct {
 // profile exposes the collector on host port 4318.
 const defaultPublicOTLPEndpoint = "http://localhost:4318"
 
+// ParseSampleRate parses the OTEL_SAMPLE_RATE env value into the [0, 1]
+// head-sampling ratio, falling back to the 1.0 dev default when unset,
+// malformed or out of range (ok=false). Callers decide how loudly the
+// fallback surfaces: boot-time config warns, the per-request telemetry
+// payload stays silent to keep the JSON log stream clean.
+func ParseSampleRate(raw string) (float64, bool) {
+	if raw == "" {
+		return 1.0, false
+	}
+	f, err := strconv.ParseFloat(raw, 64)
+	if err != nil || f < 0 || f > 1 {
+		return 1.0, false
+	}
+
+	return f, true
+}
+
 // telemetryConfigPayload reads the env-derived telemetry settings.
 // Malformed or out-of-range sample rates fall back to 1.0 (dev default),
 // matching the backend otelConfig() semantics; silently, because this runs
@@ -34,13 +51,7 @@ func telemetryConfigPayload(getenv func(string) string) TelemetryConfig {
 	if endpoint == "" {
 		endpoint = defaultPublicOTLPEndpoint
 	}
-	sampleRate := 1.0
-	if raw := getenv("OTEL_SAMPLE_RATE"); raw != "" {
-		f, err := strconv.ParseFloat(raw, 64)
-		if err == nil && f >= 0 && f <= 1 {
-			sampleRate = f
-		}
-	}
+	sampleRate, _ := ParseSampleRate(getenv("OTEL_SAMPLE_RATE"))
 
 	return TelemetryConfig{
 		SentryDsn:    getenv("SENTRY_DSN"),
