@@ -1,0 +1,126 @@
+specification {
+  element actor
+  element system
+  element container
+  element external
+}
+
+model {
+  guest = actor 'Гость' {
+    description 'Смотрит витрину и собирает корзину без регистрации'
+    style {
+      shape person
+    }
+  }
+  buyer = actor 'Покупатель' {
+    description 'Оформляет самовывоз, платит, оценивает подбор'
+    style {
+      shape person
+    }
+  }
+  admin = actor 'Администратор' {
+    description 'Товары, заказы, пользователи и роли'
+    style {
+      shape person
+    }
+  }
+
+  llm = external 'LLM-провайдер' {
+    description 'Только переранжирование выдачи, с локальным фолбэком'
+    technology 'OpenAI-совместимый API, опционально'
+  }
+
+  alkogoose = system 'AlkoGoose' {
+    description 'Магазин алкоголя у дома: витрина, заказы, подбор по настроению'
+    link https://github.com/vladcheck/alkogoose 'Репозиторий'
+
+    spa = container 'React SPA' {
+      description 'Витрина, вайб, корзина, кабинет, админка — 13 маршрутов'
+      technology 'React 19, Vite, TypeScript'
+      style {
+        shape browser
+      }
+    }
+    gateway = container 'Gateway' {
+      description 'Тонкий BFF: отдаёт SPA, проксирует /v1/*, ничего не хранит'
+      technology 'Go 1.27, :8080'
+    }
+    identity = container 'Identity' {
+      description 'Регистрация, вход, JWT, профили, адреса, роли'
+      technology 'Go, :8081'
+    }
+    catalog = container 'Catalog' {
+      description 'Товары, магазины, остатки, загрузки фото'
+      technology 'Go, :8082'
+    }
+    orders = container 'Orders' {
+      description 'Корзины, заказы, оплаты, вебхуки, outbox relay'
+      technology 'Go, :8083'
+    }
+    vibe = container 'Vibe' {
+      description 'Разбор текста, подбор, объяснения, переиндексация'
+      technology 'Go, :8084'
+    }
+    audit = container 'Audit' {
+      description 'Консюмер без HTTP: архив событий в event_audit'
+      technology 'Go, consumer only'
+    }
+    db = container 'Postgres + pgvector' {
+      description 'Общая база фазы 1: владение таблицами логическое'
+      technology 'Postgres 16, pgvector, 384 измерения'
+      style {
+        shape storage
+      }
+    }
+    kafka = container 'Kafka' {
+      description 'alkogoose.orders и alkogoose.catalog'
+      technology 'Kafka 3.9, KRaft, один брокер'
+      style {
+        shape queue
+      }
+    }
+    tei = container 'TEI' {
+      description 'Эмбеддинги запроса и товаров, sidecar-сервис'
+      technology 'TEI 1.7 CPU, MiniLM-L12-v2'
+    }
+
+    spa -> gateway 'REST /v1, JSON'
+    gateway -> spa 'static web/dist, один origin'
+    gateway -> identity 'прокси /v1/auth, /v1/me, /v1/admin/users'
+    gateway -> catalog 'прокси /v1/catalog, /v1/shops, /v1/admin/products'
+    gateway -> orders 'прокси /v1/cart, /v1/orders, /v1/admin/orders'
+    gateway -> vibe 'прокси /v1/vibe'
+    identity -> db 'users, profiles, addresses'
+    catalog -> db 'products, shops, stock, uploads'
+    orders -> db 'carts, orders, payments, outbox'
+    vibe -> db 'vectors, occasions, feedback'
+    audit -> db 'event_audit'
+    orders -> kafka 'outbox relay → orders'
+    catalog -> kafka 'product.created/updated'
+    kafka -> audit 'group gateway-audit'
+    kafka -> vibe 'group vibe-indexer'
+    vibe -> tei 'эмбеддинги :18081'
+  }
+
+  guest -> alkogoose.spa 'витрина и корзина без входа'
+  buyer -> alkogoose.spa 'заказы, оплата, вайб'
+  admin -> alkogoose.spa 'товары, заказы, роли'
+  alkogoose.vibe -> llm 'rerank топ-24, fallback локально'
+}
+
+views {
+  view index {
+    title 'AlkoGoose — контекст системы'
+    include *
+  }
+
+  view containers of alkogoose {
+    title 'AlkoGoose — сервисы'
+    include *
+  }
+
+  view vibe of alkogoose {
+    title 'Вайб — конвейер подбора'
+    include buyer, spa, gateway, vibe, tei, db, kafka, catalog
+  }
+}

@@ -1,12 +1,14 @@
 package gateway
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
 	"time"
 
 	"github.com/vladcheck/alkogoose/internal/auth"
+	"github.com/vladcheck/alkogoose/internal/events"
 	"github.com/vladcheck/alkogoose/internal/store"
 )
 
@@ -182,7 +184,19 @@ func (s *Server) handleAdminProductCreate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusCreated, toProduct(p))
-	s.refreshVibeEmbedding(r.Context(), p.ID)
+	_ = s.refreshVibeEmbedding(r.Context(), p.ID)
+	s.publishCatalogEvent(r.Context(), events.EventProductCreated, p.ID)
+}
+
+// publishCatalogEvent notifies vibe-service about a product write
+// (ADR-0005). Best effort: failures only log — the vibe boot backfill
+// covers the gap, and dict-only scoring covers the interim.
+func (s *Server) publishCatalogEvent(ctx context.Context, event, productID string) {
+	events.PublishCatalogBestEffort(ctx, s.CatalogPub, events.CatalogEvent{
+		Event:      event,
+		ProductID:  productID,
+		OccurredAt: time.Now().UTC(),
+	}, func(msg string, args ...any) { s.logger().Warn(msg, args...) })
 }
 
 //nolint:goconst // The product vocabulary is independent of Vibe scoring constants.
@@ -274,7 +288,8 @@ func (s *Server) handleAdminProductPatch(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, toProduct(p))
-	s.refreshVibeEmbedding(r.Context(), p.ID)
+	_ = s.refreshVibeEmbedding(r.Context(), p.ID)
+	s.publishCatalogEvent(r.Context(), events.EventProductUpdated, p.ID)
 }
 
 type productPatchBody struct {
