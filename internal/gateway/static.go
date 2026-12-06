@@ -8,11 +8,12 @@ import (
 )
 
 // MountStatic registers the SPA static routes on mux, with api as the
-// fallback for the /v1/* namespace:
+// fallback for the /v1/* and /telemetry-config namespaces:
 //
 //	GET /assets/ — immutable hashed build assets (Cache-Control: 1 year)
-//	/{rest...}   — SPA fallback: serves index.html for unknown non-/v1
-//	               paths; /v1/* traffic delegates to api untouched
+//	/{rest...}   — SPA fallback: serves index.html for unknown non-API
+//	               paths; /v1/* and /telemetry-config delegate to api
+//	               untouched
 //
 // The SPA bundle comes from staticFS(), which is build-tag split:
 //   - embedweb tag: embedded copy of web/dist (see static_embed.go)
@@ -45,7 +46,7 @@ func MountStatic(mux *http.ServeMux, fsys fs.FS, api http.Handler) {
 	}
 
 	mux.HandleFunc("/{rest...}", func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/v1/") || r.URL.Path == "/v1" {
+		if apiNamespace(r.URL.Path) {
 			api.ServeHTTP(w, r)
 
 			return
@@ -60,6 +61,14 @@ func MountStatic(mux *http.ServeMux, fsys fs.FS, api http.Handler) {
 		}
 		http.ServeFileFS(w, r, fsys, "index.html")
 	})
+}
+
+// apiNamespace reports whether the path belongs to the API namespaces the
+// SPA fallback must never shadow: /v1/* (BFF handlers) and
+// /telemetry-config (env-derived runtime config for the SPA, ticket #71).
+func apiNamespace(path string) bool {
+	return path == "/telemetry-config" ||
+		strings.HasPrefix(path, "/v1/") || path == "/v1"
 }
 
 // serveStaticFile serves the file at name from fsys, reporting whether it
