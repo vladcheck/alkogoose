@@ -1,4 +1,4 @@
-import { expect, test, type ConsoleMessage, type Request } from "@playwright/test";
+import { expect, test, type ConsoleMessage } from "@playwright/test";
 
 // Ticket #71 acceptance: the SPA initializes OTel JS from the gateway's
 // runtime config, stamps W3C traceparent on same-origin /v1 fetches, and
@@ -21,11 +21,6 @@ function isTraceparent(value: string | null): boolean {
 }
 
 test("telemetry: app works, /v1 fetches carry traceparent", async ({ page }) => {
-  const traceparentRequests: Request[] = [];
-  page.on("request", (request: Request) => {
-    if (new URL(request.url()).pathname.startsWith("/v1/")) traceparentRequests.push(request);
-  });
-
   // The dev-server gateway serves the default config
   // (otlpEndpoint http://localhost:4318): telemetry initializes even though
   // no collector listens there — the app must be unaffected.
@@ -33,14 +28,16 @@ test("telemetry: app works, /v1 fetches carry traceparent", async ({ page }) => 
   await expect(page.getByTestId("catalog-grid")).toBeVisible();
   await expect(page).toHaveTitle(/Алкогусь/);
 
-  // The very first fetch may race the async config fetch; any /v1 request
-  // after init must carry a valid W3C traceparent. Trigger a fresh catalog
-  // request via the brand filter (guest.spec.ts flow).
+  // Telemetry init completes before first render (main.tsx awaits it), so
+  // every /v1 request carries a valid W3C traceparent. Trigger a fresh
+  // catalog request via the brand filter (guest.spec.ts flow) and wait for
+  // its response, then read the request's traceparent.
+  const filtered = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/v1/catalog",
+  );
   await page.getByTestId("filter-brand").fill("no-such-brand-xyz");
   await page.getByTestId("filter-apply").click();
-  const filtered = traceparentRequests.find((request) => request.url().includes("/v1/catalog"));
-  expect(filtered).toBeTruthy();
-  expect(isTraceparent(filtered?.headers()["traceparent"] ?? null)).toBe(true);
+  expect(isTraceparent((await filtered).request().headers()["traceparent"] ?? null)).toBe(true);
 });
 
 test("telemetry: broken otlpEndpoint — app still works and stays silent", async ({ page }) => {
