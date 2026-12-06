@@ -129,7 +129,14 @@ func TestParseSampleRate(t *testing.T) {
 	for _, tc := range cases {
 		got, ok := ParseSampleRate(tc.raw)
 		if got != tc.want || ok != tc.ok {
-			t.Errorf("ParseSampleRate(%q) = (%v, %v), want (%v, %v)", tc.raw, got, ok, tc.want, tc.ok)
+			t.Errorf(
+				"ParseSampleRate(%q) = (%v, %v), want (%v, %v)",
+				tc.raw,
+				got,
+				ok,
+				tc.want,
+				tc.ok,
+			)
 		}
 	}
 }
