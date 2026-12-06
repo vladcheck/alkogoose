@@ -2,9 +2,9 @@ package gateway
 
 // Request-log middleware (ticket #68, ADR-0004): one single-line slog
 // record per request with method, route pattern, status, duration_ms and
-// trace_id. trace_id comes from the otel trace API request context and
-// stays empty until tracing is wired in a later ticket — no OTel SDK
-// lives here.
+// trace_id. trace_id comes from the otel trace API request context: filled
+// once the OTel middleware is active (ticket #69), empty with telemetry
+// off — no OTel SDK lives in this file.
 
 import (
 	"context"

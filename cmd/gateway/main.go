@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -59,6 +60,12 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// Telemetry (ADR-0004) is contractually optional: init failures and an
+	// unreachable collector are logged and never stop serving. Shutdown
+	// gets a bounded deadline so a dead endpoint cannot hang exit.
+	otelShutdown := bootTelemetry(logger)
+	defer shutdownTelemetry(logger, otelShutdown)
 
 	dsn := os.Getenv("DATABASE_URL")
 	var st seeder
@@ -206,6 +213,53 @@ func runAuditConsumer(ctx context.Context, dsn string, brokers []string, topic, 
 	logger.Info("consuming", "topic", topic, "group_id", groupID)
 
 	return events.RunConsumer(ctx, reader, events.NewPostgresAuditRepo(auditPool), logger)
+}
+
+// bootTelemetry starts the opt-in OTel SDK (ADR-0004). It never fails:
+// an init error only means telemetry stays off — a warn on the JSON log
+// stream, serving continues regardless.
+func bootTelemetry(logger *slog.Logger) func(context.Context) error {
+	telemetryShutdown, initErr := gateway.InitOTel(context.Background(), otelConfig())
+	if initErr != nil {
+		logger.Warn("telemetry disabled (init failed)", "error", initErr)
+
+		return func(context.Context) error { return nil }
+	}
+
+	return telemetryShutdown
+}
+
+// shutdownTelemetry flushes the OTel pipelines with a bounded deadline so
+// a dead endpoint cannot hang exit (ADR-0004 graceful degradation).
+func shutdownTelemetry(logger *slog.Logger, shutdown func(context.Context) error) {
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	shutdownErr := shutdown(shutdownCtx)
+	if shutdownErr != nil {
+		logger.Warn("otel shutdown", "error", shutdownErr)
+	}
+}
+
+// otelConfig reads the opt-in telemetry settings (ADR-0004): the OTLP/HTTP
+// endpoint (empty = telemetry fully off) and the head-sampling ratio, with
+// the 1.0 dev default kept when unset or malformed.
+func otelConfig() gateway.OTelConfig {
+	cfg := gateway.OTelConfig{
+		Endpoint:       os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
+		SampleRate:     1.0,
+		ServiceName:    "spo-alkogoose-gateway",
+		RuntimeMetrics: true,
+	}
+	if v := os.Getenv("OTEL_SAMPLE_RATE"); v != "" {
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || f < 0 || f > 1 {
+			slog.Default().Warn("invalid OTEL_SAMPLE_RATE, using 1.0", "value", v)
+		} else {
+			cfg.SampleRate = f
+		}
+	}
+
+	return cfg
 }
 
 // kafkaEndpointConfig reads the Kafka backbone coordinates from the
