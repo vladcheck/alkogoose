@@ -63,6 +63,7 @@ func relayCycle(ctx context.Context, src OutboxSource, pub Publisher, logger *sl
 			return backoff, true
 		}
 		logger.Warn("relay claim failed (will retry)", "error", err)
+		recordRelayError(ctx)
 
 		return relayWait(ctx, backoff)
 	}
@@ -80,6 +81,7 @@ func relayCycle(ctx context.Context, src OutboxSource, pub Publisher, logger *sl
 				return backoff, true
 			}
 			logger.Warn("relay mark failed (will republish)", "ids", ids, "error", merr)
+			recordRelayError(ctx)
 			failed = true
 		}
 	}
@@ -113,6 +115,7 @@ func publishBatch(ctx context.Context, pub Publisher, logger *slog.Logger,
 				return ids, false, true
 			}
 			logger.Warn("relay publish failed (will retry)", "row_id", rec.ID, "error", err)
+			recordRelayError(ctx)
 
 			return ids, true, false
 		}

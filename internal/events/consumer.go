@@ -90,6 +90,7 @@ func RunConsumer(ctx context.Context, r MessageReader, repo AuditRepo, logger *s
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 				return nil
 			}
+			recordConsumerError(ctx)
 
 			return fmt.Errorf("events: fetch: %w", err)
 		}
@@ -101,6 +102,8 @@ func RunConsumer(ctx context.Context, r MessageReader, repo AuditRepo, logger *s
 				"unmarshal_error", err, "validate_error", ev.Validate())
 			err := r.CommitMessages(ctx, msg)
 			if err != nil {
+				recordConsumerError(ctx)
+
 				return fmt.Errorf("events: commit poison: %w", err)
 			}
 
@@ -132,6 +135,7 @@ func RunConsumer(ctx context.Context, r MessageReader, repo AuditRepo, logger *s
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 				return nil
 			}
+			recordConsumerError(ctx)
 
 			return fmt.Errorf("events: commit: %w", err)
 		}
