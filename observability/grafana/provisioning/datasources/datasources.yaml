@@ -24,11 +24,10 @@ datasources:
         datasourceUid: loki
         spanStartTimeShift: "-2s"
         spanEndTimeShift: "2s"
-        # Span resource attr service.name is remapped by Loki's OTLP/native
-        # ingestion to the label service_name; the default tag mapping
-        # handles that rewrite.
-        tags:
-          - key: service.name
+        # Trace id alone: Alloy labels gateway log streams by container
+        # name (project-gateway-1), not span service.name, so a
+        # service_name stream selector would match nothing and the jump
+        # would silently return an empty log view.
         filterByTraceID: true
         filterBySpanID: false
 
