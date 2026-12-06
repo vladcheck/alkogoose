@@ -250,14 +250,15 @@ services:
 
   kafka-exporter:
     # Consumer-group lag (kafka_consumergroup_lag) is collected by default;
-    # no TLS/SASL on the local single-node KRaft broker.
+    # no TLS/SASL on the local single-node KRaft broker. Healthy, not just
+    # started: the exporter fatals (exit 255) when the broker listener is
+    # not accepting yet and does not retry its init.
     image: docker.io/danielqsj/kafka-exporter:v1.12.0
     profiles: ["obs"]
     command: ["--kafka.server=kafka:9092"]
     depends_on:
       kafka:
-        condition: service_started
-        condition: service_started
+        condition: service_healthy
 
 volumes:
   pgdata:
