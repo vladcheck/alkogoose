@@ -21,5 +21,8 @@ scrape_configs:
       - targets: ["kafka-exporter:9308"]
 
   - job_name: tei
+    # TEI (cpu-1.7.1, http mode) serves /metrics on the API port itself;
+    # series appear only after the first embed request (lazy registration
+    # in the metrics crate — verified live).
     static_configs:
       - targets: ["tei:80"]
