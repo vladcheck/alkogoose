@@ -476,7 +476,12 @@ func TestOrders(t *testing.T) {
 	tok, _ := registerToken(t, s, "ord@x.t")
 	t.Run("empty cart 422", func(t *testing.T) {
 		t.Parallel()
-		rec := doReq(t, s, http.MethodPost, "/v1/orders", tok, map[string]string{"slot": "S"})
+		// Own user (with a shop picked, cart untouched): sibling subtests
+		// fill the shared user's cart in parallel, so the empty-cart
+		// premise only holds for a fresh registration.
+		tokEmpty, _ := registerToken(t, s, "ord-empty@x.t")
+		pickShop(t, s, tokEmpty)
+		rec := doReq(t, s, http.MethodPost, "/v1/orders", tokEmpty, map[string]string{"slot": "S"})
 		if rec.Code != 422 {
 			t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
 		}
