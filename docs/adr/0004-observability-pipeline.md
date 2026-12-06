@@ -1,6 +1,6 @@
 # ADR-0004: Observability Pipeline
 
-- **Status:** Proposed (design approved 2026-12-06; implementation pending)
+- **Status:** Accepted
 - **Date:** 2026-12-06
 
 ## Context
