@@ -173,6 +173,25 @@
 - Date: 2026-11-03 | Result: pass (pre-build audit)
 - Notes: no Inter/Roboto primary (Fraunces + Source Sans 3); no indigo/violet; no hero+3-cards template (shelf layout); no gradient text; no glassmorphism; radius <= 10px; motion restrained; mono numerals for prices
 
+## Slop audit (post-build, 2026-12-06)
+
+- Date: 2026-12-06 | Result: fixed 9 tells, pass
+- Scope: full UI layer (kit + all storefront/admin pages), verified against slop-checklist.md after the build; 255/255 unit tests, lint and typecheck green after fixes.
+- Fixed (code):
+  1. Skeleton shimmer was a gradient sweep animating background-position -> opacity pulse on --surface-2 (motion rule: transform/opacity only; DESIGN.md said pulse).
+  2. Toast had hairline border AND diffuse shadow -> defined edge only; --shadow-toast token deleted.
+  3. Main content container was 80dvw (unbounded on ultrawide) -> capped at --w-catalog 1200px per the grid rule; --w-page deleted.
+  4. Admin shell had no width cap and an unstyled nav -> same 1200px cap, header-grammar nav (muted links, 44px targets, hairline rule).
+  5. Cart page repaint (agent-invented, no spec): #f5a623 CTA, #ff4d4d remove, #222222 stepper, #333 borders, 12/20px radii, font-weight 500 (weight never loaded) -> all tokens; CTA now matches the kit primary recipe exactly.
+  6. Checkout page repaint: system-ui heading, raw monospace, #111/#cfcfcf/#a0a0a0/#333/#fff literals, 32px/24px/13px off-scale sizes, 8px/12px radii -> kit field/label/heading treatments; totals keep the brass PriceTag at --step-h2.
+  7. Per-page spec overlays retired (user decision: same component = same style on every page): vibe form (#000/#333/#ccc/#555 fields, #e5b34c CTA, sans h1 24px), catalog filters (#1a1a1a/#333 fields, 6px radius, sans h1 28px, 13px labels), profile (24px sans headings), product (#ccc meta, #222 chips, #333 rules, #444 stepper, 36px sans h1) -> global h1 Fraunces, kit field treatment, token borders everywhere; --cta-bg/--cta-fg/--vibe-_/--pill-success-_/--step-profile-title/--step-product-title/--r-cta tokens deleted.
+  8. Badge success tone was a different component shape (borderless Material-green pill #4CAF50) -> all tones share the cellar-tag shape; only text/border color varies (token green).
+  9. PriceTag was stripped back to plain text in cart lines/totals and the product hero -> the brass tag renders everywhere it is used; only size scales (card 2/3 body, totals --step-h2, product hero --step-product-price).
+- Deliberate, documented exceptions: data-URI select chevron uses the --fg hex literal (currentColor cannot enter a data-URI); modal animates in only (no exit animation) — acceptable for confirm dialogs, noted.
+- Story audit surfaces repaired alongside: CatalogPage story lacked the ShopPickProvider decorator (rendered the error surface since the shop-pick feature landed) and two stale story expectations (filters draft+Apply, localized login error) were aligned — `test:stories` is green (62/62).
+- Accessibility gate: focus ring 2px --accent offset 2 on :focus-visible globally; 44px targets in header nav, cart controls, pagination, admin nav; form labels associated (label/legend + aria-label on range inputs); AA contrast held after unification (muted on surface ~4.6:1, success/warning/error tag text ~4.5-5:1).
+- Signature move check: ценник-полка now present in exactly one form — the brass clip-path PriceTag — on cards, cart lines, totals and the product hero.
+
 ## Changelog
 
 - 2026-11-03: initial system (Cellar Shelf), dark-only, amber accent
