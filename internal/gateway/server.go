@@ -3,6 +3,7 @@ package gateway
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"strconv"
 
@@ -19,7 +20,11 @@ type Server struct {
 	// VibeEmbedder enables vector-augmented recommendations. Nil means
 	// dict-only mode (tests, memory store, TEI down).
 	VibeEmbedder vibe.Embedder
-	mux          *http.ServeMux
+	// Logger receives the request-log lines. Nil falls back to
+	// slog.Default(); cmd/gateway injects a JSON-stdout logger so every
+	// line is machine-parsable (ADR-0004).
+	Logger *slog.Logger
+	mux    *http.ServeMux
 }
 
 // New builds a Server and registers all routes.
@@ -30,6 +35,7 @@ func New(st store.Store, am *auth.Manager, webhookSecret string) *Server {
 		Auth:          am,
 		WebhookSecret: webhookSecret,
 		VibeEmbedder:  nil,
+		Logger:        slog.Default(),
 		mux:           http.NewServeMux(),
 	}
 	s.routes()
@@ -37,8 +43,25 @@ func New(st store.Store, am *auth.Manager, webhookSecret string) *Server {
 	return s
 }
 
-// Handler returns the HTTP handler, converting 405s to JSON.
+// Handler returns the HTTP handler, converting 405s to JSON and emitting
+// one request-log line per request.
 func (s *Server) Handler() http.Handler {
+	return s.requestLog(s.json405Handler())
+}
+
+// logger returns the injected logger, falling back to slog.Default() for
+// Server values built as struct literals (nil field).
+func (s *Server) logger() *slog.Logger {
+	if s.Logger == nil {
+		return slog.Default()
+	}
+
+	return s.Logger
+}
+
+// json405Handler buffers each mux response so a bare 405 can be replaced
+// with a JSON body.
+func (s *Server) json405Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec := &statusRecorder{header: make(http.Header), body: nil, code: 0, wroteJSON: false}
 		s.mux.ServeHTTP(rec, r)
