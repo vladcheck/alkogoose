@@ -1,5 +1,5 @@
-# Grafana datasources (ticket #69, ADR-0004): Tempo + Prometheus.
-# Loki is added by ticket #70, not here.
+# Grafana datasources (ticket #69: Prometheus + Tempo; ticket #70: Loki +
+# trace<->log correlation, ADR-0004).
 apiVersion: 1
 
 datasources:
@@ -15,3 +15,34 @@ datasources:
     uid: tempo
     access: proxy
     url: http://tempo:3200
+    jsonData:
+      # Trace -> logs: a span's "Logs for this span" queries Loki around
+      # the span window (docs recommend +/-2s; 0 misses lines at span
+      # edges). filterByTraceID adds a line filter on the trace id, which
+      # the gateway's slog JSON request logs carry as trace_id.
+      tracesToLogsV2:
+        datasourceUid: loki
+        spanStartTimeShift: "-2s"
+        spanEndTimeShift: "2s"
+        # Span resource attr service.name is remapped by Loki's OTLP/native
+        # ingestion to the label service_name; the default tag mapping
+        # handles that rewrite.
+        tags:
+          - key: service.name
+        filterByTraceID: true
+        filterBySpanID: false
+
+  - name: Loki
+    type: loki
+    uid: loki
+    access: proxy
+    url: http://loki:3100
+    jsonData:
+      # Logs -> traces: each log line's trace_id becomes a link into the
+      # Tempo datasource (uid must match). $$ escapes Grafana
+      # provisioning's $VAR lookup so the link template stays literal.
+      derivedFields:
+        - name: TraceID
+          matcherRegex: '"trace_id":\s*"([a-fA-F0-9]{32})"'
+          datasourceUid: tempo
+          url: "$${__value.raw}"
