@@ -21,7 +21,6 @@ import {
   Skeleton,
 } from "@/ui/components";
 import { NotFoundPage } from "@/routes/public/NotFoundPage";
-// oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies page-scoped product styles
 import "./ProductPage.css";
 
 function useApi(): ApiClient {

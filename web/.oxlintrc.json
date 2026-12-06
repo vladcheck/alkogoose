@@ -30,6 +30,8 @@
     "vitest/require-test-timeout": "warn",
     // eslint
     "eslint/no-await-in-loop": "error",
+    // import
+    "import/no-unassigned-import": "off",
     // typescript
     "typescript/explicit-function-return-type": "warn"
   },
