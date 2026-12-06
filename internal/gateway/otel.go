@@ -15,7 +15,6 @@ import (
 	"math"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/runtime"
@@ -127,14 +126,11 @@ func InitOTel(ctx context.Context, cfg OTelConfig) (func(context.Context) error,
 // service graph and span search useful; the same string feeds the
 // http.route metric attribute via otelhttp's own extraction.
 func routeSpanName(operation string, r *http.Request) string {
-	if r.Pattern == "" {
-		return operation
-	}
-	if i := strings.IndexByte(r.Pattern, ' '); i >= 0 {
-		return r.Pattern[i+1:]
+	if pattern := routePattern(r); pattern != "" {
+		return pattern
 	}
 
-	return r.Pattern
+	return operation
 }
 
 // errOTLPScheme marks an OTLP endpoint whose URL scheme is not http(s):
