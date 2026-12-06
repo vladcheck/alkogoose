@@ -5,7 +5,7 @@ package events
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"os"
 	"slices"
 	"sync"
@@ -120,7 +120,11 @@ func testPayload(orderID, event string) []byte {
 	)
 }
 
-func testLogger() *log.Logger { return log.New(os.Stderr, "test-relay ", 0) }
+// testLogger keeps diagnostic relay output visible in test stderr without
+// asserting on its format.
+func testLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(os.Stderr, nil))
+}
 
 func runRelayFor(d time.Duration, src OutboxSource, pub Publisher) error {
 	ctx, cancel := context.WithTimeout(context.Background(), d)

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/segmentio/kafka-go"
@@ -80,11 +80,9 @@ func (k *KafkaReader) Close() error { return k.r.Close() }
 //   - insert error → no commit, redelivery retries the same record.
 //
 // ctx cancellation is a clean shutdown (nil error).
-func RunConsumer(ctx context.Context, r MessageReader, repo AuditRepo, logger *log.Logger) error {
-	logf := func(format string, args ...any) {
-		if logger != nil {
-			logger.Printf(format, args...)
-		}
+func RunConsumer(ctx context.Context, r MessageReader, repo AuditRepo, logger *slog.Logger) error {
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
 	}
 	for {
 		msg, err := r.FetchMessage(ctx)
@@ -98,8 +96,9 @@ func RunConsumer(ctx context.Context, r MessageReader, repo AuditRepo, logger *l
 		var ev OrderEvent
 		err = json.Unmarshal(msg.Value, &ev)
 		if err != nil || ev.Validate() != nil {
-			logf("events: skipping malformed message %s/%d/%d: unmarshal=%v validate=%v",
-				msg.Topic, msg.Partition, msg.Offset, err, ev.Validate())
+			logger.Warn("consumer skipping malformed message",
+				"topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset,
+				"unmarshal_error", err, "validate_error", ev.Validate())
 			err := r.CommitMessages(ctx, msg)
 			if err != nil {
 				return fmt.Errorf("events: commit poison: %w", err)
@@ -117,8 +116,9 @@ func RunConsumer(ctx context.Context, r MessageReader, repo AuditRepo, logger *l
 			// No commit: the next fetch redelivers and the unique key
 			// keeps the retry idempotent. Brief pause so a down database
 			// is not hammered; ctx cancellation still stops the loop.
-			logf("events: audit insert failed (will retry) %s/%d/%d: %v",
-				msg.Topic, msg.Partition, msg.Offset, err)
+			logger.Warn("consumer audit insert failed (will retry)",
+				"topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset,
+				"error", err)
 			select {
 			case <-ctx.Done():
 				return nil

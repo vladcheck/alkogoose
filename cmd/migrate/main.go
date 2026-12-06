@@ -19,6 +19,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strconv"
 
@@ -26,9 +27,10 @@ import (
 )
 
 func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	err := run()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "migrate:", err)
+		slog.Error("migrate failed", "error", err)
 		os.Exit(1)
 	}
 }
