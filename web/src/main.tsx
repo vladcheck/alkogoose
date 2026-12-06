@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { App } from "@/App";
 import { SessionProvider } from "@/auth/session";
+// oxlint-disable-next-line import/no-unassigned-import -- telemetry registers itself before first render
+import "@/telemetry/otel";
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies global tokens
 import "@/ui/tokens.css";
 // oxlint-disable-next-line import/no-unassigned-import -- side-effect import applies global component styles
