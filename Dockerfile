@@ -7,6 +7,9 @@
 #   DATABASE_URL    empty = in-memory store; set = durable Postgres store (migrations auto-apply on boot)
 #   SEED_ADMIN              0 disables dev seed users (default 1)
 #   SEED_ADMIN_PASSWORD / SEED_BUYER_PASSWORD  dev seed passwords (see .env.example)
+#   OTEL_EXPORTER_OTLP_ENDPOINT  OTLP/HTTP base URL for traces+metrics; empty = telemetry off (default)
+#   OTEL_SAMPLE_RATE             head-sampling ratio, parentbased_traceidratio (default 1.0)
+#   GF_SECURITY_ADMIN_PASSWORD   Grafana admin password for the obs compose profile (see .env.example)
 
 FROM node:26-alpine AS webbuild
 WORKDIR /web
