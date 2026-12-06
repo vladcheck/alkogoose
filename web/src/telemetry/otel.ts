@@ -7,10 +7,12 @@
 // first /v1 fetches (catalog, shops fire in effects right after the first
 // render) are already instrumented — a fire-and-forget init races them and
 // drops traceparent on the page-load waterfall, which is exactly the span
-// set #71 must trace. It degrades silently (config fetch failure or an
-// empty endpoint means telemetry stays off; no console output — the one
-// same-origin round-trip before first render is the cost), and keeps the
-// bundle lean (individual fetch instrumentation — no
+// set #71 must trace. The same fetched config also boots the errors-only
+// Sentry SDK (#72, sentry.ts): the two telemetry channels are independent,
+// either may be on while the other is off. It degrades silently (config
+// fetch failure or an empty endpoint means telemetry stays off; no console
+// output — the one same-origin round-trip before first render is the cost),
+// and keeps the bundle lean (individual fetch instrumentation — no
 // auto-instrumentations-web / zone.js).
 import { context, propagation, trace } from "@opentelemetry/api";
 import { W3CTraceContextPropagator } from "@opentelemetry/core";
@@ -26,6 +28,7 @@ import {
   TracerProvider,
 } from "@opentelemetry/sdk-trace";
 import { isRecord } from "@/api/guards";
+import { initSentry } from "@/telemetry/sentry";
 
 /** JSON contract of GET /telemetry-config (see #71/#72). */
 export interface TelemetryConfig {
@@ -92,8 +95,10 @@ export async function initFromConfig(): Promise<void> {
     const response = await fetch("/telemetry-config", { cache: "no-store" });
     if (!response.ok) return;
     const config = parseTelemetryConfig(await response.json());
-    // Empty otlpEndpoint is a deliberate "no browser telemetry" signal.
-    if (!config || config.otlpEndpoint === "") return;
+    if (!config) return;
+    initSentry(config);
+    // Empty otlpEndpoint is a deliberate "no browser tracing" signal.
+    if (config.otlpEndpoint === "") return;
     initBrowserTracing(config);
   } catch {
     // Config unreachable or malformed: the app runs unaffected (ADR-0004).
