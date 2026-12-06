@@ -91,6 +91,10 @@ services:
       # In compose the collector is http://otel-collector:4318 (obs profile).
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_SAMPLE_RATE: ${OTEL_SAMPLE_RATE:-1.0}
+      # Browser-reachable collector URL served to the SPA via
+      # GET /telemetry-config (ticket #71): the obs profile exposes the
+      # collector on host port 4318, CORS-allowed for http://localhost:8080.
+      OTEL_EXPORTER_OTLP_ENDPOINT_PUBLIC: ${OTEL_EXPORTER_OTLP_ENDPOINT_PUBLIC:-http://localhost:4318}
       VIBE_TEI_URL: http://tei:80
       PORT: "8080"
 
