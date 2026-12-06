@@ -10,6 +10,7 @@ import (
 	"github.com/vladcheck/alkogoose/internal/auth"
 	"github.com/vladcheck/alkogoose/internal/store"
 	"github.com/vladcheck/alkogoose/internal/vibe"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 // Server wires the Store, auth Manager, and HTTP routes.
@@ -43,10 +44,13 @@ func New(st store.Store, am *auth.Manager, webhookSecret string) *Server {
 	return s
 }
 
-// Handler returns the HTTP handler, converting 405s to JSON and emitting
-// one request-log line per request.
+// Handler returns the HTTP handler chain: the OTel span+RED-metrics
+// middleware (W3C traceparent extraction so future browser spans join;
+// providers are the global ones InitOTel set, or noop when telemetry is
+// off), the request log, then the 405-JSON rewrite and the mux.
 func (s *Server) Handler() http.Handler {
-	return s.requestLog(s.json405Handler())
+	return otelhttp.NewHandler(s.requestLog(s.json405Handler()), "gateway",
+		otelhttp.WithSpanNameFormatter(routeSpanName))
 }
 
 // logger returns the injected logger, falling back to slog.Default() for
