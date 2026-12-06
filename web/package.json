@@ -18,6 +18,13 @@
     "build-storybook": "storybook build"
   },
   "dependencies": {
+    "@opentelemetry/api": "1.10.0",
+    "@opentelemetry/core": "3.1.2",
+    "@opentelemetry/exporter-trace-otlp-http": "0.302.0",
+    "@opentelemetry/instrumentation": "0.302.0",
+    "@opentelemetry/instrumentation-fetch": "0.302.0",
+    "@opentelemetry/resources": "3.1.2",
+    "@opentelemetry/sdk-trace": "3.1.2",
     "date-fns": "^4.4.0",
     "lucide-react": "1.83.0",
     "react": "^19.0.0",
