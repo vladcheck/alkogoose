@@ -1,0 +1,34 @@
+# Grafana Alloy (ticket #70, ADR-0004): tails every container's stdout via
+# the docker socket (read-only mount suffices on OrbStack — the daemon is
+# the Linux VM) and pushes to Loki. Positions live under --storage.path
+# (compose mounts it as a volume), so tail offsets survive restarts.
+#
+# discovery.docker + loki.source.docker must share the one component pair
+# per daemon; the relabel step turns /spo-gateway-style meta names into a
+# bare `container` label so Loki queries can filter by service.
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "docker_logs" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.docker_logs.output
+  forward_to = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

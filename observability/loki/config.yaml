@@ -1,0 +1,36 @@
+# Loki 3.x single binary (ticket #70, ADR-0004): filesystem backend, tsdb
+# index + schema v13 so structured metadata is accepted — OTLP/Alloy-era
+# payloads with structured metadata are rejected on older schemas. Internal
+# only (no host port): Alloy pushes, Grafana queries over the compose net.
+server:
+  http_listen_port: 3100
+
+common:
+  path_prefix: /loki
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+
+schema_config:
+  configs:
+    - from: "2024-01-01"
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  # Default true since Loki 3.0, kept explicit: OTLP/structured-metadata
+  # ingest is rejected without it (and tsdb + schema v13 above is a hard
+  # requirement for it).
+  allow_structured_metadata: true
+
+analytics:
+  reporting_enabled: false
