@@ -182,7 +182,7 @@ pres.defineSlideMaster({
   background: { color: BERRY },
   slideNumber: { x: 12.45, y: 7.05, w: 0.6, h: 0.3, fontFace: BODY, fontSize: 10, color: CREAM, align: "right" },
   objects: [
-    { placeholder: { text: "Title", options: { name: "title", type: "title", x: 0.6, y: 0.42, w: 12.13, h: 0.95, fontFace: HEAD, fontSize: 40, bold: true, color: CREAM, align: "left", valign: "top" } } },
+    { placeholder: { text: "Title", options: { name: "title", type: "title", x: 0.6, y: 0.42, w: 12.13, h: 0.95, fontFace: HEAD, fontSize: 28, bold: true, color: CREAM, align: "left", valign: "top" } } },
   ],
 });
 pres.defineSlideMaster({
@@ -190,7 +190,7 @@ pres.defineSlideMaster({
   background: { color: WHITE },
   slideNumber: { x: 12.45, y: 7.05, w: 0.6, h: 0.3, fontFace: BODY, fontSize: 10, color: MUTED, align: "right" },
   objects: [
-    { placeholder: { text: "Title", options: { name: "title", type: "title", x: 0.6, y: 0.42, w: 12.13, h: 0.95, fontFace: HEAD, fontSize: 40, bold: true, color: BERRY, align: "left", valign: "top" } } },
+    { placeholder: { text: "Title", options: { name: "title", type: "title", x: 0.6, y: 0.42, w: 12.13, h: 0.95, fontFace: HEAD, fontSize: 28, bold: true, color: BERRY, align: "left", valign: "top" } } },
   ],
 });
 
@@ -200,8 +200,8 @@ function slide(master, secTitle) { return pres.addSlide({ masterName: master, se
 
 (async () => {
   // ---- images ----
-  const [catalog, product, cart, login, orders, profile, admUsers, admProducts, admOrders, vibeForm, recoCards, recoRefine, c4] = await Promise.all([
-    prep("catalog", { crop: { left: 0, top: 0, width: 1440, height: 2140 } }),
+  const [catalog, product, cart, login, orders, profile, admUsers, admProducts, admOrders, vibeForm, recoCards, recoRefine, obsGateway, obsKafka, obsPostgres, obsTei, c4] = await Promise.all([
+    prep("catalog", { crop: { left: 0, top: 330, width: 1440, height: 1810 } }),
     prep("product"),
     prep("cart"),
     prep("login", { crop: { left: 0, top: 0, width: 1440, height: 620 } }),
@@ -211,8 +211,12 @@ function slide(master, secTitle) { return pres.addSlide({ masterName: master, se
     prep("admin-products", { crop: { left: 0, top: 0, width: 1440, height: 1150 } }),
     prep("admin-orders"),
     prep("vibe-form"),
-    prep("vibe-recommendations", { crop: { left: 345, top: 1070, width: 760, height: 620 } }),
-    prep("vibe-recommendations", { crop: { left: 345, top: 2860, width: 760, height: 190 }, tag: "refine" }),
+    prep("vibe-recommendations", { crop: { left: 340, top: 1000, width: 760, height: 640 } }),
+    prep("vibe-recommendations", { crop: { left: 330, top: 2590, width: 780, height: 170 }, tag: "refine" }),
+    prep("obs-gateway", { crop: { left: 0, top: 0, width: 3200, height: 1400 } }),
+    prep("obs-kafka", { crop: { left: 0, top: 0, width: 3200, height: 1400 } }),
+    prep("obs-postgres", { crop: { left: 0, top: 0, width: 3200, height: 1340 } }),
+    prep("obs-tei", { crop: { left: 0, top: 0, width: 3200, height: 1340 } }),
     prep("architecture-c4"),
   ]);
 
@@ -242,11 +246,11 @@ function slide(master, secTitle) { return pres.addSlide({ masterName: master, se
       x: 0.75, y: 3.65, w: 9.2, h: 0.55, fontFace: HEAD, fontSize: 24, italic: true, color: GOLD, align: "left", valign: "top",
       margin: 0, isTextBox: true, objectName: "cover-sub",
     });
-    s.addText("Go BFF + React SPA · Postgres + pgvector · Kafka · TEI", {
+    s.addText("Go + React · Postgres с векторным поиском · Kafka · свои эмбеддинги (TEI)", {
       x: 0.75, y: 4.45, w: 9.2, h: 0.45, fontFace: BODY, fontSize: 16, color: CREAM, align: "left", valign: "top",
       margin: 0, isTextBox: true, objectName: "cover-meta",
     });
-    ["Витрина и заказы", "Vibe-подбор", "Админ-панель"].forEach((t, i) => {
+    ["Витрина и заказы", "Вайб-подбор", "Админ-панель"].forEach((t, i) => {
       s.addText(t, {
         shape: SH.ROUNDED_RECTANGLE, rectRadius: 0.16, x: 9.85, y: 2.5 + i * 0.72, w: 2.9, h: 0.58,
         fill: { color: BERRY_DEEP }, color: CREAM, fontFace: BODY, fontSize: 14, align: "center", valign: "middle",
@@ -270,7 +274,7 @@ function slide(master, secTitle) { return pres.addSlide({ masterName: master, se
     s.addText("О проекте", { placeholder: "title", objectName: "s2-title" });
     iconRow(s, pres, { x: 0.6, y: 1.85, w: 6.15, data: icStore, head: "Витрина и каталог", desc: "Фильтры по типу, бренду и цене; карточка товара с тегами вкуса, ценой и наличием" });
     iconRow(s, pres, { x: 0.6, y: 3.5, w: 6.15, data: icClip, head: "Корзина, заказы, самовывоз", desc: "Гость собирает корзину без входа; покупатель оформляет самовывоз и оплату" });
-    iconRow(s, pres, { x: 0.6, y: 5.15, w: 6.15, data: icMagic, head: "Vibe-подбор", desc: "Свободный текст про настроение → подборка с процентом совпадения и объяснением" });
+    iconRow(s, pres, { x: 0.6, y: 5.15, w: 6.15, data: icMagic, head: "Вайб-подбор", desc: "Свободный текст про настроение → подборка с процентом совпадения и объяснением" });
     placeImg(s, pres, login, { x: 7.15, y: 1.9, w: 5.55, chip: "Вход и регистрация" });
     card(s, pres, {
       x: 7.15, y: 4.7, w: 5.55, h: 1.6, data: icUsers, head: "Три роли: гость, покупатель, админ",
@@ -333,7 +337,7 @@ function slide(master, secTitle) { return pres.addSlide({ masterName: master, se
     });
     placeImg(s, pres, admOrders, { x: 0.6, y: 5.0, h: 1.95, chip: "Заказы" });
     card(s, pres, {
-      x: 4.3, y: 5.0, w: 8.43, h: 1.95, data: icWarehouse, head: "Склад без брони (ADR-0003)",
+      x: 4.3, y: 5.0, w: 8.43, h: 1.95, data: icWarehouse, head: "Склад без брони",
       body: "корзина не резервирует остаток; списание происходит при подтверждении заказа, отмена возвращает товар на витрину",
     });
     s.addNotes("Админ-панель — три раздела: товары (создание, цены, остатки), пользователи (роли admin/buyer, карточки) и заказы (статусы, возвраты). Отдельно зафиксировано решение ADR-0003: остаток не бронируется при добавлении в корзину — списание при подтверждении, отмена возвращает товар.");
@@ -343,12 +347,12 @@ function slide(master, secTitle) { return pres.addSlide({ masterName: master, se
   section(secs.arch);
   {
     const s = slide("DARK", secs.arch);
-    s.addText("Архитектура: контекст системы (C4)", { placeholder: "title", objectName: "s6-title" });
+    s.addText("Архитектура: из чего состоит система", { placeholder: "title", objectName: "s6-title" });
     const chips = [
-      ["Go BFF — ", "React SPA встроена в бинарь, один origin"],
-      ["Postgres + pgvector — ", "товары, остатки и векторы"],
-      ["Kafka — ", "outbox-релей и аудит событий"],
-      ["TEI sidecar — ", "эмбеддинги для Вайба"],
+      ["Go BFF — ", "сервер отдаёт и данные, и встроенный веб-интерфейс с одного адреса"],
+      ["Postgres + pgvector — ", "товары, остатки и векторы для поиска по смыслу"],
+      ["Kafka — ", "надёжная отправка событий и журнал действий"],
+      ["TEI — ", "свой сервис эмбеддингов для Вайба"],
     ];
     chips.forEach(([lead, rest], i) => {
       const y = 1.72 + i * 1.34;
@@ -362,7 +366,7 @@ function slide(master, secTitle) { return pres.addSlide({ masterName: master, se
       });
     });
     placeImg(s, pres, c4, { x: 3.62, y: 1.7, w: 9.2 });
-    s.addNotes("Контекстная диаграмма C4 (генерируется из кода — scripts/deck-c4.mjs): три роли — гость, покупатель, администратор — работают с системой AlkoGoose; наружу — только опциональный LLM-провайдер для переранжирования выдачи, с локальным фолбэком. Внутри: Go BFF со встроенным SPA, Postgres с pgvector, Kafka для событий и TEI как sidecar-сервис.");
+    s.addNotes("Контекстная диаграмма системы: три роли — гость, покупатель, администратор — работают с AlkoGoose; наружу — только опциональный LLM-провайдер для переранжирования выдачи, с локальным фолбэком. Внутри: Go BFF со встроенным SPA, Postgres с pgvector, Kafka для событий и TEI как соседний сервис-эмбеддер.");
   }
 
   // ================= S7 Форма Вайба =================
@@ -386,8 +390,8 @@ function slide(master, secTitle) { return pres.addSlide({ masterName: master, se
     const steps = [
       ["Вайб", "свободный текст + поводы, тип напитка и бюджет"],
       ["Эмбеддинг — TEI", "запрос превращается в вектор из 384 чисел"],
-      ["Гибридный поиск — pgvector", "косинусная близость + теги, типы и остатки"],
-      ["Блендинг с правилами", "векторные и словарные скоры смешиваются, повод и цена корректируют"],
+      ["Гибридный поиск — pgvector", "близость по смыслу (векторы) + теги, типы и остатки"],
+      ["Итоговый ранжинг", "оценки от векторов и от правил складываются, повод и цена корректируют"],
       ["Рекомендации", "карточка + процент совпадения + человеческая причина"],
     ];
     steps.forEach(([head, desc], i) => {
@@ -418,11 +422,11 @@ function slide(master, secTitle) { return pres.addSlide({ masterName: master, se
   // ================= S9 TEI =================
   {
     const s = slide("LIGHT", secs.vibe);
-    s.addText("TEI: свои эмбеддинги как sidecar", { placeholder: "title", objectName: "s9-title" });
-    iconRow(s, pres, { x: 0.6, y: 1.8, w: 7.3, data: icServer, head: "HuggingFace Text Embeddings Inference", desc: "образ cpu-1.7.1, отдельный сервис в docker compose — tei" });
-    iconRow(s, pres, { x: 0.6, y: 3.12, w: 7.3, data: icGlobe, head: "paraphrase-multilingual-MiniLM-L12-v2", desc: "384-мерные векторы, мультиязычная модель с сильным русским" });
-    iconRow(s, pres, { x: 0.6, y: 4.44, w: 7.3, data: icDocker, head: "Почему sidecar, а не внешний API", desc: "эмбеддинги остаются внутри контура: приватность, нулевая стоимость, детерминизм" });
-    iconRow(s, pres, { x: 0.6, y: 5.76, w: 7.3, data: icShield, head: "Деградация без падения", desc: "TEI недоступен → словарный скоринг продолжает отвечать на запросы" });
+    s.addText("TEI: эмбеддинги на своём сервере", { placeholder: "title", objectName: "s9-title" });
+    iconRow(s, pres, { x: 0.6, y: 1.8, w: 7.3, data: icServer, head: "HuggingFace Text Embeddings Inference (TEI)", desc: "готовый образ от HuggingFace; работает как соседний сервис в docker compose" });
+    iconRow(s, pres, { x: 0.6, y: 3.12, w: 7.3, data: icGlobe, head: "Модель MiniLM-L12-v2", desc: "384-мерные векторы, мультиязычная модель с сильным русским" });
+    iconRow(s, pres, { x: 0.6, y: 4.44, w: 7.3, data: icDocker, head: "Почему свой сервис, а не внешний API", desc: "эмбеддинги остаются внутри контура: приватность, нулевая стоимость, предсказуемость" });
+    iconRow(s, pres, { x: 0.6, y: 5.76, w: 7.3, data: icShield, head: "Деградация без падения", desc: "TEI недоступен → подбор продолжает работать по словарным правилам" });
     s.addText("384", {
       x: 8.35, y: 1.7, w: 4.35, h: 1.2, fontFace: HEAD, fontSize: 72, bold: true, color: BERRY, align: "center", valign: "top",
       margin: 0, isTextBox: true, objectName: "s9-stat",
@@ -433,7 +437,7 @@ function slide(master, secTitle) { return pres.addSlide({ masterName: master, se
     });
     card(s, pres, {
       x: 8.35, y: 3.65, w: 4.35, h: 2.5, data: icFlask, head: "Почему не BGE-M3",
-      body: "BGE-M3 (1024 dim) уронил 16 ГБ хоста под эмуляцией amd64 — OOM. MiniLM-L12-v2: 384 dim, ~470 МБ весов, быстрый старт и сильный русский",
+      body: "первая модель BGE-M3 не влезла в 16 ГБ хоста: 1024 размерности — память кончилась. MiniLM-L12-v2: 384 размерности, ~470 МБ весов, быстрый старт и сильный русский",
     });
     s.addNotes("TEI — это HuggingFace Text Embeddings Inference, готовый образ для инференса эмбеддингов. Мы держим его как sidecar-сервис рядом с gateway: модель paraphrase-multilingual-MiniLM-L12-v2, 384-мерные векторы, около 470 МБ весов. BGE-M3 пробовали первым — 1024 размерности не влезли в 16 ГБ хоста под эмуляцией amd64. Если TEI лежит, gateway молча переходит на словарный скоринг — пользователь ничего не замечает.");
   }
@@ -471,9 +475,9 @@ function slide(master, secTitle) { return pres.addSlide({ masterName: master, se
       objectName: `s10-line-${name}`,
     });
 
-    box(0.6, 1.85, 2.95, 0.95, "React SPA", "OTel JS, W3C traceparent", { fill: CREAM, data: icWindow });
-    box(0.6, 3.35, 2.95, 0.95, "Gateway (Go)", "otelhttp: трейсы + метрики", { fill: CREAM, data: icCogs });
-    box(4.75, 3.05, 2.6, 1.5, "OTel Collector", "OTLP/HTTP :4318", { fill: BERRY, nameColor: WHITE, subColor: "E5CBD8" });
+    box(0.6, 1.85, 2.95, 0.95, "React SPA", "OpenTelemetry JS: сквозной trace_id", { fill: CREAM, data: icWindow });
+    box(0.6, 3.35, 2.95, 0.95, "Gateway (Go)", "трейсы и метрики (otelhttp)", { fill: CREAM, data: icCogs });
+    box(4.75, 3.05, 2.6, 1.5, "OTel Collector", "единая точка приёма", { fill: BERRY, nameColor: WHITE, subColor: "E5CBD8" });
     box(4.75, 5.05, 2.6, 0.95, "Grafana Alloy", "логи контейнеров", { fill: CREAM, data: icStream });
     box(8.0, 1.85, 2.5, 0.95, "Tempo", "трейсы", { fill: CREAM, data: icStream });
     box(8.0, 3.45, 2.5, 0.95, "Prometheus", "метрики", { fill: CREAM, data: icTacho });
@@ -498,11 +502,71 @@ function slide(master, secTitle) { return pres.addSlide({ masterName: master, se
     line(10.5, 5.525, 0.25, 0, "l-stub");
     line(10.75, 2.325, 0, 3.2, "bus-graf");
     line(10.75, 3.825, 0.25, 0, "in-graf", true);
-    s.addText("Единый trace_id от клика в браузере до SQL-запроса — SPA и gateway живут в одном origin", {
+    s.addText("Единый trace_id от клика в браузере до SQL-запроса — SPA и gateway работают с одного адреса", {
       x: 0.6, y: 6.55, w: 12.1, h: 0.4, fontFace: BODY, fontSize: 14, italic: true, color: MUTED, align: "left", valign: "top",
       margin: 0, isTextBox: true, objectName: "s10-foot",
     });
     s.addNotes("Схема наблюдаемости по ADR-0004. Фронт — OTel JS SDK с W3C traceparent, бэк — gateway с otelhttp; оба шлют трейсы и метрики в OTel Collector по OTLP/HTTP на :4318 (SPA и gateway в одном origin, поэтому trace_id общий). Логи собирает Grafana Alloy и кладет в Loki с trace_id в каждой строке. Трейсы — Tempo, метрики — Prometheus, все вместе — четыре дашборда Grafana: gateway RED, kafka, postgres, tei. Ошибки браузера уходят в Sentry напрямую, минуя коллектор.");
+  }
+
+  // ================= S10b Стресс-тест k6 =================
+  {
+    const s = slide("LIGHT", secs.obs);
+    s.addText("Проверка под нагрузкой: стресс-тест k6", { placeholder: "title", objectName: "s10b-title" });
+    s.addText("9 минут под нагрузкой: рост до 24 виртуальных пользователей — каталог, карточки, подбор Вайба и оформление заказов", {
+      x: 0.6, y: 1.42, w: 12.1, h: 0.4, fontFace: BODY, fontSize: 15, color: MUTED, align: "left", valign: "top",
+      margin: 0, isTextBox: true, objectName: "s10b-lead",
+    });
+    const kstats = [
+      { y: 2.0, n: "29 511", label: "запросов к API за 9 минут", sub: "в среднем 55 запросов в секунду" },
+      { y: 3.7, n: "22 мс", label: "p95 отклика", sub: "дольше этого отвечали только 5 % запросов" },
+      { y: 5.4, n: "2 249", label: "заказов создано", sub: "Kafka обрабатывает события без отставания" },
+    ];
+    kstats.forEach((st, i) => {
+      s.addText(st.n, {
+        x: 0.75, y: st.y, w: 4.3, h: 0.95, fontFace: HEAD, fontSize: 54, bold: true, color: BERRY, align: "left", valign: "top",
+        margin: 0, isTextBox: true, objectName: `s10b-n-${i}`,
+      });
+      s.addText(st.label, {
+        x: 0.75, y: st.y + 0.95, w: 4.3, h: 0.32, fontFace: BODY, fontSize: 15, bold: true, color: INK, align: "left", valign: "top",
+        margin: 0, isTextBox: true, objectName: `s10b-l-${i}`,
+      });
+      s.addText(st.sub, {
+        x: 0.75, y: st.y + 1.27, w: 4.3, h: 0.4, fontFace: BODY, fontSize: 13, color: MUTED, align: "left", valign: "top",
+        margin: 0, isTextBox: true, objectName: `s10b-s-${i}`,
+      });
+    });
+    placeImg(s, pres, obsGateway, { x: 5.5, y: 2.05, w: 7.25, chip: "Grafana · Gateway RED — в момент нагрузки" });
+    s.addNotes("Нагрузка генерировалась k6: девять минут, рост до 24 виртуальных пользователей, каждый ходит по каталогу, запрашивает подбор Вайба (это TEI и pgvector), каждый третий оформляет заказ (это Kafka и склад). Дашборд Gateway RED: rate, ошибки и p95 по маршрутам. Нюанс для вопросов: ~0,5 % запросов PUT /v1/cart вернули 500 — все VU делят один сидовый аккаунт, конкурентные записи в одну корзину сталкиваются; у реальных пользователей корзины раздельные. Латентность и очереди от этого не страдали.");
+  }
+
+  // ================= S10c..e Дашборды по одному =================
+  const dashboards = [
+    {
+      img: obsKafka, title: "Kafka: события заказов не копятся", chip: "Grafana · Kafka",
+      takeaway: "Очередь необработанных событий — 0 на всём прогоне: заказы разбираются сразу, сбоев и падений нет",
+      notes: "Дашборд Kafka во время стресс-теста: лаг группы gateway-audit держится на нуле, ретраев релея и фатальных ошибок консюмера нет — один брокер, один участник группы. График «мягких» сбоев пуст просто потому, что сбоев не было.",
+    },
+    {
+      img: obsPostgres, title: "Postgres: запас по соединениям", chip: "Grafana · Postgres",
+      takeaway: "Под пиковой нагрузкой — 7 соединений из лимита; объём базы растёт вместе с заказами (2 249 за прогон)",
+      notes: "Postgres под нагрузкой: пул соединений вырос с 2 до 7 и держится ровно, лимит далеко. Объём базы растёт плавно — это созданные заказы и их события.",
+    },
+    {
+      img: obsTei, title: "TEI: эмбеддинги справляются", chip: "Grafana · TEI",
+      takeaway: "Очередь — 0–1 запрос даже в пике; время ответа p95 — 24,5 мс при 14 запросах в секунду",
+      notes: "TEI под нагрузкой: очередь встраивания не накапливается даже на пике подбора, p95 латентности — 24,5 мс при ~14 запросах в секунду. Своий sidecar-сервис вытягивает нагрузку без внешнего API.",
+    },
+  ];
+  for (const d of dashboards) {
+    const s = slide("LIGHT", secs.obs);
+    s.addText(d.title, { placeholder: "title", objectName: `s10d-title-${d.chip}` });
+    placeImg(s, pres, d.img, { x: 0.92, y: 1.62, w: 11.5, chip: d.chip });
+    s.addText(d.takeaway, {
+      x: 0.92, y: 6.78, w: 11.5, h: 0.4, fontFace: BODY, fontSize: 14, italic: true, color: MUTED, align: "left", valign: "top",
+      margin: 0, isTextBox: true, objectName: `s10d-take-${d.chip}`,
+    });
+    s.addNotes(d.notes);
   }
 
   // ================= S11 Итоги =================
@@ -530,7 +594,7 @@ function slide(master, secTitle) { return pres.addSlide({ masterName: master, se
         margin: 0, isTextBox: true, objectName: `s11-s-${i}`,
       });
     });
-    s.addText("Решения и схемы: docs/adr · observability/ — ADR-0003, ADR-0004", {
+    s.addText("Ключевые решения (склад без брони, схема наблюдаемости) зафиксированы как ADR в репозитории", {
       x: 0.9, y: 6.4, w: 11.5, h: 0.4, fontFace: BODY, fontSize: 13.5, color: "C9AE9E", align: "left", valign: "top",
       margin: 0, isTextBox: true, objectName: "s11-foot",
     });
