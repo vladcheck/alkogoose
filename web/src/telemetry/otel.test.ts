@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exporterUrl, parseTelemetryConfig } from "@/telemetry/otel";
+import { exporterUrl, parseTelemetryConfig, sentryIngestOrigin } from "@/telemetry/otel";
 
 describe("parseTelemetryConfig", () => {
   it("accepts the /telemetry-config contract payload", () => {
@@ -56,5 +56,20 @@ describe("exporterUrl", () => {
     expect(exporterUrl("http://collector.lan:4318/v1/traces")).toBe(
       "http://collector.lan:4318/v1/traces",
     );
+  });
+});
+
+describe("sentryIngestOrigin", () => {
+  it("derives the ingest origin from a well-formed DSN", () => {
+    expect(sentryIngestOrigin("https://e2efake@o12345.ingest.invalid/1234")).toBe(
+      "https://o12345.ingest.invalid",
+    );
+    expect(sentryIngestOrigin("http://localhost:9999/42")).toBe("http://localhost:9999");
+  });
+
+  it("rejects malformed or project-less DSNs", () => {
+    expect(sentryIngestOrigin("")).toBeNull();
+    expect(sentryIngestOrigin("not a dsn")).toBeNull();
+    expect(sentryIngestOrigin("https://key@host.example")).toBeNull();
   });
 });

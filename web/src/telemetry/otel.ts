@@ -56,6 +56,35 @@ export function exporterUrl(otlpEndpoint: string): string {
   return base.endsWith(OTLP_TRACES_PATH) ? base : `${base}${OTLP_TRACES_PATH}`;
 }
 
+/** SentryIngestOrigin derives the DSN's ingest origin; null when unusable. */
+export function sentryIngestOrigin(dsn: string): string | null {
+  try {
+    const url = new URL(dsn);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    if (!url.hostname || !url.pathname.split("/").filter(Boolean).length) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * FlushOnHide drains the span queue when the page is being hidden or unloaded: BatchSpanProcessor's
+ * 5s cadence means the last spans of a short-lived tab session would otherwise never reach the
+ * collector.
+ */
+function flushOnHide(provider: TracerProvider): void {
+  const flush = (): void => {
+    void provider.forceFlush().catch(() => {
+      // A dead collector must not turn page unload into unhandled rejections.
+    });
+  };
+  document.addEventListener("pagehide", flush);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flush();
+  });
+}
+
 /** InitBrowserTracing registers provider + propagator + fetch hooks. */
 export function initBrowserTracing(config: TelemetryConfig): void {
   const provider = new TracerProvider({
@@ -72,6 +101,7 @@ export function initBrowserTracing(config: TelemetryConfig): void {
     ],
   });
   trace.setGlobalTracerProvider(provider);
+  flushOnHide(provider);
   propagation.setGlobalPropagator(new W3CTraceContextPropagator());
   // Without a context manager context.active() stays ROOT and the fetch
   // instrumentation's context.with(...) is a pass-through: no span ever
@@ -79,11 +109,16 @@ export function initBrowserTracing(config: TelemetryConfig): void {
   // stack manager covers the synchronous request path; async context
   // tracking would need zone.js, deliberately skipped for bundle size.
   context.setGlobalContextManager(new StackContextManager().enable());
+  // Never trace our own uploads: the exporter's spans would create spans,
+  // and Sentry envelope uploads are errors-only pipeline noise (both may
+  // be active at once — #72).
+  const ignoreUrls = [exporterUrl(config.otlpEndpoint)];
+  const sentryOrigin = sentryIngestOrigin(config.sentryDsn);
+  if (sentryOrigin) ignoreUrls.push(sentryOrigin);
   registerInstrumentations({
     instrumentations: [
       new FetchInstrumentation({
-        // Never trace the exporter's own uploads: spans would create spans.
-        ignoreUrls: [exporterUrl(config.otlpEndpoint)],
+        ignoreUrls,
       }),
     ],
   });
