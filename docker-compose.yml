@@ -55,6 +55,7 @@ services:
   # (384 dims, ~470MB, paraphrase-trained, strong RU): first start downloads
   # the weights into tei-cache. TEI ships amd64 images only.
   tei:
+    profiles: ["tei"]
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.7.1
     platform: linux/amd64
     command: ["--model-id", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2", "--port", "80"]
@@ -84,8 +85,6 @@ services:
     profiles: ["frontend"]
     build: .
     command: ["/app/bin/identity"]
-    ports:
-      - "8081:8081"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -165,6 +164,7 @@ services:
         condition: service_healthy
       tei:
         condition: service_healthy
+        required: false
     env_file: [.env]
     environment:
       PGHOST: db
@@ -215,6 +215,7 @@ services:
       vibe:
         condition: service_healthy
     environment:
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       IDENTITY_URL: http://identity:8081
       CATALOG_URL: http://catalog:8082
       ORDERS_URL: http://orders:8083
