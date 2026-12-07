@@ -1,0 +1,147 @@
+erDiagram
+    users ||--o| profiles : имеет
+    users ||--o{ addresses : имеет
+    users ||--o{ media : загружает
+    users ||--o| carts : имеет
+    users ||--o{ orders : оформляет-лог
+    users ||--o{ recommendation_feedback : оставляет
+    carts ||--o{ cart_items : содержит
+    products ||--o{ cart_items : в-корзине
+    products ||--o{ product_tags : помечен
+    products ||--o{ product_photos : иллюстрируется
+    media ||--o{ product_photos : изображает
+    orders ||--o{ order_items : содержит
+    products ||--o{ order_items : в-составе
+    orders ||--|| payments : оплачивается
+    orders ||--o{ event_outbox : "порождает"
+    orders ||--o{ event_audit : "потребляет"
+    products ||--o{ recommendation_feedback : оценивается
+    occasions ||--o{ products : подсказывает
+    shops ||--o{ product_stock : держит
+    products ||--o{ product_stock : остаток-в
+    shops ||--o{ orders : обслуживает
+    shops ||--o{ carts : выбран-в
+    products ||--|| product_embeddings : вектор
+
+    users {
+        uuid id PK
+        text email UK
+        text password_hash
+        text role
+        timestamptz created_at
+    }
+    profiles {
+        uuid user_id PK, FK
+        text full_name
+        date birthdate
+        boolean age_verified
+        text avatar_url
+        uuid avatar_media_id FK
+    }
+    addresses {
+        uuid id PK
+        uuid user_id FK
+        text line
+        text postal_code
+        boolean is_default
+    }
+    media {
+        uuid id PK
+        uuid owner_user_id FK
+        text object_key
+        bytea bytes
+        text status
+    }
+    products {
+        uuid id PK
+        text sku UK
+        text kind
+        integer abv_bp
+        text abv_mode
+        boolean non_alcoholic
+        bigint price_minor
+        text[] photo_urls
+    }
+    product_tags {
+        uuid product_id PK, FK
+        text tag PK
+    }
+    product_photos {
+        uuid product_id PK, FK
+        uuid media_id PK, FK
+        integer position
+    }
+    occasions {
+        text slug PK
+        text title
+    }
+    carts {
+        uuid user_id PK, FK
+        uuid shop_id FK
+    }
+    cart_items {
+        uuid cart_user_id PK, FK
+        uuid product_id PK, FK
+        integer qty
+        bigint unit_price_minor
+    }
+    orders {
+        uuid id PK
+        uuid user_id "без FK с 0002"
+        uuid shop_id FK
+        text status
+        bigint total_minor
+        text address_line
+    }
+    order_items {
+        uuid order_id PK, FK
+        uuid product_id PK, FK
+        text name
+        integer qty
+        bigint unit_price_minor
+    }
+    payments {
+        uuid id PK
+        uuid order_id UK, FK
+        bigint amount_minor
+        text status
+        text idempotency_key UK
+    }
+    recommendation_feedback {
+        uuid id PK
+        text request_id
+        uuid product_id FK
+        uuid user_id FK
+        smallint rating
+    }
+    product_embeddings {
+        uuid product_id PK, FK
+        vector_384 embedding
+        timestamptz updated_at
+    }
+    shops {
+        uuid id PK
+        text name
+        text address_line
+        smallint position
+    }
+    product_stock {
+        uuid product_id PK, FK
+        uuid shop_id PK, FK
+        integer qty
+    }
+    event_audit {
+        bigint id PK
+        text topic
+        text event
+        uuid order_id "без FK"
+        jsonb data
+        timestamptz received_at
+    }
+    event_outbox {
+        bigint id PK
+        uuid order_id
+        text event
+        jsonb payload
+        timestamptz published_at "NULL, не опубликовано"
+    }

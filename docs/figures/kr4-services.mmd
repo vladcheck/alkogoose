@@ -1,0 +1,42 @@
+flowchart LR
+    browser["Браузер, SPA React"]
+    gateway["Шлюз gateway, Go: SPA и HTTP API /v1"]
+    identity["identity, Go"]
+    catalog["catalog, Go"]
+    orders["orders, Go"]
+    vibe["vibe, Go"]
+    audit["audit, Go-консьюмер Kafka"]
+    migrate["migrate, разовая миграция схемы"]
+    db["PostgreSQL 16, pgvector"]
+    kafka["Kafka 3.9, KRaft"]
+    tei["TEI, эмбеддинг-сервис, профиль tei"]
+    obsnote["observability, профиль obs: collector, Tempo, Prometheus, Loki, Grafana, Alloy"]
+
+    browser -->|"HTTP, 8080, JWT при входе"| gateway
+    gateway -->|"HTTP, 8081"| identity
+    gateway -->|"HTTP, 8082"| catalog
+    gateway -->|"HTTP, 8083"| orders
+    gateway -->|"HTTP, 8084"| vibe
+    identity -->|"SQL, 5432"| db
+    catalog -->|"SQL, 5432"| db
+    orders -->|"SQL, 5432"| db
+    vibe -->|"SQL, 5432"| db
+    migrate -->|"SQL, 5432"| db
+    catalog -->|"события, 9092"| kafka
+    orders -->|"события, 9092"| kafka
+    audit -->|"события, 9092"| kafka
+    vibe -->|"HTTP, tei:80, опционально"| tei
+
+    subgraph frontend["профиль frontend"]
+        gateway
+        identity
+        catalog
+        orders
+        vibe
+        audit
+        migrate
+        storybook["Storybook"]
+        swagger["Swagger UI"]
+    end
+    browser -->|"HTTP, 6006"| storybook
+    browser -->|"HTTP, 8081:8080"| swagger
