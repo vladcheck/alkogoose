@@ -1,0 +1,21 @@
+{
+  "model": "zai/glm-5.3-flash",
+  "date": "2026-12-07",
+  "passes": [
+    "outline",
+    "draft",
+    "fact-check",
+    "deslop-review",
+    "toc-verify",
+    "gost-6.3-table-pages"
+  ],
+  "human_checked": [
+    "числа прогонов vitest и go test (реальные запуски 07.12.2026)",
+    "факты из docs/kr4-facts.md с файл:строка ссылками",
+    "фрагменты кода листингов из web/src (endpoints.ts, client.ts, VibePage.tsx)",
+    "номера страниц содержания по PDF-рендеру soffice/pdftotext",
+    "расположение таблиц по страницам (п. 6.3)"
+  ],
+  "disclosure": "Текст отчёта собран генеративной моделью по проверенному фактурнику docs/kr4-facts.md; все числа, команды и выводы получены реальными запусками на воркспейсе.",
+  "docx": "/Users/vlad.valekzhanin/orca/workspaces/spo-alkogoose/docs-report-kr4/docs/pdf-reports/Отчет_КР4_Алкогусь.docx"
+}

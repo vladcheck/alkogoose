@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "generator": "gost_report",
+  "generator_version": "",
+  "profile": "MIREA_PROFILE",
+  "generated_at": "2026-12-07T09:46:17Z",
+  "docx": "/Users/vlad.valekzhanin/orca/workspaces/spo-alkogoose/docs-report-kr4/docs/pdf-reports/Отчет_КР4_Алкогусь.docx",
+  "validator_version": 2,
+  "checks": {
+    "title_geometry": "pass",
+    "gost": "pass"
+  }
+}
