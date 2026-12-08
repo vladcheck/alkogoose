@@ -30,7 +30,7 @@ COPY . .
 COPY --from=webbuild /web/dist ./internal/gateway/dist
 RUN CGO_ENABLED=0 go build -o /app/bin/ ./cmd/identity ./cmd/catalog ./cmd/orders ./cmd/vibe ./cmd/audit ./cmd/migrate ./cmd/vibe-reindex
 RUN CGO_ENABLED=0 go build -tags embedweb -o /app/bin/gateway ./cmd/gateway
-FROM alpine:3.24
+FROM alpine:3.25
 COPY --from=build /app/bin /app/bin
 EXPOSE 8080-8084
 CMD ["/app/bin/gateway"]
